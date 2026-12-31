@@ -318,7 +318,7 @@ export const getRememberOwnSessionUrl = () => {
 }
 
 /**
- * Keeps the caller's own session for 30 days after its last use, 90 days at most, and sends its cookies again with the longer life. Needs a sign-in at `normal` assurance within the last ten minutes (403 `reauthentication_required`). A session on a managed device is refused with 409 `shared_device`. What needs a fresh sign-in still asks for one. Audited as `auth.session_remembered`.
+ * Keeps the caller's own session for the days of the default session policy (`rememberedDays`) after its last use, 90 days at most, and sends its cookies again with the longer life. 409 `stay_signed_in_off` when the policy does not offer it. Needs a sign-in at `normal` assurance within the last ten minutes (403 `reauthentication_required`). A session on a managed device is refused with 409 `shared_device`. What needs a fresh sign-in still asks for one. Audited as `auth.session_remembered`.
  * @summary Stay signed in on this device
  */
 export const rememberOwnSession = async ( options?: Parameters<typeof apiFetch>[1]): Promise<SessionContext> => {

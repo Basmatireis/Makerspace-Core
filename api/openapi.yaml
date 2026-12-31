@@ -396,8 +396,9 @@ paths:
       x-without-room-access: true
       summary: Stay signed in on this device
       description: >-
-        Keeps the caller's own session for 30 days after its last use, 90 days at most, and sends its cookies again with
-        the longer life. Needs a sign-in at `normal` assurance within the last ten minutes (403
+        Keeps the caller's own session for the days of the default session policy (`rememberedDays`) after its last use,
+        90 days at most, and sends its cookies again with the longer life. 409 `stay_signed_in_off` when the policy does
+        not offer it. Needs a sign-in at `normal` assurance within the last ten minutes (403
         `reauthentication_required`). A session on a managed device is refused with 409 `shared_device`. What needs a
         fresh sign-in still asks for one. Audited as `auth.session_remembered`.
       security: [{sessionCookie: [], csrfHeader: []}]
@@ -21641,8 +21642,9 @@ components:
     PublicConfiguration:
       type: object
       additionalProperties: false
-      required: [identity, colors, assets, legal, timeZone, version]
+      required: [identity, colors, assets, legal, timeZone, staySignedInDays, version]
       properties:
+        staySignedInDays: {type: integer, minimum: 1, maximum: 90, nullable: true, description: "Days somebody can stay signed in on their own device, from the default session policy. Null: not offered."}
         timeZone: {type: string, maxLength: 100, description: "IANA time zone of the makerspace (used e.g. to render announcement times)."}
         identity: {$ref: "#/components/schemas/BrandingIdentity"}
         colors: {$ref: "#/components/schemas/BrandingColors"}
@@ -30772,7 +30774,7 @@ components:
     SessionPolicy:
       type: object
       additionalProperties: false
-      required: [id, name, idleTimeoutSeconds, absoluteLifetimeSeconds, postSessionDestination, isDefault, version, createdAt, updatedAt]
+      required: [id, name, idleTimeoutSeconds, absoluteLifetimeSeconds, postSessionDestination, isDefault, rememberedDays, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, minLength: 1, maxLength: 120}
@@ -30780,6 +30782,7 @@ components:
         absoluteLifetimeSeconds: {type: integer, minimum: 300, maximum: 7776000}
         postSessionDestination: {$ref: "#/components/schemas/PostSessionDestination"}
         isDefault: {type: boolean}
+        rememberedDays: {type: integer, minimum: 1, maximum: 90, nullable: true, description: "How many days after the last use people stay signed in on their own device when they ask for it (90 days in total at most). Null does not offer it. Only the default policy uses it."}
         version: {$ref: "#/components/schemas/Version"}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
@@ -30799,6 +30802,7 @@ components:
         absoluteLifetimeSeconds: {type: integer, minimum: 300, maximum: 7776000}
         postSessionDestination: {$ref: "#/components/schemas/PostSessionDestination"}
         isDefault: {type: boolean}
+        rememberedDays: {type: integer, minimum: 1, maximum: 90, nullable: true, description: "How many days after the last use people stay signed in on their own device when they ask for it (90 days in total at most). Null does not offer it. Only the default policy uses it."}
     UpdateSessionPolicyRequest:
       type: object
       additionalProperties: false
@@ -30809,6 +30813,7 @@ components:
         absoluteLifetimeSeconds: {type: integer, minimum: 300, maximum: 7776000}
         postSessionDestination: {$ref: "#/components/schemas/PostSessionDestination"}
         isDefault: {type: boolean}
+        rememberedDays: {type: integer, minimum: 1, maximum: 90, nullable: true, description: "How many days after the last use people stay signed in on their own device when they ask for it (90 days in total at most). Null does not offer it. Only the default policy uses it."}
         expectedVersion: {$ref: "#/components/schemas/Version"}
     SessionContext:
       type: object

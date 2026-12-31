@@ -180,7 +180,7 @@ func (e *env) seed() {
 	kiosk := must(e.s.ManagedDevices.CreateType(ctx, p, "Kiosk", ptr("Front desk tablet"), nil))
 	must(e.s.ManagedDevices.CreateSessionPolicy(ctx, p, manageddevices.SessionPolicyInput{
 		Name: "Kiosk", IdleTimeoutSeconds: 600, AbsoluteLifetimeSeconds: 3600,
-		PostSessionDestination: manageddevices.DestinationVisitorKiosk, IsDefault: true,
+		PostSessionDestination: manageddevices.DestinationVisitorKiosk, IsDefault: true, RememberedDays: ptr(int32(14)),
 	}, nil))
 	// The membership role Supervisor exists everywhere; only its description, behaviours and grants transfer.
 	supervisor := roleByName(e.t, e, "Supervisor")

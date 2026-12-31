@@ -9,6 +9,7 @@ import { currentUserFixture } from '../../test/fixtures';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
 import { OwnDevicesCard } from '../profile/OwnDevicesCard';
+import { BrandingProvider, defaultPublicConfiguration } from '../branding/branding';
 import { staySignedInWanted } from '../auth/staySignedIn';
 import { OpenNotificationPage } from './OpenNotificationPage';
 import { PushDeviceCard } from './PushDeviceCard';
@@ -105,6 +106,23 @@ describe('Signed-in devices', () => {
 });
 
 describe('Stay signed in', () => {
+  it('is not offered when the makerspace does not want it', async () => {
+    server.use(
+      http.get('*/api/v1/auth/me', () => HttpResponse.json({ code: 'unauthenticated' }, { status: 401 })),
+      http.get('*/api/v1/public/config', () =>
+        HttpResponse.json({ ...defaultPublicConfiguration, staySignedInDays: null }),
+      ),
+    );
+    renderRoute(
+      <BrandingProvider>
+        <App />
+      </BrandingProvider>,
+      '/login',
+    );
+    await screen.findByLabelText('Password');
+    await waitFor(() => expect(screen.queryByLabelText(/Don’t ask again/)).not.toBeInTheDocument());
+  });
+
   it('is asked for on the sign-in page and used once there is a session', async () => {
     let signedIn = false;
     let remembered = 0;

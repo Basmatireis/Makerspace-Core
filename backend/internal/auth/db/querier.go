@@ -75,6 +75,7 @@ type Querier interface {
 	GetPasswordResetByDigest(ctx context.Context, tokenDigest []byte) (GetPasswordResetByDigestRow, error)
 	GetPendingLogin(ctx context.Context, tokenDigest []byte) (PendingLogin, error)
 	GetPendingLoginForUpdate(ctx context.Context, tokenDigest []byte) (PendingLogin, error)
+	GetRememberedDays(ctx context.Context) (*int32, error)
 	// Locks the session row (FOR UPDATE OF s).
 	GetSessionForReauthentication(ctx context.Context, arg GetSessionForReauthenticationParams) (GetSessionForReauthenticationRow, error)
 	GetSessionPostDestinationByDigest(ctx context.Context, tokenDigest []byte) (string, error)

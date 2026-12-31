@@ -16,9 +16,13 @@ func (s *Server) GetPublicConfiguration(
 	if err != nil {
 		return nil, err
 	}
-	return openapi.GetPublicConfiguration200JSONResponse(
-		publicBrandingConfigurationDTO(configuration, s.config.MakerspaceTimeZone),
-	), nil
+	days, err := s.auth.RememberedDays(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result := publicBrandingConfigurationDTO(configuration, s.config.MakerspaceTimeZone)
+	result.StaySignedInDays = daysDTO(days)
+	return openapi.GetPublicConfiguration200JSONResponse(result), nil
 }
 
 func (s *Server) GetPublicLegalDocument(

@@ -925,7 +925,7 @@ func (q *Queries) GetApprovedSignInLink(ctx context.Context, arg GetApprovedSign
 }
 
 const getEffectiveSessionPolicy = `-- name: GetEffectiveSessionPolicy :one
-SELECT p.id, p.name, p.idle_timeout_seconds, p.absolute_lifetime_seconds, p.post_session_destination, p.is_default, p.version, p.created_at, p.updated_at
+SELECT p.id, p.name, p.idle_timeout_seconds, p.absolute_lifetime_seconds, p.post_session_destination, p.is_default, p.version, p.created_at, p.updated_at, p.remembered_days
 FROM session_policies p
 WHERE p.id = COALESCE(
   (SELECT md.session_policy_id FROM managed_devices md
@@ -949,6 +949,7 @@ func (q *Queries) GetEffectiveSessionPolicy(ctx context.Context, managedDeviceID
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RememberedDays,
 	)
 	return i, err
 }
@@ -1151,6 +1152,17 @@ func (q *Queries) GetPendingLoginForUpdate(ctx context.Context, tokenDigest []by
 		&i.Restriction,
 	)
 	return i, err
+}
+
+const getRememberedDays = `-- name: GetRememberedDays :one
+SELECT remembered_days FROM session_policies WHERE is_default LIMIT 1
+`
+
+func (q *Queries) GetRememberedDays(ctx context.Context) (*int32, error) {
+	row := q.db.QueryRow(ctx, getRememberedDays)
+	var remembered_days *int32
+	err := row.Scan(&remembered_days)
+	return remembered_days, err
 }
 
 const getSessionForReauthentication = `-- name: GetSessionForReauthentication :one

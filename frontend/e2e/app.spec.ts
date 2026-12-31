@@ -1687,6 +1687,7 @@ test('pairs a kiosk by its code from the Managed devices tab', async ({ page }) 
         absoluteLifetimeSeconds: 900,
         postSessionDestination: 'visitor_terminal',
         isDefault: false,
+        rememberedDays: null,
         version: 1,
         createdAt: '2026-11-09T10:00:00Z',
         updatedAt: '2026-11-09T10:00:00Z',

@@ -14,12 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const (
-	// RememberedSessionIdle is how long a device that stays signed in may go unused.
-	RememberedSessionIdle = 30 * 24 * time.Hour
-	// RememberedSessionLifetime ends such a session however often it is used.
-	RememberedSessionLifetime = 90 * 24 * time.Hour
-)
+// RememberedSessionLifetime ends a session that stays signed in however often it is used.
+const RememberedSessionLifetime = 90 * 24 * time.Hour
 
 type deviceLabelContextKey struct{}
 
@@ -51,6 +47,16 @@ func SharedDevice() error {
 	return apperror.Conflicting("shared_device", "This is a shared device of the makerspace. Use your own phone or computer.")
 }
 
+// RememberedDays is how many days after the last use a person can stay signed in on their own device, as the default
+// session policy says; nil when it is not offered.
+func (s *Service) RememberedDays(ctx context.Context) (*int32, error) {
+	days, err := authdb.New(s.pool).GetRememberedDays(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return days, err
+}
+
 // RememberSession keeps the caller's session on this device for longer. It asks for a recent sign-in, so that nobody
 // turns a session left open for a moment into one that lasts for months.
 func (s *Service) RememberSession(
@@ -64,10 +70,17 @@ func (s *Service) RememberSession(
 	if err := requireFreshAuthentication(principal, authorization.AssuranceNormal); err != nil {
 		return Session{}, err
 	}
+	days, err := s.RememberedDays(ctx)
+	if err != nil {
+		return Session{}, err
+	}
+	if days == nil {
+		return Session{}, apperror.Conflicting("stay_signed_in_off", "Staying signed in is not offered here.")
+	}
 	var session Session
-	err := database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+	err = database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		row, err := authdb.New(tx).RememberSession(ctx, authdb.RememberSessionParams{
-			ID: principal.SessionID, IdleTimeoutSeconds: int32(RememberedSessionIdle / time.Second),
+			ID: principal.SessionID, IdleTimeoutSeconds: *days * int32(24*time.Hour/time.Second),
 			AbsoluteExpiresAt: time.Now().UTC().Add(RememberedSessionLifetime),
 		})
 		if errors.Is(err, pgx.ErrNoRows) {

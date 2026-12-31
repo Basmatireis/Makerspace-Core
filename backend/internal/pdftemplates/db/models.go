@@ -2385,6 +2385,7 @@ type SessionPolicy struct {
 	Version                 int64
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	RememberedDays          *int32
 }
 
 type SignageAnnouncement struct {

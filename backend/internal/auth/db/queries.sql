@@ -534,6 +534,9 @@ WHERE account_id = sqlc.arg(account_id) AND failed_at > sqlc.arg(since)::timesta
 -- Removes only the password of a login email identity that also signs in with an emailed code.
 DELETE FROM password_credentials WHERE auth_identity_id = sqlc.arg(auth_identity_id);
 
+-- name: GetRememberedDays :one
+SELECT remembered_days FROM session_policies WHERE is_default LIMIT 1;
+
 -- name: RememberSession :one
 -- Keeps the caller's own session on this device for longer. Never a shared device or a restricted session.
 UPDATE sessions SET remembered = true, idle_timeout_seconds = sqlc.arg(idle_timeout_seconds),

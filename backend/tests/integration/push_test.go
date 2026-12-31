@@ -232,6 +232,16 @@ func TestPushFollowsTheSignIn(t *testing.T) {
 	if err := pushes.Enable(ctx, other, pushBrowser(t, "laptop"), nil); err != nil {
 		t.Fatal(err)
 	}
+	// The default session policy says for how long, or that it is not offered.
+	exec(`UPDATE session_policies SET remembered_days=NULL WHERE is_default`)
+	if _, err := service.RememberSession(ctx, owner, nil); !apperror.IsCode(err, "stay_signed_in_off") {
+		t.Errorf("remember when it is not offered: %v", err)
+	}
+	exec(`UPDATE session_policies SET remembered_days=60 WHERE is_default`)
+	if session, err := service.RememberSession(ctx, owner, nil); err != nil || time.Until(session.IdleExpiresAt) < 59*24*time.Hour {
+		t.Errorf("remember for 60 days: %+v, %v", session, err)
+	}
+	exec(`UPDATE session_policies SET remembered_days=30 WHERE is_default`)
 	stale := owner
 	stale.AuthenticatedAt = time.Now().Add(-11 * time.Minute)
 	if _, err := service.RememberSession(ctx, stale, nil); !apperror.IsCode(err, "reauthentication_required") {

@@ -10,6 +10,15 @@ ALTER TABLE sessions
     ADD CONSTRAINT sessions_remembered_check
         CHECK (NOT remembered OR (managed_device_id IS NULL AND restriction IS NULL));
 
+-- How many days a session policy lets people stay signed in on their own device; null does not offer it. Only the
+-- default policy, the one of unregistered devices, is asked for it. An idle limit may now reach the longest lifetime.
+ALTER TABLE session_policies
+    ADD COLUMN remembered_days integer CHECK (remembered_days BETWEEN 1 AND 90);
+UPDATE session_policies SET remembered_days = 30 WHERE is_default;
+ALTER TABLE sessions
+    DROP CONSTRAINT sessions_idle_timeout_check,
+    ADD CONSTRAINT sessions_idle_timeout_check CHECK (idle_timeout_seconds BETWEEN 60 AND 7776000);
+
 -- The key pair push services identify this installation by (VAPID). It is created on first use. Replacing it makes
 -- every subscription useless, so there is one row and it never changes.
 CREATE TABLE push_keys (
@@ -107,4 +116,9 @@ DROP TRIGGER sessions_end_push ON sessions;
 DROP FUNCTION end_push_with_session();
 DROP TABLE push_subscriptions;
 DROP TABLE push_keys;
+UPDATE sessions SET idle_timeout_seconds = 2592000 WHERE idle_timeout_seconds > 2592000;
+ALTER TABLE sessions
+    DROP CONSTRAINT sessions_idle_timeout_check,
+    ADD CONSTRAINT sessions_idle_timeout_check CHECK (idle_timeout_seconds BETWEEN 60 AND 2592000);
+ALTER TABLE session_policies DROP COLUMN remembered_days;
 ALTER TABLE sessions DROP CONSTRAINT sessions_remembered_check, DROP COLUMN remembered, DROP COLUMN device_label;

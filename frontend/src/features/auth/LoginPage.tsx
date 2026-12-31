@@ -38,7 +38,7 @@ import {
 import { defaultPublicConfiguration, useBranding, usePageTitle } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
 import { KioskReturn } from './KioskReturn';
-import { staySignedInWanted, wantStaySignedIn } from './staySignedIn';
+import { forDays, staySignedInWanted, wantStaySignedIn } from './staySignedIn';
 import { useEmailLinkSignIn } from './useEmailLinkSignIn';
 import type { MachineSceneProps } from './machine-scene/MachineScene';
 
@@ -408,10 +408,10 @@ export function LoginPage() {
               )}
 
               {/* Shared devices never keep anybody signed in, and a mailed settings link opens a short session only. */}
-              {!fromKiosk && !forNotificationSettings && (
+              {!fromKiosk && !forNotificationSettings && branding.staySignedInDays && (
                 <Checkbox
                   id="login-stay-signed-in"
-                  labelText="Don’t ask again for 30 days"
+                  labelText={`Don’t ask again ${forDays(branding.staySignedInDays)}`}
                   checked={staySignedIn}
                   onChange={(_event, { checked }) => {
                     setStaySignedIn(checked);

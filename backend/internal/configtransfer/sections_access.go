@@ -120,6 +120,8 @@ type sessionPolicyEntry struct {
 	AbsoluteLifetimeSeconds int32  `json:"absoluteLifetimeSeconds"`
 	PostSessionDestination  string `json:"postSessionDestination"`
 	IsDefault               bool   `json:"isDefault"`
+	// RememberedDays is 0 when staying signed in is not offered; older files do not have it.
+	RememberedDays *int32 `json:"rememberedDays,omitempty"`
 }
 
 func sessionPoliciesSection() section {
@@ -153,16 +155,23 @@ func exportSessionPolicies(ctx context.Context, q *configtransferdb.Queries) ([]
 	}
 	items := make([]sessionPolicyEntry, 0, len(rows))
 	for _, row := range rows {
+		remembered := int32(0)
+		if row.RememberedDays != nil {
+			remembered = *row.RememberedDays
+		}
 		items = append(items, sessionPolicyEntry{
 			Name:                    row.Name,
 			IdleTimeoutSeconds:      row.IdleTimeoutSeconds,
 			AbsoluteLifetimeSeconds: row.AbsoluteLifetimeSeconds,
 			PostSessionDestination:  row.PostSessionDestination,
 			IsDefault:               row.IsDefault,
+			RememberedDays:          &remembered,
 		})
 	}
 	return items, nil
 }
+
+func equalDays(a, b *int32) bool { return (a == nil) == (b == nil) && (a == nil || *a == *b) }
 
 func applySessionPolicies(r *run, items *[]sessionPolicyEntry) (func() error, error) {
 	rows, err := r.q.ListSessionPolicies(r.ctx)
@@ -196,6 +205,12 @@ func applySessionPolicies(r *run, items *[]sessionPolicyEntry) (func() error, er
 			PostSessionDestination:  manageddevices.Destination(item.PostSessionDestination),
 			IsDefault:               item.IsDefault,
 		}
+		switch {
+		case item.RememberedDays == nil:
+			input.RememberedDays = current.RememberedDays
+		case *item.RememberedDays != 0:
+			input.RememberedDays = item.RememberedDays
+		}
 		if found && !fileHasDefault {
 			// A file without a default leaves the current default where it is.
 			input.IsDefault = current.IsDefault
@@ -211,7 +226,7 @@ func applySessionPolicies(r *run, items *[]sessionPolicyEntry) (func() error, er
 		case current.Name == input.Name && current.IdleTimeoutSeconds == input.IdleTimeoutSeconds &&
 			current.AbsoluteLifetimeSeconds == input.AbsoluteLifetimeSeconds &&
 			current.PostSessionDestination == string(input.PostSessionDestination) &&
-			current.IsDefault == input.IsDefault:
+			current.IsDefault == input.IsDefault && equalDays(current.RememberedDays, input.RememberedDays):
 			r.skip(item.Name, reasonUnchanged)
 		default:
 			input.ExpectedVersion = current.Version

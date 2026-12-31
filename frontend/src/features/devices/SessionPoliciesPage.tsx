@@ -177,6 +177,8 @@ function PolicyModal({
   const [absolute, setAbsolute] = useState(policy?.absoluteLifetimeSeconds ?? 43200);
   const [destination, setDestination] = useState<PostSessionDestination>(policy?.postSessionDestination ?? 'login');
   const [isDefault, setDefault] = useState(policy?.isDefault ?? false);
+  // 0 stands for "not offered" in the field.
+  const [rememberedDays, setRememberedDays] = useState(policy ? (policy.rememberedDays ?? 0) : 30);
   const mutation = useMutation({
     mutationFn: (input: SessionPolicyInput) =>
       policy
@@ -184,7 +186,8 @@ function PolicyModal({
         : createSessionPolicy(input),
     onSuccess: onSaved,
   });
-  const invalid = !name.trim() || idle > absolute || mutation.isPending;
+  const invalid =
+    !name.trim() || idle > absolute || !(rememberedDays >= 0 && rememberedDays <= 90) || mutation.isPending;
   const submit = () =>
     mutation.mutate({
       name: name.trim(),
@@ -192,6 +195,7 @@ function PolicyModal({
       absoluteLifetimeSeconds: absolute,
       postSessionDestination: destination,
       isDefault,
+      rememberedDays: isDefault ? rememberedDays || null : (policy?.rememberedDays ?? null),
     });
   return (
     <ComposedModal open onClose={onClose}>
@@ -243,6 +247,17 @@ function PolicyModal({
               checked={isDefault}
               onChange={(_, data) => setDefault(data.checked)}
             />
+            {isDefault && (
+              <NumberInput
+                id="policy-remembered"
+                label="Stay signed in, in days"
+                helperText="People can choose it when they sign in on their own device. 0 does not offer it."
+                min={0}
+                max={90}
+                value={rememberedDays}
+                onChange={(_event, state) => setRememberedDays(Number(state.value))}
+              />
+            )}
             {mutation.isError && (
               <InlineNotification
                 kind="error"

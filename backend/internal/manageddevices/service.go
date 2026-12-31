@@ -114,8 +114,10 @@ type SessionPolicy struct {
 	IdleTimeoutSeconds, AbsoluteLifetimeSeconds int32
 	PostSessionDestination                      Destination
 	IsDefault                                   bool
-	Version                                     int64
-	CreatedAt, UpdatedAt                        time.Time
+	// RememberedDays is how long people may stay signed in on their own device; nil does not offer it.
+	RememberedDays       *int32
+	Version              int64
+	CreatedAt, UpdatedAt time.Time
 }
 
 type SessionPolicyInput struct {
@@ -123,7 +125,9 @@ type SessionPolicyInput struct {
 	IdleTimeoutSeconds, AbsoluteLifetimeSeconds int32
 	PostSessionDestination                      Destination
 	IsDefault                                   bool
-	ExpectedVersion                             int64
+	// RememberedDays is how long people may stay signed in on their own device; nil does not offer it.
+	RememberedDays  *int32
+	ExpectedVersion int64
 }
 type ProvisionedDevice struct {
 	Device Device

@@ -7,6 +7,7 @@ import { apiErrorCode } from '../../api/http-client';
 import { StackCard } from '../../app/components/CardList';
 import { useNotify } from '../../app/toasts';
 import { authQueryKey } from '../auth/auth';
+import { forDays } from '../auth/staySignedIn';
 import { useBranding } from '../branding/branding';
 import { disablePushDevice, enablePushDevice, PushBlockedError, pushSupport } from './pushDevice';
 import { ownDevicesQuery, pushDeviceQuery } from './queries';
@@ -51,6 +52,7 @@ function PushSwitch() {
   const notify = useNotify();
   const device = useQuery(pushDeviceQuery());
   const devices = useQuery(ownDevicesQuery());
+  const { staySignedInDays } = useBranding();
   const [staySignedIn, setStaySignedIn] = useState(true);
   const [blocked, setBlocked] = useState(() => Notification.permission === 'denied');
   const current = devices.data?.items.find((item) => item.current);
@@ -63,7 +65,7 @@ function PushSwitch() {
   const enable = useMutation({
     mutationFn: async () => {
       await enablePushDevice();
-      if (!staySignedIn || !current || current.remembered) return true;
+      if (!staySignedInDays || !staySignedIn || !current || current.remembered) return true;
       const session = await rememberOwnSession().catch(() => undefined);
       if (session)
         queryClient.setQueryData<CurrentUser>(authQueryKey, (value) => (value ? { ...value, session } : value));
@@ -123,10 +125,10 @@ function PushSwitch() {
   return (
     <>
       <p className="person-quiet">Shows everything ticked under Push here, even while the app is closed.</p>
-      {current && !current.remembered && (
+      {staySignedInDays && current && !current.remembered && (
         <Checkbox
           id="push-stay-signed-in"
-          labelText="Also stay signed in for 30 days"
+          labelText={`Also stay signed in ${forDays(staySignedInDays)}`}
           checked={staySignedIn}
           onChange={(_event, { checked }) => setStaySignedIn(checked)}
         />
