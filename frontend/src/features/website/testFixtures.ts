@@ -55,6 +55,7 @@ export const imageFixture = (patch: Partial<MediaItem> = {}): MediaItem => ({
   contentType: 'image/jpeg',
   sizeBytes: 120_000,
   sha256: 'a'.repeat(64),
+  caption: { de: '', en: '' },
   alt: null,
   credit: null,
   creditUrl: null,

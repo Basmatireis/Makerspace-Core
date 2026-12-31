@@ -4,7 +4,7 @@ import { FolderMoveTo, PresentationFile, TrashCan } from '@carbon/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { deleteMediaFolder, renameMediaFolder, updateMedia } from '../../api/generated/media/media';
-import type { MediaItem, MediaUse } from '../../api/generated/models';
+import type { MediaCaption, MediaItem, MediaUse } from '../../api/generated/models';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../app/components/DetailPanel';
 import { formatDate } from '../../app/dateTime';
 import { useNotify } from '../../app/toasts';
@@ -70,6 +70,11 @@ function DirectField({
   );
 }
 
+const CAPTIONS = [
+  { key: 'de', label: 'Caption (German)', helperText: undefined },
+  { key: 'en', label: 'Caption (English)', helperText: 'The big word on posters that show the folder' },
+] as const;
+
 function UseList({ uses, through }: { uses: readonly MediaUse[]; through?: readonly MediaUse[] }) {
   const row = (use: MediaUse, note: string) => {
     const page = pageOfUse(use);
@@ -112,7 +117,7 @@ export function FilePanel({
   const update = useMutation({
     // One change after the other, each on what the one before stored.
     scope: { id: `media-${item.id}` },
-    mutationFn: async (change: { name?: string; credit?: string | null }) => {
+    mutationFn: async (change: { name?: string; caption?: Partial<MediaCaption>; credit?: string | null }) => {
       const current =
         queryClient.getQueryData(mediaQuery().queryKey)?.items.find((entry) => entry.id === item.id) ?? item;
       const stored = await updateMedia(item.id, {
@@ -124,6 +129,7 @@ export function FilePanel({
         license: current.license,
         licenseUrl: current.licenseUrl,
         ...change,
+        caption: { ...current.caption, ...change.caption },
       });
       queryClient.setQueryData(
         mediaQuery().queryKey,
@@ -192,6 +198,19 @@ export function FilePanel({
         value={item.name}
         onStore={(name) => update.mutate({ name })}
       />
+      {item.kind === 'image' &&
+        CAPTIONS.map(({ key, label, helperText }) => (
+          <DirectField
+            key={`caption-${key}-${item.caption[key]}`}
+            id={`media-caption-${key}`}
+            label={label}
+            helperText={helperText}
+            maxLength={80}
+            readOnly={!canManage}
+            value={item.caption[key]}
+            onStore={(text) => update.mutate({ caption: { [key]: text } })}
+          />
+        ))}
       {item.kind === 'image' && (
         <DirectField
           key={`credit-${item.credit}`}

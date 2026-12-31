@@ -259,7 +259,7 @@ func parseBlock(position int, raw json.RawMessage) (Block, WidgetRefs, error) {
 	if err := strictDecode(decoded.Style, &style); err != nil {
 		return Block{}, WidgetRefs{}, blockError(decoded.ID, "invalid style: %s", decodeMessage(err))
 	}
-	if show, ok := readFolderWidget(widget); ok && len(show.images()) > 0 {
+	if show, ok := readFolderWidget(widget); ok && show.lists() {
 		return Block{}, WidgetRefs{}, blockError(decoded.ID, "a widget shows a folder or single images, not both")
 	}
 	var head widgetType

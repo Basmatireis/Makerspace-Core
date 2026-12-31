@@ -32372,10 +32372,18 @@ components:
         kind: {$ref: "#/components/schemas/MediaUseKind"}
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string, description: "Empty when the caller may not see it."}
+    MediaCaption:
+      type: object
+      additionalProperties: false
+      required: [de, en]
+      description: A short caption in both languages, empty where there is none. A poster that shows the folder of an image shows it large next to the image.
+      properties:
+        de: {type: string, maxLength: 80}
+        en: {type: string, maxLength: 80}
     MediaItem:
       type: object
       additionalProperties: false
-      required: [id, kind, name, folderId, width, height, durationMs, contentType, sizeBytes, sha256, alt, credit, creditUrl, license, licenseUrl, version, createdAt, createdByName, uses]
+      required: [id, kind, name, folderId, width, height, durationMs, contentType, sizeBytes, sha256, caption, alt, credit, creditUrl, license, licenseUrl, version, createdAt, createdByName, uses]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         kind: {$ref: "#/components/schemas/MediaKind"}
@@ -32387,6 +32395,7 @@ components:
         contentType: {type: string, maxLength: 255}
         sizeBytes: {type: integer, format: int64, minimum: 0}
         sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
+        caption: {$ref: "#/components/schemas/MediaCaption"}
         alt: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true}
         credit: {type: string, nullable: true, maxLength: 150}
         creditUrl: {type: string, nullable: true, maxLength: 500}
@@ -32415,10 +32424,11 @@ components:
     UpdateMediaRequest:
       type: object
       additionalProperties: false
-      required: [expectedVersion, name, alt, credit, creditUrl, license, licenseUrl]
+      required: [expectedVersion, name, caption, alt, credit, creditUrl, license, licenseUrl]
       properties:
         expectedVersion: {type: integer, format: int64, minimum: 1}
         name: {type: string, minLength: 1, maxLength: 150}
+        caption: {$ref: "#/components/schemas/MediaCaption"}
         alt: {allOf: [{$ref: "#/components/schemas/WebsiteText"}], nullable: true, description: "What the image shows, for people who cannot see it."}
         credit: {type: string, nullable: true, maxLength: 150}
         creditUrl: {type: string, nullable: true, maxLength: 500}
@@ -32808,8 +32818,8 @@ components:
         photoFolderId:
           allOf: [{$ref: "#/components/schemas/UUIDv7"}]
           description: >-
-            Shows the images of this folder of the media library by name, without words, instead of single photos; `photos` is empty then. A publication carries
-            the images the folder holds (the first 100) in `photos`; when they change, the displays get a new publication by themselves.
+            Shows the images of this folder of the media library by name, with their captions as words, instead of single photos; `photos` is empty then. A publication carries
+            the images the folder holds (the first 100) in `photos`; when they or their captions change, the displays get a new publication by themselves.
         photos: {type: array, maxItems: 100, items: {$ref: "#/components/schemas/SignagePosterPhoto"}, description: "Single photos, at most 20."}
         drawings: {type: array, maxItems: 6, items: {$ref: "#/components/schemas/SignagePosterDrawing"}, description: Distinct machine drawings the `machines` scene alternates.}
         machineIds: {type: array, maxItems: 20, items: {$ref: "#/components/schemas/UUIDv7"}, description: Distinct machines the livestream and the timelapses are limited to; empty means every machine.}

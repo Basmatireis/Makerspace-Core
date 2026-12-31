@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { MediaCaption } from './mediaCaption';
 import type { MediaKind } from './mediaKind';
 import type { MediaUse } from './mediaUse';
 import type { UUIDv7 } from './uUIDv7';
@@ -48,6 +49,7 @@ export interface MediaItem {
   sizeBytes: number;
   /** @pattern ^[0-9a-f]{64}$ */
   sha256: string;
+  caption: MediaCaption;
   alt: WebsiteText | null;
   /**
      * @maxLength 150

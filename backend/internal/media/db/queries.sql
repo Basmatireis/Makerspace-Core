@@ -19,7 +19,7 @@ VALUES (sqlc.arg(id), sqlc.arg(file_id), sqlc.arg(kind), sqlc.arg(name), sqlc.na
         sqlc.narg(duration_ms), sqlc.narg(folder_id), true, sqlc.narg(created_by_account_id));
 
 -- name: UpdateMediaItem :execrows
-UPDATE media_items SET name = sqlc.arg(name), alt = sqlc.narg(alt), credit = sqlc.narg(credit), credit_url = sqlc.narg(credit_url),
+UPDATE media_items SET name = sqlc.arg(name), caption_de = sqlc.arg(caption_de), caption_en = sqlc.arg(caption_en), alt = sqlc.narg(alt), credit = sqlc.narg(credit), credit_url = sqlc.narg(credit_url),
     license = sqlc.narg(license), license_url = sqlc.narg(license_url), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version);
 

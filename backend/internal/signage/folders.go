@@ -17,8 +17,15 @@ import (
 // folderWidget is a widget that can show the images of a folder instead of single ones.
 type folderWidget interface {
 	folder() *uuid.UUID
-	images() []uuid.UUID
-	setImages(images []uuid.UUID)
+	// lists says whether the widget lists images itself.
+	lists() bool
+	setImages(images []folderImage)
+}
+
+// folderImage is an image of a folder with its caption.
+type folderImage struct {
+	id      uuid.UUID
+	caption posterText
 }
 
 // readFolderWidget reads a widget that shows the images of a folder.
@@ -62,9 +69,11 @@ func resolveFolders(ctx context.Context, q *signagedb.Queries, scenes []Manifest
 	if err != nil {
 		return err
 	}
-	images := map[uuid.UUID][]uuid.UUID{}
+	images := map[uuid.UUID][]folderImage{}
 	for _, row := range rows {
-		images[row.FolderID] = append(images[row.FolderID], row.ID)
+		images[row.FolderID] = append(images[row.FolderID], folderImage{
+			id: row.ID, caption: posterText{De: row.CaptionDe, En: row.CaptionEn},
+		})
 	}
 	for index := range scenes {
 		blocks := slices.Clone(scenes[index].Blocks)
@@ -177,7 +186,7 @@ func refreshFolders(ctx context.Context, q *signagedb.Queries, manifest *Manifes
 	return true, nil
 }
 
-// sameFolderImages compares the images that the widgets with a folder show in two states of the same scenes.
+// sameFolderImages compares the images and captions that the widgets with a folder show in two states of the same scenes.
 func sameFolderImages(before, after []ManifestScene) bool {
 	for index := range before {
 		for at := range before[index].Blocks {
@@ -186,7 +195,7 @@ func sameFolderImages(before, after []ManifestScene) bool {
 				continue
 			}
 			next, ok := readFolderWidget(after[index].Blocks[at].Widget)
-			if !ok || !slices.Equal(old.images(), next.images()) {
+			if !ok || !reflect.DeepEqual(old, next) {
 				return false
 			}
 		}

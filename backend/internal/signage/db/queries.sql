@@ -14,8 +14,8 @@ SELECT id FROM media_folders WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) FOR K
 
 -- name: ListSignageFolderImages :many
 -- The first images of each folder in the order in which a slideshow shows them.
-SELECT n.folder_id::uuid AS folder_id, n.id FROM (
-    SELECT folder_id, id, name, row_number() OVER (PARTITION BY folder_id ORDER BY lower(name), id) AS position
+SELECT n.folder_id::uuid AS folder_id, n.id, n.caption_de, n.caption_en FROM (
+    SELECT folder_id, id, name, caption_de, caption_en, row_number() OVER (PARTITION BY folder_id ORDER BY lower(name), id) AS position
     FROM media_items WHERE kind = 'image' AND folder_id = ANY(sqlc.arg(folder_ids)::text[]::uuid[])
 ) n WHERE n.position <= sqlc.arg(max_images)::int ORDER BY n.folder_id, n.position;
 
