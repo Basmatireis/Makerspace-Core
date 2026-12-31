@@ -39,7 +39,7 @@ type posterW struct {
 	Scenes    []posterScene `json:"scenes"`
 	Texts     *posterTexts  `json:"texts"`
 	// PhotoFolderID shows the images of a folder instead of single photos. As in a slideshow, Photos is empty in a
-	// scene then and holds the images of the folder, without words, in a publication.
+	// scene then and holds the images of the folder with their captions in a publication.
 	PhotoFolderID *uuid.UUID      `json:"photoFolderId,omitempty"`
 	Photos        []posterPhoto   `json:"photos"`
 	Drawings      []PosterDrawing `json:"drawings"`
@@ -83,19 +83,11 @@ type posterPhoto struct {
 }
 
 func (w *posterW) folder() *uuid.UUID { return w.PhotoFolderID }
-
-func (w *posterW) images() []uuid.UUID {
-	images := make([]uuid.UUID, 0, len(w.Photos))
-	for _, photo := range w.Photos {
-		images = append(images, photo.MediaID)
-	}
-	return images
-}
-
-func (w *posterW) setImages(images []uuid.UUID) {
+func (w *posterW) lists() bool        { return len(w.Photos) > 0 }
+func (w *posterW) setImages(images []folderImage) {
 	w.Photos = make([]posterPhoto, 0, len(images))
-	for _, id := range images {
-		w.Photos = append(w.Photos, posterPhoto{MediaID: id})
+	for _, image := range images {
+		w.Photos = append(w.Photos, posterPhoto{MediaID: image.id, Caption: image.caption})
 	}
 }
 

@@ -85,7 +85,9 @@ export function posterPhotos(
   data: RenderData,
 ): PosterPhoto[] {
   const inFolder = widget.photoFolderId && data.folderImages?.(widget.photoFolderId);
-  const photos = inFolder ? inFolder.map((mediaId) => ({ mediaId, caption: NO_WORD })) : widget.photos;
+  const photos = inFolder
+    ? inFolder.map((mediaId) => ({ mediaId, caption: data.imageCaption?.(mediaId) ?? NO_WORD }))
+    : widget.photos;
   return photos.flatMap(({ mediaId, caption }) => {
     const src = data.assetUrl(mediaId);
     return src ? [{ src, caption }] : [];

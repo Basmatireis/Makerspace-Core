@@ -126,6 +126,7 @@ export const assetFixture = (overrides: Partial<MediaItem> = {}): MediaItem => (
   contentType: 'image/png',
   sizeBytes: 2_097_152,
   sha256: 'a'.repeat(64),
+  caption: { de: '', en: '' },
   alt: null,
   credit: null,
   creditUrl: null,

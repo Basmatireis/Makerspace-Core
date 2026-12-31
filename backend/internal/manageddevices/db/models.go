@@ -1205,6 +1205,8 @@ type MediaItem struct {
 	MetadataRemoved    bool
 	Version            int64
 	UpdatedAt          time.Time
+	CaptionDe          string
+	CaptionEn          string
 }
 
 type MfaRecoveryCode struct {

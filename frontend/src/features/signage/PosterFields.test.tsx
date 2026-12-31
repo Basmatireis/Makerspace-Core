@@ -17,7 +17,11 @@ vi.mock('../auth/auth', () => ({
 const brand = { name: 'Open Workshop', colors: { primary: '#112233', secondary: '#445566', accent: '#FFCC00' } };
 const photo = (word: string) => ({ mediaId: ids.asset, caption: { de: word, en: '' } });
 
-function setup(initial: SignagePosterWidget, content: Parameters<typeof mockSignage>[1] = {}) {
+function setup(
+  initial: SignagePosterWidget,
+  content: Parameters<typeof mockSignage>[1] = {},
+  assets = [assetFixture()],
+) {
   const seen = { current: initial };
   function Harness() {
     const [widget, setWidget] = useState<SignageWidget>(initial);
@@ -25,7 +29,7 @@ function setup(initial: SignagePosterWidget, content: Parameters<typeof mockSign
       setWidget(next);
       seen.current = next as SignagePosterWidget;
     };
-    return <WidgetFields widget={widget} assets={[assetFixture()]} machines={[]} onChange={onChange} />;
+    return <WidgetFields widget={widget} assets={assets} machines={[]} onChange={onChange} />;
   }
   mockSignage([], content);
   renderRoute(<Harness />);
@@ -85,6 +89,16 @@ describe('Poster fields', () => {
     await user.click(screen.getByRole('radio', { name: 'Single pictures' }));
     // The server takes a folder only with an id, so the field is gone, not empty.
     expect(seen.current).toEqual({ ...start, photos: [] });
+  });
+
+  it('starts the word of a photo with its caption in Media', async () => {
+    const picture = assetFixture({ caption: { de: 'Sticken.', en: 'Stitch.' } });
+    const seen = setup(defaultPoster(brand), { assets: [picture] }, [picture]);
+    const user = userEvent.setup();
+    await user.click(screen.getAllByRole('button', { name: /Choose picture/ })[0]);
+    await user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /^poster.png/ }));
+    await user.click(screen.getByRole('button', { name: /^Use/ }));
+    expect(seen.current.photos).toEqual([{ mediaId: ids.asset, caption: { de: 'Sticken.', en: 'Stitch.' } }]);
   });
 
   it('asks for the dark hours only when they are scheduled', async () => {
