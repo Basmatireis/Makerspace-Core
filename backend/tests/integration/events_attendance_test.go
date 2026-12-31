@@ -817,6 +817,15 @@ func TestEventInvitations(t *testing.T) {
 		t.Fatalf("inbox: by role %d, by name %d, outsider %d, blind %d",
 			inbox(byRole), inbox(alsoByName), inbox(outsider), inbox(blind))
 	}
+	// The notification leads to the invitation, not just to the event.
+	var link string
+	if err := e.pool.QueryRow(ctx, `SELECT n.link FROM inbox_recipients r JOIN inbox_notifications n
+		ON n.id = r.notification_id WHERE r.account_id = $1 AND n.kind = 'rule'`, byRole.AccountID).Scan(&link); err != nil {
+		t.Fatal(err)
+	}
+	if want := "/events/" + fixture.event.ID.String() + "?invitation=" + target.String(); link != want {
+		t.Fatalf("link = %q, want %q", link, want)
+	}
 	// Staffing alone is enough to invite.
 	staffed, err := invite(staffer, fixture.event.ID, events.InvitationInput{PersonIDs: []uuid.UUID{guest.PersonID}})
 	if err != nil || staffed.Invited != 1 || inbox(guest) != 1 {

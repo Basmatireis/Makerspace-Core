@@ -1,4 +1,11 @@
-import type { Event, EventHelpers, EventParticipation, EventSession, EventShift } from '../../api/generated/models';
+import type {
+  Event,
+  EventAttendance,
+  EventHelpers,
+  EventParticipation,
+  EventSession,
+  EventShift,
+} from '../../api/generated/models';
 
 // Shared fixtures for the event screens' tests: one confirmed event with a session and a shift.
 export const eventId = '0192f6f8-743e-7c77-a349-cd07c3e8b010';
@@ -123,6 +130,34 @@ export function shiftFixture(overrides: Partial<EventShift> = {}): EventShift {
       },
     ],
     version: 2,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    ...overrides,
+  };
+}
+
+export const attendanceId = '0192f6f8-743e-7c77-a349-cd07c3e8b0e1';
+
+/** The registration for the programme item, with the signed-in member invited to it. */
+export function invitedAttendanceFixture(overrides: Partial<EventAttendance> = {}): EventAttendance {
+  return {
+    id: attendanceId,
+    eventId,
+    sessionId,
+    shiftId: null,
+    capacity: null,
+    eligibilityMode: 'anyone',
+    roles: [],
+    trainings: [],
+    publicSignup: 'none',
+    isPublic: false,
+    attendeeCount: 0,
+    myAttendeeId: null,
+    missingRoles: false,
+    missingTrainings: [],
+    invitation: 'pending',
+    attendees: null,
+    version: 1,
     createdAt: timestamp,
     updatedAt: timestamp,
     ...overrides,

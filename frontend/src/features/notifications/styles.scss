@@ -76,3 +76,19 @@
 .notification-item__level--error {
   fill: theme.$support-error;
 }
+
+// The answer to an invitation belongs to the notification above it: no line between the two.
+.notification-item--asks::before {
+  display: none;
+}
+
+// The header's own Carbon zone brings Carbon's blue; the answer looks like the buttons of the pages.
+.notification-item__answer {
+  --cds-button-primary: var(--app-brand-primary);
+  --cds-button-primary-hover: color-mix(in srgb, var(--app-brand-primary) 84%, black);
+  --cds-button-primary-active: color-mix(in srgb, var(--app-brand-primary) 68%, black);
+}
+
+.notification-item__answer .cds--contained-list-item__content {
+  padding-block: 0 spacing.$spacing-05;
+}

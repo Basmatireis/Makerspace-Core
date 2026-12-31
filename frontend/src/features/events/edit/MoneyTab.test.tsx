@@ -9,7 +9,7 @@ import { currentUserFixture } from '../../../test/fixtures';
 import { renderRoute } from '../../../test/render';
 import { server } from '../../../test/server';
 import { groupSummary, pid, printId, project, purchase, woodId } from '../../workinggroups/financeTestFixtures';
-import { eventFixture, eventId } from '../testData';
+import { eventFixture, eventId, participationFixture } from '../testData';
 
 const organizer = [
   PermissionId.eventsread,
@@ -45,6 +45,7 @@ function openMoney(over: Partial<EventMoney> = {}, projects: WorkingGroupProject
       money = { ...money, workingGroupId: body.workingGroupId, projectRequestNeeded: !!body.projectRequestNeeded };
       return HttpResponse.json(money);
     }),
+    http.get(`*/api/v1/events/${eventId}/participation`, () => HttpResponse.json(participationFixture())),
     http.get(`*/api/v1/events/${eventId}/:list`, () => HttpResponse.json({ items: [] })),
     http.get('*/api/v1/working-groups', () =>
       HttpResponse.json({

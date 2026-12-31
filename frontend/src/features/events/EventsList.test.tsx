@@ -170,7 +170,7 @@ describe('Event list', () => {
     expect(screen.getByText(/You're invited/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Decline' }));
     await waitFor(() => expect(declined).toBe(true));
-    await user.click(within(row).getByRole('button', { name: 'Register' }));
+    await user.click(within(row).getByRole('button', { name: 'Accept' }));
     await waitFor(() => expect(registered).toBe(true));
   });
 
