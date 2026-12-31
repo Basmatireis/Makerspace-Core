@@ -206,7 +206,7 @@ function PhotosSection({ widget, assets, onChange }: SectionProps & Pick<Props, 
       legend="Project photos"
       folderId={widget.photoFolderId}
       hasSingle={photos.length > 0}
-      note="They appear without a word of their own."
+      note="Their captions in Media appear as the big word."
       onFolder={(photoFolderId) => onChange({ ...widget, photoFolderId, photos: [] })}
       onSingle={() => onChange(withPhotos([]))}
     >
@@ -239,7 +239,9 @@ function PhotosSection({ widget, assets, onChange }: SectionProps & Pick<Props, 
           value={null}
           helperText="Portrait photos fit best. A visit shows a new photo about every five seconds."
           onChange={(mediaId) => {
-            if (mediaId) onChange(withPhotos([...photos, { mediaId, caption: { de: '', en: '' } }]));
+            // The word starts as the caption in Media.
+            const caption = assets.find((item) => item.id === mediaId)?.caption ?? { de: '', en: '' };
+            if (mediaId) onChange(withPhotos([...photos, { mediaId, caption: { ...caption } }]));
           }}
         />
       )}

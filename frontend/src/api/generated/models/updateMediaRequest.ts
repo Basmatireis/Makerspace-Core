@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { MediaCaption } from './mediaCaption';
 import type { WebsiteText } from './websiteText';
 
 export interface UpdateMediaRequest {
@@ -28,6 +29,7 @@ export interface UpdateMediaRequest {
      * @maxLength 150
      */
   name: string;
+  caption: MediaCaption;
   /** What the image shows, for people who cannot see it. */
   alt: WebsiteText | null;
   /**

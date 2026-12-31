@@ -109,6 +109,9 @@ describe('scenes with content', () => {
       posterPhotos(widget, data({ assetUrl: (id) => id, ...patch })).map(({ src }) => src);
     expect(sources({ folderImages: (id) => [`${id}-1`, `${id}-2`] })).toEqual(['folder-1', 'folder-2']);
     expect(sources({})).toEqual(['published']);
+    const caption = { de: 'Sticken.', en: '' };
+    const draft = data({ assetUrl: (id) => id, folderImages: () => ['a'], imageCaption: () => caption });
+    expect(posterPhotos(widget, draft)).toEqual([{ src: 'a', caption }]);
   });
 
   it('alternates the newest clips within the age limit', () => {

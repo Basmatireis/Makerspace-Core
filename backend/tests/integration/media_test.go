@@ -46,7 +46,7 @@ func (e *signageEnv) library(staff staffSession) map[string]map[string]any {
 
 func mediaUpdate(item map[string]any, name string, credit any) map[string]any {
 	return map[string]any{
-		"expectedVersion": item["version"], "name": name, "alt": nil, "credit": credit, "creditUrl": nil,
+		"expectedVersion": item["version"], "name": name, "caption": item["caption"], "alt": nil, "credit": credit, "creditUrl": nil,
 		"license": nil, "licenseUrl": nil,
 	}
 }
@@ -194,6 +194,24 @@ func TestSignagePosterFollowsItsPhotoFolder(t *testing.T) {
 		}
 	}
 	shows("published", first)
+	word := func() any {
+		t.Helper()
+		manifest := e.expect(e.do(player, "", http.MethodGet, "/signage/player/manifest", nil), http.StatusOK)["manifest"].(map[string]any)
+		photos := blockOf(manifest["scenes"].([]any)[0].(map[string]any), "main")["widget"].(map[string]any)["photos"].([]any)
+		return photos[0].(map[string]any)["caption"].(map[string]any)["de"]
+	}
+	captioned := mediaUpdate(first, "a.jpg", nil)
+	captioned["caption"] = map[string]any{"de": " Sticken. ", "en": ""}
+	website := e.staff("caption-website", authorization.WebsiteRead, authorization.WebsiteManage)
+	e.expectCode(e.as(website, http.MethodPut, "/media/"+first["id"].(string), captioned), http.StatusForbidden, "media_folder_on_screens")
+	if got := word(); got != "" {
+		t.Fatalf("word before the caption = %q", got)
+	}
+	e.expect(e.as(staff, http.MethodPut, "/media/"+first["id"].(string), captioned), http.StatusOK)
+	if got := word(); got != "Sticken." {
+		t.Fatalf("word = %q", got)
+	}
+	shows("captioned", first)
 	second := e.expect(e.uploadPicture(staff, "b.jpg", folder), http.StatusCreated)
 	shows("added", first, second)
 	e.expect(e.as(staff, http.MethodDelete, "/media/"+first["id"].(string), nil), http.StatusNoContent)
