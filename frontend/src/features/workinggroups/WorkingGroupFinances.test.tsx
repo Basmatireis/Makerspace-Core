@@ -13,6 +13,7 @@ import {
   form,
   grace,
   groupSummary,
+  menuButton,
   period,
   periodId,
   pid,
@@ -162,28 +163,30 @@ const rowOf = (item: RegExp) => screen.findByRole('button', { name: new RegExp(`
 describe('working group purchases', () => {
   it('shows a member only their own group and no Budget navigation', async () => {
     serve(member, { purchases: [purchase(1)] });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
-    expect(await screen.findByRole('heading', { name: 'Purchases' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Projects & purchases' })).toBeInTheDocument();
     expect((await screen.findAllByRole('tab')).map((tab) => tab.textContent)).toEqual(['Printing']);
     expect(await rowOf(/Item 1/)).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Purchases' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Projects & purchases' }).length).toBeGreaterThan(0);
     expect(screen.queryAllByRole('link', { name: 'Budget' })).toHaveLength(0);
     expect(screen.getByRole('region', { name: 'Budget' })).toHaveTextContent('€320.00');
   });
 
-  it('offers Purchases to every reader and tells a non-member what it is for', async () => {
+  it('offers the page to every reader and tells a non-member what it is for', async () => {
     serve(member, { member: false });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
-    expect(await screen.findByText('Purchases are for the members of a working group.')).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Purchases' }).length).toBeGreaterThan(0);
+    expect(
+      await screen.findByText('Projects and purchases are for the members of a working group.'),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Projects & purchases' }).length).toBeGreaterThan(0);
     expect(screen.queryAllByRole('link', { name: 'Budget' })).toHaveLength(0);
   });
 
   it('shows finance managers the All groups tab and the Budget navigation', async () => {
     serve(financeManager, { member: false });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
     expect((await screen.findAllByRole('tab')).map((tab) => tab.textContent)).toEqual([
       'All groups',
@@ -193,12 +196,12 @@ describe('working group purchases', () => {
     expect(await screen.findAllByRole('link', { name: 'Budget' })).not.toHaveLength(0);
   });
 
-  it('sends the whole batch from the add dialog', async () => {
+  it('asks for several items below the project threshold as purchases', async () => {
     const user = userEvent.setup();
     const served = serve(member);
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
-    await user.click(await screen.findByRole('button', { name: 'Add purchases' }));
+    await user.click(await screen.findByRole('button', { name: 'New request' }));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText('Item'), 'Nozzles');
     await user.clear(within(dialog).getByLabelText('Amount'));
@@ -206,7 +209,7 @@ describe('working group purchases', () => {
     await user.type(within(dialog).getByLabelText('Price each'), '12,5');
     expect(within(dialog).getByText('Estimated total')).toHaveTextContent('€37.50');
     await user.click(within(dialog).getByRole('radio', { name: /I pay and get the money back/ }));
-    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Ask for it' }));
 
     await waitFor(() => expect(served.bodies.create).toHaveLength(1));
     expect(served.bodies.create[0]).toEqual({
@@ -216,12 +219,107 @@ describe('working group purchases', () => {
     });
   });
 
+  it('turns a request whose sum reaches €100 into a project with its items as the cost plan', async () => {
+    const user = userEvent.setup();
+    const served = serve(member);
+    server.use(
+      http.post('*/api/v1/working-group-projects', async ({ request }) => {
+        (served.bodies.project ??= []).push(await request.json());
+        return HttpResponse.json(project(5));
+      }),
+      http.post('*/api/v1/working-group-projects/:id/items', async ({ request }) => {
+        (served.bodies.item ??= []).push(await request.json());
+        return HttpResponse.json(project(5));
+      }),
+      http.get('*/api/v1/working-group-projects/:id', () => HttpResponse.json(project(5))),
+    );
+    renderRoute(<App />, '/working-groups/spending');
+
+    await user.click(await screen.findByRole('button', { name: 'New request' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Item'), 'Nozzles');
+    await user.type(within(dialog).getByLabelText('Price each'), '60');
+    expect(within(dialog).getByLabelText('Belongs to')).toHaveDisplayValue('No project');
+    await user.click(within(dialog).getByRole('button', { name: 'Add another item' }));
+    await user.type(within(dialog).getAllByLabelText('Item')[1], 'Belts');
+    await user.type(within(dialog).getAllByLabelText('Price each')[1], '40');
+
+    expect(within(dialog).getByText('From €100.00 on HTU wants a project.')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/three offers/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('radio')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Start the project' }));
+    expect(within(dialog).getByText('Enter a name.')).toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('Name of the project'), 'Spare parts');
+    await user.click(within(dialog).getByRole('button', { name: 'Start the project' }));
+
+    await waitFor(() => expect(served.bodies.item).toHaveLength(2));
+    expect(served.bodies.project).toEqual([
+      expect.objectContaining({
+        groupId: printId,
+        title: 'Spare parts',
+        budgetSource: 'group',
+        budgetGroupId: printId,
+      }),
+    ]);
+    expect(served.bodies.item).toEqual([
+      { text: 'Nozzles', quantity: 1, unitPrice: '60.00' },
+      { text: 'Belts', quantity: 1, unitPrice: '40.00' },
+    ]);
+    expect(served.bodies.create).toBeUndefined();
+    expect(await screen.findByRole('heading', { name: 'Project 5' })).toBeInTheDocument();
+  });
+
+  it('asks for three offers only where a single piece costs €500', async () => {
+    const user = userEvent.setup();
+    serve(member);
+    renderRoute(<App />, '/working-groups/spending');
+
+    await user.click(await screen.findByRole('button', { name: 'New request' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Item'), 'Spool');
+    await user.clear(within(dialog).getByLabelText('Amount'));
+    await user.type(within(dialog).getByLabelText('Amount'), '40');
+    await user.type(within(dialog).getByLabelText('Price each'), '15');
+    expect(within(dialog).getByText('Estimated total')).toHaveTextContent('€600.00');
+    expect(within(dialog).queryByText(/three offers/)).not.toBeInTheDocument();
+    await user.clear(within(dialog).getByLabelText('Price each'));
+    await user.type(within(dialog).getByLabelText('Price each'), '500');
+    expect(within(dialog).getByText(/“Spool” needs three offers/)).toBeInTheDocument();
+  });
+
+  it('buys for a running project from its row, whatever the sum', async () => {
+    const user = userEvent.setup();
+    const served = serve(member);
+    renderRoute(<App />, '/working-groups/spending');
+
+    await user.click(await screen.findByRole('button', { name: 'Show the purchases of Project 70' }));
+    await user.click(await screen.findByRole('button', { name: 'Buy something for this project' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('Belongs to')).toHaveDisplayValue('Project 70');
+    await user.type(within(dialog).getByLabelText('Item'), 'Lens');
+    await user.type(within(dialog).getByLabelText('Price each'), '120');
+    expect(within(dialog).getByText('Covered by the project.')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Ask for it' }));
+    await waitFor(() =>
+      expect(served.bodies.create).toEqual([
+        { how: 'self', projectId: pid(70), items: [{ item: 'Lens', quantity: 1, unitPrice: '120.00' }] },
+      ]),
+    );
+  });
+
+  it.each(['purchases', 'projects'])('opens the shared page from an old link to %s', async (page) => {
+    serve(member, { purchases: [purchase(1)] });
+    renderRoute(<App />, `/working-groups/${page}?item=${pid(1)}`);
+    expect(await screen.findByRole('heading', { name: 'Projects & purchases' })).toBeInTheDocument();
+    expect(await rowOf(/Item 1/)).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('offers no purchase request to a finance manager who is in no group', async () => {
     serve(financeManager, { member: false });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
-    expect(await screen.findByText('Only members of a working group can request purchases.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add purchases' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Only members of a working group can ask for something.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'New request' })).not.toBeInTheDocument();
   });
 
   it('offers a member only their own groups and names a single one as the label', async () => {
@@ -234,9 +332,9 @@ describe('working group purchases', () => {
         }),
       ),
     );
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
-    await user.click(await screen.findByRole('button', { name: 'Add purchases' }));
+    await user.click(await screen.findByRole('button', { name: 'New request' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByLabelText('Working group')).not.toBeInTheDocument();
     expect(within(dialog).getByText('Printing')).toBeInTheDocument();
@@ -257,9 +355,9 @@ describe('working group purchases', () => {
         }),
       ),
     );
-    renderRoute(<App />, '/working-groups/purchases?group=all');
+    renderRoute(<App />, '/working-groups/spending?group=all');
 
-    await user.click(await screen.findByRole('button', { name: 'Add purchases' }));
+    await user.click(await screen.findByRole('button', { name: 'New request' }));
     const select = await screen.findByLabelText('Working group');
     expect(
       within(select)
@@ -276,13 +374,13 @@ describe('working group purchases', () => {
         HttpResponse.json({ code: 'forbidden', message: 'no' }, { status: 403 }),
       ),
     );
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
-    await user.click(await screen.findByRole('button', { name: 'Add purchases' }));
+    await user.click(await screen.findByRole('button', { name: 'New request' }));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText('Item'), 'Nozzles');
     await user.type(within(dialog).getByLabelText('Price each'), '5');
-    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Ask for it' }));
 
     expect(await within(dialog).findByText(/Only members of this working group can do this/)).toBeInTheDocument();
     expect(within(dialog).queryByText(/Check the fields/)).not.toBeInTheDocument();
@@ -291,7 +389,7 @@ describe('working group purchases', () => {
   it('says that a planned purchase waits for its project to run', async () => {
     const user = userEvent.setup();
     serve(member, { purchases: [purchase(1, { status: 'planned' })] });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
     await user.click(await rowOf(/Item 1/));
     expect(await screen.findByText('Part of a project. It is approved together with the project.')).toBeInTheDocument();
@@ -303,7 +401,7 @@ describe('working group purchases', () => {
     const served = serve(financeManager, {
       purchases: [purchase(1, { canApprove: true, canDecline: true, canDelete: true })],
     });
-    renderRoute(<App />, '/working-groups/purchases?group=all');
+    renderRoute(<App />, '/working-groups/spending?group=all');
 
     await rowOf(/Item 1/);
     await user.click(screen.getByRole('button', { name: /^Approve/ }));
@@ -322,7 +420,7 @@ describe('working group purchases', () => {
     serve(financeManager, {
       purchases: [purchase(1), purchase(2, { needsProject: true, canEdit: true, estimatedTotal: '900.00' })],
     });
-    renderRoute(<App />, '/working-groups/purchases?group=all');
+    renderRoute(<App />, '/working-groups/spending?group=all');
 
     await user.click(await rowOf(/Item 1/));
     expect(await screen.findByText('Management decides.')).toBeInTheDocument();
@@ -342,7 +440,7 @@ describe('working group purchases', () => {
         purchase(1, { status: 'declined', declineReason: 'We have twelve of them.', canEdit: true, canDelete: true }),
       ],
     });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
     await user.click(await rowOf(/Item 1/));
     expect(await screen.findByText('We have twelve of them.')).toBeInTheDocument();
@@ -368,7 +466,7 @@ describe('working group purchases', () => {
     const served = serve(member, {
       purchases: [purchase(1, { how: 'self', status: 'approved', canHandInReceipt: true })],
     });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
     const dialog = await openInvoice(user);
     await user.click(within(dialog).getByRole('radio', { name: 'By mail or as a PDF' }));
@@ -405,7 +503,7 @@ describe('working group purchases', () => {
     const served = serve(member, {
       purchases: [purchase(1, { how: 'direct', status: 'approved', canHandInReceipt: true })],
     });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
     const dialog = await openInvoice(user);
     await user.click(within(dialog).getByRole('button', { name: 'Hand in' }));
@@ -432,7 +530,7 @@ describe('working group purchases', () => {
     const served = serve(member, {
       purchases: [purchase(1, { how: 'self', status: 'approved', canHandInReceipt: true })],
     });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
     const dialog = await openInvoice(user);
     await user.click(within(dialog).getByRole('radio', { name: 'By mail or as a PDF' }));
@@ -458,7 +556,7 @@ describe('working group purchases', () => {
     URL.createObjectURL = vi.fn(() => 'blob:form');
     URL.revokeObjectURL = vi.fn();
     const served = serve(financeManager, { purchases: [toSign(1)] });
-    renderRoute(<App />, '/working-groups/purchases?group=all');
+    renderRoute(<App />, '/working-groups/spending?group=all');
 
     await rowOf(/Item 1/);
     await user.click(screen.getByRole('button', { name: 'Sign: Item 1' }));
@@ -502,7 +600,7 @@ describe('working group purchases', () => {
       }),
       http.get('*/api/v1/working-group-people', () => HttpResponse.json({ items: [] })),
     );
-    renderRoute(<App />, '/working-groups/purchases?group=all');
+    renderRoute(<App />, '/working-groups/spending?group=all');
 
     await rowOf(/Item 1/);
     await user.click(screen.getByRole('button', { name: 'Sign: Item 1' }));
@@ -541,7 +639,7 @@ describe('working group purchases', () => {
         HttpResponse.json({ code: 'form_not_signed', message: 'x' }, { status: 422 }),
       ),
     );
-    renderRoute(<App />, '/working-groups/purchases?group=all');
+    renderRoute(<App />, '/working-groups/spending?group=all');
 
     await rowOf(/Item 1/);
     await user.click(screen.getByRole('button', { name: 'Sign: Item 1' }));
@@ -556,7 +654,7 @@ describe('working group purchases', () => {
   it('marks a form as handed in on paper', async () => {
     const user = userEvent.setup();
     const served = serve(financeManager, { purchases: [toSign(1)] });
-    renderRoute(<App />, '/working-groups/purchases?group=all');
+    renderRoute(<App />, '/working-groups/spending?group=all');
 
     await rowOf(/Item 1/);
     await user.click(screen.getByRole('button', { name: 'Sign: Item 1' }));
@@ -569,7 +667,7 @@ describe('working group purchases', () => {
   it('signs several forms at once', async () => {
     const user = userEvent.setup();
     const served = serve(financeManager, { purchases: [toSign(1), toSign(2)] });
-    renderRoute(<App />, '/working-groups/purchases?group=all');
+    renderRoute(<App />, '/working-groups/spending?group=all');
 
     await rowOf(/Item 1/);
     await user.click(await screen.findByRole('button', { name: 'Sign all 2' }));
@@ -595,7 +693,7 @@ describe('working group purchases', () => {
         }),
       ],
     });
-    renderRoute(<App />, '/working-groups/purchases?group=all');
+    renderRoute(<App />, '/working-groups/spending?group=all');
 
     await user.click(await rowOf(/Item 1/));
     await user.click(screen.getAllByRole('button', { name: /^It arrived/ })[0]);
@@ -617,7 +715,7 @@ describe('working group purchases', () => {
         purchase(2, { status: 'approved', estimatedTotal: '50.00' }),
       ],
     });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
     await user.click(await screen.findByRole('button', { name: /Collective order/ }));
     await user.click(await screen.findByRole('checkbox', { name: 'Select Item 1' }));
@@ -648,7 +746,7 @@ describe('working group purchases', () => {
         HttpResponse.json({ code: 'budget_period_closed', message: 'closed' }, { status: 409 }),
       ),
     );
-    renderRoute(<App />, '/working-groups/purchases?group=all');
+    renderRoute(<App />, '/working-groups/spending?group=all');
 
     await user.click(await rowOf(/Item 1/));
     await user.click(screen.getAllByRole('button', { name: /^Approve/ })[0]);
@@ -661,7 +759,7 @@ describe('working group purchases', () => {
       member: false,
       purchases: [purchase(1, { status: 'approved' }), purchase(2, { status: 'approved' })],
     });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
     await user.click(await screen.findByRole('button', { name: /Collective order/ }));
     const all = await screen.findByRole('checkbox', { name: 'Select all' });
@@ -677,9 +775,10 @@ describe('working group purchases', () => {
   it('books a cost directly for finance managers', async () => {
     const user = userEvent.setup();
     const served = serve(financeManager, { member: false });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
-    await user.click(await screen.findByRole('button', { name: 'Book a cost' }));
+    await user.click(await waitFor(() => menuButton('Costs and rules')));
+    await user.click(await screen.findByText('Book a cost'));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText('Text'), 'Bench fee');
     await user.type(within(dialog).getByLabelText('Amount'), '12,5');
@@ -698,7 +797,7 @@ describe('working group purchases', () => {
         purchase(3, { requester: grace }),
       ],
     });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
     await user.click(await rowOf(/Item 1/));
     expect(screen.getByRole('button', { name: 'Attach a file' })).toBeInTheDocument();
@@ -718,10 +817,10 @@ describe('working group purchases', () => {
   it('removes the personal data of a purchase for finance managers only', async () => {
     const user = userEvent.setup();
     const served = serve(financeManager, { purchases: [purchase(1)] });
-    renderRoute(<App />, '/working-groups/purchases?group=all');
+    renderRoute(<App />, '/working-groups/spending?group=all');
 
     await user.click(await rowOf(/Item 1/));
-    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(await waitFor(() => menuButton('More actions')));
     await user.click(await screen.findByText('Remove personal data…'));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('checkbox', { name: 'Item text and link' }));
@@ -731,8 +830,8 @@ describe('working group purchases', () => {
 
   it('warns when the list is truncated', async () => {
     serve(member, { purchases: [purchase(1)], truncated: true });
-    renderRoute(<App />, '/working-groups/purchases');
-    expect(await screen.findByText('Not all purchases are shown.')).toBeInTheDocument();
+    renderRoute(<App />, '/working-groups/spending');
+    expect(await screen.findByText('Not everything is shown.')).toBeInTheDocument();
   });
 });
 

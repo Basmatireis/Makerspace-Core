@@ -1,5 +1,4 @@
 import type {
-  WorkingGroupBooking,
   WorkingGroupBudgetPeriod,
   WorkingGroupPurchase,
   WorkingGroupPurchaseStatus,
@@ -7,14 +6,6 @@ import type {
 import { toCents } from '../orders/money';
 
 export type PurchaseBucket = 'back' | 'wanted' | 'approved' | 'running' | 'finished';
-
-export const PURCHASE_BUCKETS: { key: PurchaseBucket; label: string }[] = [
-  { key: 'back', label: 'Declined or sent back' },
-  { key: 'wanted', label: 'Waiting for approval' },
-  { key: 'approved', label: 'Approved' },
-  { key: 'running', label: 'Ordered or bought' },
-  { key: 'finished', label: 'Finished' },
-];
 
 export function bucketOf(purchase: WorkingGroupPurchase): PurchaseBucket {
   if (purchase.form?.status === 'returned' || purchase.form?.status === 'declined') return 'back';
@@ -74,10 +65,6 @@ export const COUNTS_LABEL: Record<CountsAs, string> = {
 };
 
 export const amountCents = (purchase: WorkingGroupPurchase) => toCents(purchase.actualTotal ?? purchase.estimatedTotal);
-
-export type FinanceRow =
-  | { kind: 'purchase'; id: string; purchase: WorkingGroupPurchase }
-  | { kind: 'booking'; id: string; booking: WorkingGroupBooking };
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const ACCEPTED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image/webp'];

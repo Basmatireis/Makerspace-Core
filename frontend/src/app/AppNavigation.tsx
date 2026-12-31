@@ -184,14 +184,9 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
     });
     const financeManager = hasPermission(currentUser, 'working_group_finances.manage');
     workingGroups.push({
-      label: 'Projects',
-      to: '/working-groups/projects',
-      active: pathname.startsWith('/working-groups/projects'),
-    });
-    workingGroups.push({
-      label: 'Purchases',
-      to: '/working-groups/purchases',
-      active: pathname.startsWith('/working-groups/purchases'),
+      label: 'Projects & purchases',
+      to: '/working-groups/spending',
+      active: pathname.startsWith('/working-groups/spending') || /^\/working-groups\/projects\/./.test(pathname),
     });
     if (financeManager) {
       workingGroups.push({

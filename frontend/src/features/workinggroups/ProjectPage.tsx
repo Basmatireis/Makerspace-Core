@@ -24,7 +24,7 @@ import './workinggroups.scss';
 
 const CRUMBS = [
   { label: 'Working groups', to: '/working-groups' },
-  { label: 'Projects', to: '/working-groups/projects' },
+  { label: 'Projects & purchases', to: '/working-groups/spending' },
 ];
 
 const HISTORY_LABEL: Record<string, string> = {
@@ -75,7 +75,7 @@ function ProjectView({ project }: { project: WorkingGroupProject }) {
     () => (purchasesQuery.data?.items ?? []).filter((purchase) => purchase.projectId === project.id),
     [purchasesQuery.data, project.id],
   );
-  const actions = useProjectActions(project, () => void navigate('/working-groups/projects', { replace: true }));
+  const actions = useProjectActions(project, () => void navigate('/working-groups/spending', { replace: true }));
   const { finance } = actions;
   const viewer = useMemo(() => ({ personId: me.person.id, finance }), [me.person.id, finance]);
   const purchaseActions = usePurchaseActions({ all: purchasesQuery.data?.items ?? [], viewer });

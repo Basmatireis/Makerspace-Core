@@ -1,3 +1,4 @@
+import { screen } from '@testing-library/react';
 import type {
   WorkingGroupBudget,
   WorkingGroupBudgetPeriod,
@@ -181,3 +182,10 @@ export function projectWithOffers(count: number, over: Partial<WorkingGroupProje
     ...over,
   };
 }
+
+/** The button of a menu by its tooltip: jsdom gives it no accessible name once the page's stylesheet is loaded. */
+export const menuButton = (name: string) =>
+  screen
+    .getByText(name, { selector: '.cds--tooltip-content' })
+    .closest('.cds--popover-container')!
+    .querySelector('button')!;

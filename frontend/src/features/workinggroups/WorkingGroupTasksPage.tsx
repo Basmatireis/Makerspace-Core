@@ -52,6 +52,7 @@ import {
   type Task,
 } from './taskModel';
 import { TASK_CHANGED, useWgMutation } from './useWgMutation';
+import '../machinelogbook/shared/shared.scss';
 import './workinggroups.scss';
 
 type Dialog =

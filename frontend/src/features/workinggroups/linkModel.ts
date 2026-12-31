@@ -1,7 +1,7 @@
 import { formatDate } from '../../app/dateTime';
 
 export const purchaseLink = (groupId: string, id: string) =>
-  `/working-groups/purchases?group=${groupId}&item=${encodeURIComponent(id)}`;
+  `/working-groups/spending?group=${groupId}&item=${encodeURIComponent(id)}`;
 export const projectLink = (id: string) => `/working-groups/projects/${id}`;
 export const taskItemLink = (groupId: string, kind: 'ticket' | 'todo', id: string) =>
   `/working-groups/tasks?group=${groupId}&item=${encodeURIComponent(`${kind}:${id}`)}`;

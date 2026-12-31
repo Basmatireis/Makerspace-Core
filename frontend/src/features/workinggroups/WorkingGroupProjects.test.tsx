@@ -13,6 +13,7 @@ import {
   budget,
   form,
   groupSummary,
+  menuButton,
   itemId,
   offerIds,
   period,
@@ -22,6 +23,7 @@ import {
   projectWithOffers,
   purchase,
 } from './financeTestFixtures';
+import { boardHint } from './projectModel';
 
 interface Served {
   bodies: Record<string, unknown[]>;
@@ -51,6 +53,7 @@ function serve(
     http.get('*/api/v1/working-group-finance-rules', () =>
       HttpResponse.json({ projectThreshold: '100.00', offersThreshold: '500.00', projectRequests: [], version: 1 }),
     ),
+    http.get('*/api/v1/working-group-bookings', () => HttpResponse.json({ items: [] })),
     http.get('*/api/v1/working-group-projects', () => HttpResponse.json({ items: projects })),
     http.get('*/api/v1/working-group-projects/:id', ({ params }) => {
       const found = projects.find((entry) => entry.id === params.id);
@@ -112,118 +115,27 @@ beforeEach(() => {
 });
 
 describe('working group projects', () => {
-  it('groups the list and shows the purchase when a sub-row is selected', async () => {
+  it('shows the purchases of a project inside it, and opens it when the search finds one of them', async () => {
     const user = userEvent.setup();
     serve(member, {
       projects: [project(1, { status: 'draft' }), project(2, { status: 'submitted', title: 'Laser upgrade' })],
       purchases: [purchase(11, { projectId: pid(1), status: 'planned' })],
     });
-    renderRoute(<App />, '/working-groups/projects');
+    renderRoute(<App />, '/working-groups/spending');
 
     expect(await screen.findByRole('heading', { name: /Waiting for approval/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Drafts/ })).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: /Item 11/ }));
+    expect(screen.queryByRole('button', { name: /Item 11/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show the purchases of Project 1' }));
+    expect(screen.getByRole('button', { name: /Item 11/ })).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox'), 'item 11');
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Laser upgrade/ })).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /Item 11/ }));
     expect(await screen.findByText('Purchase · Printing')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Open project' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Laser upgrade/ }));
+    await user.clear(screen.getByRole('searchbox'));
+    await user.click(await screen.findByRole('button', { name: /Laser upgrade/ }));
     expect(await screen.findByRole('link', { name: 'Open project' })).toBeInTheDocument();
-  });
-
-  it('tells a non-member what projects are for', async () => {
-    serve(member, { member: false });
-    renderRoute(<App />, '/working-groups/projects');
-    expect(await screen.findByText('Projects are for the members of a working group.')).toBeInTheDocument();
-  });
-
-  it('offers no project start to a finance manager who is in no group', async () => {
-    serve(financeManager, { member: false });
-    renderRoute(<App />, '/working-groups/projects');
-
-    expect(await screen.findByText('Only members of a working group can start projects.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Start a project' })).not.toBeInTheDocument();
-  });
-
-  it('starts in the own group, and the budget can be another one', async () => {
-    const user = userEvent.setup();
-    const served = serve(member);
-    server.use(
-      http.post('*/api/v1/working-group-projects', async ({ request }) => {
-        (served.bodies.create ??= []).push(await request.json());
-        return HttpResponse.json(project(1));
-      }),
-    );
-    renderRoute(<App />, '/working-groups/projects');
-
-    await user.click(await screen.findByRole('button', { name: 'Start a project' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByLabelText('Working group')).toHaveValue(printId);
-    await user.type(within(dialog).getByLabelText('Title'), 'Laser');
-    await user.selectOptions(within(dialog).getByLabelText('Budget'), 'external');
-    await user.click(within(dialog).getByRole('button', { name: 'Start project' }));
-    await waitFor(() => expect(served.bodies.create).toHaveLength(1));
-    expect(served.bodies.create[0]).toMatchObject({ groupId: printId, title: 'Laser', budgetSource: 'external' });
-  });
-
-  it('says that only members may start when the server refuses', async () => {
-    const user = userEvent.setup();
-    serve(member);
-    server.use(
-      http.post('*/api/v1/working-group-projects', () =>
-        HttpResponse.json({ code: 'forbidden', message: 'no' }, { status: 403 }),
-      ),
-    );
-    renderRoute(<App />, '/working-groups/projects');
-
-    await user.click(await screen.findByRole('button', { name: 'Start a project' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Title'), 'Laser');
-    await user.click(within(dialog).getByRole('button', { name: 'Start project' }));
-
-    expect(await within(dialog).findByText(/Only members of this working group can do this/)).toBeInTheDocument();
-  });
-
-  it('starts a project with 0 people taking part', async () => {
-    const user = userEvent.setup();
-    serve(member);
-    let sent: { people?: number } | undefined;
-    server.use(
-      http.post('*/api/v1/working-group-projects', async ({ request }) => {
-        sent = (await request.json()) as { people?: number };
-        return HttpResponse.json({ code: 'forbidden', message: 'no' }, { status: 403 });
-      }),
-    );
-    renderRoute(<App />, '/working-groups/projects');
-
-    await user.click(await screen.findByRole('button', { name: 'Start a project' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Title'), 'Laser');
-    const people = within(dialog).getByLabelText('People taking part');
-    await user.clear(people);
-    await user.type(people, '0');
-    await user.click(within(dialog).getByRole('button', { name: 'Start project' }));
-
-    await waitFor(() => expect(sent?.people).toBe(0));
-  });
-
-  it('names the field the server refused', async () => {
-    const user = userEvent.setup();
-    serve(member);
-    server.use(
-      http.post('*/api/v1/working-group-projects', () =>
-        HttpResponse.json(
-          { code: 'validation_failed', message: 'Request validation failed', details: { reason: 'endsOn' } },
-          { status: 422 },
-        ),
-      ),
-    );
-    renderRoute(<App />, '/working-groups/projects');
-
-    await user.click(await screen.findByRole('button', { name: 'Start a project' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Title'), 'Laser');
-    await user.click(within(dialog).getByRole('button', { name: 'Start project' }));
-
-    expect(await within(dialog).findAllByText(/"Until" must not be before "From"/)).not.toHaveLength(0);
   });
 
   const open = (over: Partial<WorkingGroupProject> = {}, permissions = member, purchases?: WorkingGroupPurchase[]) => {
@@ -231,6 +143,66 @@ describe('working group projects', () => {
     renderRoute(<App />, `/working-groups/projects/${pid(1)}`);
     return served;
   };
+
+  const openEdit = async (user: ReturnType<typeof userEvent.setup>) => {
+    open();
+    await user.click(await waitFor(() => menuButton('More actions')));
+    await user.click(await screen.findByText('Edit', { selector: '.cds--overflow-menu-options__option-content' }));
+    return screen.findByRole('dialog');
+  };
+
+  it('saves another budget and 0 people taking part', async () => {
+    const user = userEvent.setup();
+    const sent: unknown[] = [];
+    const dialog = await openEdit(user);
+    server.use(
+      http.patch('*/api/v1/working-group-projects/:id', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(project(1));
+      }),
+    );
+    await user.selectOptions(within(dialog).getByLabelText('Budget'), 'external');
+    const people = within(dialog).getByLabelText('People taking part');
+    await user.clear(people);
+    await user.type(people, '0');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent).toEqual([expect.objectContaining({ budgetSource: 'external', people: 0 })]));
+  });
+
+  it('names the field the server refused', async () => {
+    const user = userEvent.setup();
+    const dialog = await openEdit(user);
+    server.use(
+      http.patch('*/api/v1/working-group-projects/:id', () =>
+        HttpResponse.json(
+          { code: 'validation_failed', message: 'Request validation failed', details: { reason: 'endsOn' } },
+          { status: 422 },
+        ),
+      ),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findAllByText(/"Until" must not be before "From"/)).not.toHaveLength(0);
+  });
+
+  it('points out the awareness concept from 100 people on', async () => {
+    const user = userEvent.setup();
+    const dialog = await openEdit(user);
+    expect(within(dialog).queryByText('Awareness concept (PDF)')).not.toBeInTheDocument();
+    const people = within(dialog).getByLabelText('People taking part');
+    await user.clear(people);
+    await user.type(people, '120');
+    expect(await within(dialog).findByText('Awareness concept (PDF)')).toBeInTheDocument();
+    expect(within(dialog).getByText(/100 or more people/)).toBeInTheDocument();
+  });
+
+  it('names who at HTU decides by the price of one item, not by the sum of the project', () => {
+    const items = (unitPrice: string, quantity: number) => ({
+      items: [{ ...project(1).items[0], unitPrice, quantity }],
+    });
+    expect(boardHint(items('100.00', 200))).toBeNull();
+    expect(boardHint(items('6000.00', 1))).toMatch(/Wirtschaftsausschuss/);
+    expect(boardHint(items('12000.00', 1))).toMatch(/Universitätsvertretung/);
+  });
 
   it('puts a purchase that is not in the plan into the cost plan', async () => {
     const user = userEvent.setup();
@@ -354,7 +326,7 @@ describe('working group projects', () => {
   it('turns a purchase into a project and opens it', async () => {
     const user = userEvent.setup();
     const served = serve(member, { purchases: [purchase(11, { needsProject: true, canEdit: true })] });
-    renderRoute(<App />, '/working-groups/purchases');
+    renderRoute(<App />, '/working-groups/spending');
 
     await user.click(await screen.findByRole('button', { name: /^Make it a project/ }));
     await waitFor(() => expect(served.bodies['to-project']).toEqual([{ expectedVersion: 3 }]));
@@ -430,20 +402,6 @@ describe('working group projects', () => {
     open({ status: 'wiref', canEdit: false, canSubmit: false, forms });
     expect(await screen.findByText(/needs the signature of Ada Lovelace first/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Sign/ })).not.toBeInTheDocument();
-  });
-
-  it('points out the awareness concept from 100 people on', async () => {
-    const user = userEvent.setup();
-    serve(member);
-    renderRoute(<App />, '/working-groups/projects');
-    await user.click(await screen.findByRole('button', { name: 'Start a project' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByText('Awareness concept (PDF)')).not.toBeInTheDocument();
-    const people = within(dialog).getByLabelText('People taking part');
-    await user.clear(people);
-    await user.type(people, '120');
-    expect(await within(dialog).findByText('Awareness concept (PDF)')).toBeInTheDocument();
-    expect(within(dialog).getByText(/100 or more people/)).toBeInTheDocument();
   });
 });
 

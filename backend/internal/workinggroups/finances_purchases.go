@@ -265,12 +265,24 @@ func (s *Service) CreatePurchases(
 			qty   int
 		}
 		cleaned := make([]clean, 0, len(input.Items))
+		sum := decimal.Zero
 		for _, in := range input.Items {
 			item, link, price, err := validatePurchaseItem(in)
 			if err != nil {
 				return err
 			}
 			cleaned = append(cleaned, clean{item, link, price, in.Quantity})
+			sum = sum.Add(price.Mul(decimal.NewFromInt(int64(in.Quantity))))
+		}
+		// The threshold counts for the sum of a request. A single item that reaches it may be turned into a project later.
+		if project == nil && len(cleaned) > 1 {
+			rules, err := q.GetWorkingGroupFinanceRules(ctx)
+			if err != nil {
+				return err
+			}
+			if sum.GreaterThanOrEqual(dbMoney(rules.ProjectThreshold)) {
+				return apperror.Conflicting("purchase_needs_project", "Together these purchases need a project request")
+			}
 		}
 		periodID, err := s.currentPeriod(ctx, q)
 		if err != nil {
