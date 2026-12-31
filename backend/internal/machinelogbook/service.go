@@ -149,11 +149,23 @@ type BillingParty struct {
 	PricingGroup                  *PricingGroupSummary
 	PricingGroupAssignmentVersion int64
 	MemberOrganizations           []OrganizationReference
+	PickerDetails
 }
 
 type Operator struct {
 	PersonID    uuid.UUID
 	DisplayName string
+	PickerDetails
+}
+
+// PickerDetails tells people in a search result apart. It is empty outside of searches.
+type PickerDetails struct {
+	CheckedInAt *time.Time
+	// SharesName is set when somebody else has exactly the same first and last name.
+	SharesName bool
+	Email      *string
+	// ShowProfileImage is set when the caller may see the picture of a person who shares their name.
+	ShowProfileImage bool
 }
 
 type PricingRule struct {

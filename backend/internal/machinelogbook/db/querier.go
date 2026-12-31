@@ -306,6 +306,8 @@ type Querier interface {
 	// The person's own ended jobs that are priced completely, cost something and are on no order: what they still owe
 	// for jobs. The same conditions as the not_on_order billing state of the work table.
 	ListOwnUnbilledJobs(ctx context.Context, personID *uuid.UUID) ([]ListOwnUnbilledJobsRow, error)
+	// What tells the people of a search result apart: who is here, and who has the same name as somebody else.
+	ListPickerPeople(ctx context.Context, personIds []uuid.UUID) ([]ListPickerPeopleRow, error)
 	// In the order they are checked: the default group last, because it takes everybody else.
 	ListPricingGroups(ctx context.Context) ([]PricingGroup, error)
 	// Rules of articles in the recycle bin are left out.
@@ -410,6 +412,7 @@ type Querier interface {
 	RetireFilamentSpool(ctx context.Context, arg RetireFilamentSpoolParams) (FilamentSpool, error)
 	RetireSpoolIdentifiers(ctx context.Context, arg RetireSpoolIdentifiersParams) error
 	RoleExists(ctx context.Context, id uuid.UUID) (bool, error)
+	// A whole first or last name that equals the search leads, so short names are not lost behind the limit.
 	SearchBillingParties(ctx context.Context, arg SearchBillingPartiesParams) ([]SearchBillingPartiesRow, error)
 	SearchMachineJobOperators(ctx context.Context, arg SearchMachineJobOperatorsParams) ([]SearchMachineJobOperatorsRow, error)
 	SetInventoryTransactionDeleted(ctx context.Context, arg SetInventoryTransactionDeletedParams) (int64, error)

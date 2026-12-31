@@ -23,4 +23,12 @@ import type { UUIDv7 } from './uUIDv7';
 export interface Operator {
   personId: UUIDv7;
   displayName: string;
+  /** Only in search results, for a person who is checked in now, and with `attendance.read`. */
+  checkedInAt?: string;
+  /** Only in search results. True when somebody else has exactly the same first and last name. */
+  sharesName?: boolean;
+  /** Only in search results, for a person who shares their name or was found by this address. */
+  email?: string;
+  /** Only in search results, for a person who shares their name, with the right to read that person. */
+  profileImageUrl?: string;
 }

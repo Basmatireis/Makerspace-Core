@@ -11684,10 +11684,14 @@ paths:
       tags: [Organizations]
       operationId: searchBillingParties
       summary: Search minimal people and organizations usable as customers
+      description: |
+        Matches names and e-mail addresses: a part of an address with `people.read.all`, otherwise only the whole one.
+        A first or last name that is exactly the search comes first.
       security: [{sessionCookie: []}]
       parameters:
         - {name: search, in: query, schema: {type: string, maxLength: 200}}
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 25}}
+        - {name: checkedIn, in: query, description: Only people who are checked in now; needs `attendance.read`., schema: {type: boolean, default: false}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 25}}
       responses:
         "200": {description: Matching billing parties., content: {application/json: {schema: {$ref: "#/components/schemas/BillingPartyList"}}}}
         "400": {$ref: "#/components/responses/BadRequest"}
@@ -11700,10 +11704,14 @@ paths:
       tags: [Machine Jobs]
       operationId: searchMachineJobOperators
       summary: Search enabled people usable as machine operators
+      description: |
+        Matches names and e-mail addresses: a part of an address with `people.read.all`, otherwise only the whole one.
+        A first or last name that is exactly the search comes first.
       security: [{sessionCookie: []}]
       parameters:
         - {name: search, in: query, schema: {type: string, maxLength: 200}}
-        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 50, default: 25}}
+        - {name: checkedIn, in: query, description: Only people who are checked in now; needs `attendance.read`., schema: {type: boolean, default: false}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 25}}
       responses:
         "200": {description: Matching operators., content: {application/json: {schema: {$ref: "#/components/schemas/OperatorList"}}}}
         "400": {$ref: "#/components/responses/BadRequest"}
@@ -26340,6 +26348,19 @@ components:
           type: array
           description: Active organizations this person is associated with; present only for people.
           items: {$ref: "#/components/schemas/OrganizationReference"}
+        checkedInAt:
+          type: string
+          format: date-time
+          description: Only in search results, for a person who is checked in now, and with `attendance.read`.
+        sharesName:
+          type: boolean
+          description: Only in search results. True when somebody else has exactly the same first and last name.
+        email:
+          type: string
+          description: Only in search results, for a person who shares their name or was found by this address.
+        profileImageUrl:
+          type: string
+          description: Only in search results, for a person who shares their name, with the right to read that person.
 
     BillingPartyList:
       type: object
@@ -26355,6 +26376,19 @@ components:
       properties:
         personId: {$ref: "#/components/schemas/UUIDv7"}
         displayName: {type: string}
+        checkedInAt:
+          type: string
+          format: date-time
+          description: Only in search results, for a person who is checked in now, and with `attendance.read`.
+        sharesName:
+          type: boolean
+          description: Only in search results. True when somebody else has exactly the same first and last name.
+        email:
+          type: string
+          description: Only in search results, for a person who shares their name or was found by this address.
+        profileImageUrl:
+          type: string
+          description: Only in search results, for a person who shares their name, with the right to read that person.
 
     OperatorList:
       type: object

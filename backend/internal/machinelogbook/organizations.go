@@ -3,6 +3,7 @@ package machinelogbook
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/mail"
 	"strings"
 
@@ -522,22 +523,43 @@ func canLookupParties(p authorization.Principal) bool {
 		p.Has(authorization.OrganizationsRead)
 }
 
+const maxPartySearchLimit = 200
+
+// PartySearch asks for the people and organizations a picker offers.
+type PartySearch struct {
+	Text string
+	// CheckedIn keeps only people who are checked in now; it needs attendance.read.
+	CheckedIn bool
+	Limit     int
+}
+
+func (search PartySearch) authorize(p authorization.Principal) error {
+	if !canLookupParties(p) || (search.CheckedIn && !p.Has(authorization.AttendanceRead)) {
+		return apperror.PermissionDenied
+	}
+	if search.Limit < 1 || search.Limit > maxPartySearchLimit {
+		return apperror.Invalid(fmt.Sprintf("limit must be between 1 and %d", maxPartySearchLimit))
+	}
+	return nil
+}
+
 func (s *Service) SearchBillingParties(
 	ctx context.Context,
 	p authorization.Principal,
-	search string,
-	limit int,
+	search PartySearch,
 ) ([]BillingParty, error) {
-	if !canLookupParties(p) {
-		return nil, apperror.PermissionDenied
-	}
-	if limit < 1 || limit > 50 {
-		return nil, apperror.Invalid("limit must be between 1 and 50")
+	if err := search.authorize(p); err != nil {
+		return nil, err
 	}
 	rows, err := machinelogbookdb.New(s.pool).
 		SearchBillingParties(
 			ctx,
-			machinelogbookdb.SearchBillingPartiesParams{Search: strings.TrimSpace(search), PageLimit: int32(limit)},
+			machinelogbookdb.SearchBillingPartiesParams{
+				Search:         strings.TrimSpace(search.Text),
+				MatchEmailPart: p.Has(authorization.PeopleReadAll),
+				CheckedIn:      search.CheckedIn,
+				PageLimit:      int32(search.Limit),
+			},
 		)
 	if err != nil {
 		return nil, err
@@ -556,7 +578,52 @@ func (s *Service) SearchBillingParties(
 		}
 		items = append(items, item)
 	}
+	var ids []uuid.UUID
+	for _, item := range items {
+		if item.Kind == PartyPerson {
+			ids = append(ids, item.ID)
+		}
+	}
+	details, err := s.pickerDetails(ctx, p, search.Text, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		items[i].PickerDetails = details[items[i].ID]
+	}
 	return s.attachMemberOrganizations(ctx, items)
+}
+
+// pickerDetails returns what tells the found people apart. Who is here needs attendance.read. The e-mail address is
+// only given for people who share their name and for those the search found by it; a picture only to readers of people.
+func (s *Service) pickerDetails(
+	ctx context.Context,
+	p authorization.Principal,
+	search string,
+	ids []uuid.UUID,
+) (map[uuid.UUID]PickerDetails, error) {
+	details := make(map[uuid.UUID]PickerDetails, len(ids))
+	if len(ids) == 0 {
+		return details, nil
+	}
+	rows, err := machinelogbookdb.New(s.pool).ListPickerPeople(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	search = strings.ToLower(strings.TrimSpace(search))
+	for _, row := range rows {
+		item := PickerDetails{SharesName: row.SharesName}
+		if p.Has(authorization.AttendanceRead) && row.CheckedInAt.Valid {
+			item.CheckedInAt = &row.CheckedInAt.Time
+		}
+		foundByEmail := search != "" && row.Email != nil && !strings.Contains(strings.ToLower(row.DisplayName), search)
+		if row.SharesName || foundByEmail {
+			item.Email = row.Email
+		}
+		item.ShowProfileImage = row.SharesName && row.HasProfileImage && p.CanReadPerson(row.ID)
+		details[row.ID] = item
+	}
+	return details, nil
 }
 
 // attachMemberOrganizations adds the active organizations of each person
@@ -593,29 +660,38 @@ func (s *Service) attachMemberOrganizations(ctx context.Context, items []Billing
 func (s *Service) SearchOperators(
 	ctx context.Context,
 	p authorization.Principal,
-	search string,
-	limit int,
+	search PartySearch,
 ) ([]Operator, error) {
-	if !canLookupParties(p) {
-		return nil, apperror.PermissionDenied
-	}
-	if limit < 1 || limit > 50 {
-		return nil, apperror.Invalid("limit must be between 1 and 50")
+	if err := search.authorize(p); err != nil {
+		return nil, err
 	}
 	rows, err := machinelogbookdb.New(s.pool).
 		SearchMachineJobOperators(
 			ctx,
 			machinelogbookdb.SearchMachineJobOperatorsParams{
-				Search:    strings.TrimSpace(search),
-				PageLimit: int32(limit),
+				Search:         strings.TrimSpace(search.Text),
+				MatchEmailPart: p.Has(authorization.PeopleReadAll),
+				CheckedIn:      search.CheckedIn,
+				PageLimit:      int32(search.Limit),
 			},
 		)
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.PersonID)
+	}
+	details, err := s.pickerDetails(ctx, p, search.Text, ids)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]Operator, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, Operator{PersonID: row.PersonID, DisplayName: row.DisplayName})
+		items = append(
+			items,
+			Operator{PersonID: row.PersonID, DisplayName: row.DisplayName, PickerDetails: details[row.PersonID]},
+		)
 	}
 	return items, nil
 }

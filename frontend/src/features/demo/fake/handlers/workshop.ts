@@ -340,15 +340,21 @@ export function registerWorkshop(router: DemoRouter<DemoStore>): void {
     .get('/processes', ({ store }) => ok({ items: store.processes }))
     .get('/billing-parties', ({ store, query }) => {
       const search = (query.get('search') ?? '').toLowerCase();
-      const items = [...store.people.map(personParty), ...store.organizations.map(organizationParty)].filter((party) =>
-        party.displayName.toLowerCase().includes(search),
+      const items = [...store.people.map(personParty), ...store.organizations.map(organizationParty)].filter(
+        (party) =>
+          party.displayName.toLowerCase().includes(search) && (query.get('checkedIn') !== 'true' || party.checkedInAt),
       );
       return ok({ items: items.slice(0, Number(query.get('limit')) || 20) });
     })
     .get('/machine-job-operators', ({ store, query }) => {
       const search = (query.get('search') ?? '').toLowerCase();
       const items = store.people
-        .map((person) => ({ personId: person.id, displayName: personName(person) }))
+        .filter((person) => query.get('checkedIn') !== 'true' || person.checkedInAt)
+        .map((person) => ({
+          personId: person.id,
+          displayName: personName(person),
+          ...(person.checkedInAt && { checkedInAt: person.checkedInAt }),
+        }))
         .filter((operator) => operator.displayName.toLowerCase().includes(search));
       return ok({ items: items.slice(0, Number(query.get('limit')) || 20) });
     })

@@ -170,6 +170,7 @@ WHERE o.active AND m.person_id = ANY(sqlc.arg(person_ids)::uuid[])
 ORDER BY m.person_id, lower(o.name), o.id;
 
 -- name: SearchBillingParties :many
+-- A whole first or last name that equals the search leads, so short names are not lost behind the limit.
 SELECT party_kind, party_id, display_name, organization_kind, pricing_group_id, pricing_group_name,
        pricing_group_assignment_version FROM (
     SELECT 'person'::text AS party_kind, p.id AS party_id, btrim(p.first_name || ' ' || p.last_name) AS display_name,
@@ -177,24 +178,50 @@ SELECT party_kind, party_id, display_name, organization_kind, pricing_group_id, 
            0::bigint AS pricing_group_assignment_version,
            lower(p.last_name || ' ' || p.first_name) AS ordering
     FROM people p
-    WHERE sqlc.arg(search)::text = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
+    WHERE (sqlc.arg(search)::text = ''
+           OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
+           OR lower(btrim(p.email)) = lower(sqlc.arg(search)::text)
+           OR (sqlc.arg(match_email_part)::boolean
+               AND strpos(lower(p.email), lower(sqlc.arg(search)::text)) > 0))
+      AND (NOT sqlc.arg(checked_in)::boolean
+           OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
     UNION ALL
     SELECT 'organization'::text, o.id, o.name, o.kind, pg.id, pg.name,
            COALESCE(a.version, 0)::bigint, lower(o.name)
     FROM organizations o
     LEFT JOIN organization_pricing_group_assignments a ON a.organization_id = o.id
     LEFT JOIN pricing_groups pg ON pg.id = a.pricing_group_id
-    WHERE o.active AND (sqlc.arg(search)::text = '' OR lower(o.name) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
+    WHERE o.active AND NOT sqlc.arg(checked_in)::boolean
+      AND (sqlc.arg(search)::text = '' OR lower(o.name) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
 ) parties
-ORDER BY ordering, party_id
+ORDER BY strpos(' ' || lower(display_name) || ' ', ' ' || lower(sqlc.arg(search)::text) || ' ') > 0 DESC,
+         ordering, party_id
 LIMIT sqlc.arg(page_limit);
 
 -- name: SearchMachineJobOperators :many
 SELECT p.id AS person_id, btrim(p.first_name || ' ' || p.last_name) AS display_name
 FROM people p JOIN accounts a ON a.person_id = p.id AND a.status = 'enabled'
-WHERE sqlc.arg(search)::text = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
-ORDER BY lower(p.last_name), lower(p.first_name), p.id
+WHERE (sqlc.arg(search)::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
+       OR lower(btrim(p.email)) = lower(sqlc.arg(search)::text)
+       OR (sqlc.arg(match_email_part)::boolean
+           AND strpos(lower(p.email), lower(sqlc.arg(search)::text)) > 0))
+  AND (NOT sqlc.arg(checked_in)::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
+ORDER BY strpos(' ' || lower(p.first_name || ' ' || p.last_name) || ' ', ' ' || lower(sqlc.arg(search)::text) || ' ') > 0 DESC,
+         lower(p.last_name), lower(p.first_name), p.id
 LIMIT sqlc.arg(page_limit);
+
+-- name: ListPickerPeople :many
+-- What tells the people of a search result apart: who is here, and who has the same name as somebody else.
+SELECT p.id, btrim(p.first_name || ' ' || p.last_name)::text AS display_name, p.email,
+       (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
+       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
+           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
+       ))::boolean AS shares_name,
+       v.checked_in_at
+FROM people p LEFT JOIN visits v ON v.person_id = p.id AND v.status = 'checked_in'
+WHERE p.id = ANY(sqlc.arg(person_ids)::uuid[]);
 
 -- name: GetBillingPerson :one
 SELECT p.id, btrim(p.first_name || ' ' || p.last_name) AS display_name

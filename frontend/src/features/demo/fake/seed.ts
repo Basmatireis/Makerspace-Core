@@ -484,7 +484,15 @@ export function createStore(user: CurrentUser, now: Date = new Date()): DemoStor
     now,
     sequence: 0,
     counters: {},
-    people: [me, ...OTHER_PEOPLE],
+    // Robin and Jordan are checked in, so that a picker offers them without a search.
+    people: [
+      me,
+      ...OTHER_PEOPLE.map((person, index) =>
+        index % 2 === 0 && index < 4
+          ? { ...person, checkedInAt: new Date(now.getTime() - (index + 1) * 1_800_000).toISOString() }
+          : person,
+      ),
+    ],
     organizations: [organization],
     roles: [
       role(ID.supervisorRole, 'Supervisor', 'supervisor'),

@@ -1,5 +1,5 @@
 import { TableRowsSkeleton } from '../../../app/LoadingSkeleton';
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import {
   Button,
   DataTable,
@@ -30,20 +30,15 @@ import type {
   WorkItemSource,
 } from '../../../api/generated/models';
 import { AttentionFlag, attentionColumnClassName } from '../../../app/components/AttentionFlag';
-import { FuzzyComboBox, FuzzySelectField } from '../../../app/components/FuzzyComboBox';
+import { FuzzySelectField } from '../../../app/components/FuzzyComboBox';
 import { useListPanelLayout } from '../../../app/components/ListWithPanel';
 import { formatDate, formatTime } from '../../../app/dateTime';
 import { EmptyState } from '../../../app/PageState';
 import { useCurrentUser } from '../../auth/auth';
 import { canLookupJobParties } from '../../auth/permissions';
+import { PersonPicker } from '../../users/PersonPicker';
 import { JobFormModal } from '../dialogs/JobFormModal';
-import {
-  billingPartySearchQuery,
-  machinesQuery,
-  operatorSearchQuery,
-  processesQuery,
-  workItemsQuery,
-} from '../queries';
+import { billingPartySource, machinesQuery, operatorSource, processesQuery, workItemsQuery } from '../queries';
 import { useServerTableState } from '../shared/DirectoryTable';
 import { machineLogbookPaths } from '../shared/paths';
 import { workItemName } from '../shared/status';
@@ -91,6 +86,7 @@ const columnClassName = (key: string) => {
   return ['machine', 'recipient', 'billing'].includes(key) ? 'mj-hide-narrow' : undefined;
 };
 const PAGE_SIZES = [10, 25, 50];
+const NO_JOBS: WorkItem[] = [];
 const WORK_REFRESH_MS = 10_000;
 const FILTER_KEYS = ['status', 'outcome', 'machine', 'process', 'source', 'billing', 'customer', 'operator'] as const;
 
@@ -113,11 +109,14 @@ function JobsFilterRow({
   value,
   set,
   machineColumn,
+  listed,
 }: {
   prefix: string;
   value: (key: string) => string;
   set: (key: string, id: string | null) => void;
   machineColumn: boolean;
+  /** The jobs in the table, which name the people of a filter opened by its link. */
+  listed: readonly WorkItem[];
 }) {
   const can = useCan();
   const currentUser = useCurrentUser();
@@ -127,18 +126,6 @@ function JobsFilterRow({
     enabled: machineColumn && can('machines.read'),
   });
   const processes = useQuery({ ...processesQuery(), enabled: machineColumn && can('machines.read') });
-  const [customerSearch, setCustomerSearch] = useState('');
-  const [operatorSearch, setOperatorSearch] = useState('');
-  const parties = useQuery({
-    ...billingPartySearchQuery(customerSearch),
-    enabled: canLookup,
-    placeholderData: keepPreviousData,
-  });
-  const operators = useQuery({
-    ...operatorSearchQuery(operatorSearch),
-    enabled: canLookup,
-    placeholderData: keepPreviousData,
-  });
   const id = (key: string) => `${prefix || 'jobs'}-filter-${key}`;
   const select = (key: string, label: string, options: { id: string; label: string }[], placeholder: string) => (
     <FuzzySelectField
@@ -154,8 +141,28 @@ function JobsFilterRow({
   );
   const customerId = value('customer');
   const operatorId = value('operator');
-  const partyItems = parties.data?.items ?? [];
-  const operatorItems = operators.data?.items ?? [];
+  const chosenCustomer = useMemo(
+    () =>
+      customerId
+        ? (listed.map((item) => item.customer).find((item) => item?.id === customerId) ?? {
+            kind: 'person' as const,
+            id: customerId,
+            displayName: 'Selected recipient',
+            pricingGroupAssignmentVersion: 0,
+          })
+        : null,
+    [customerId, listed],
+  );
+  const chosenOperator = useMemo(
+    () =>
+      operatorId
+        ? (listed.map((item) => item.operator).find((item) => item?.personId === operatorId) ?? {
+            personId: operatorId,
+            displayName: 'Selected operator',
+          })
+        : null,
+    [operatorId, listed],
+  );
   return (
     <div className="jobs-filters" role="group" aria-label="Filters">
       {select('status', 'Status', statusFilterOptions, 'Any status')}
@@ -181,45 +188,25 @@ function JobsFilterRow({
       {select('source', 'Runs', sourceFilterOptions, 'Any runs')}
       {select('billing', 'Billing', billingFilterOptions, 'Any billing')}
       {canLookup && (
-        <FuzzyComboBox<BillingParty>
+        <PersonPicker<BillingParty>
           id={id('customer')}
           titleText="Recipient"
           placeholder="Any recipient"
           size="md"
-          items={partyItems}
-          itemToString={(item) => item?.displayName ?? ''}
-          selectedItem={
-            customerId
-              ? (partyItems.find((party) => party.id === customerId) ?? {
-                  kind: 'person',
-                  id: customerId,
-                  displayName: 'Selected recipient',
-                  pricingGroupAssignmentVersion: 0,
-                })
-              : null
-          }
-          onInputChange={setCustomerSearch}
-          onChange={({ selectedItem }) => set('customer', selectedItem?.id ?? null)}
+          source={billingPartySource}
+          value={chosenCustomer}
+          onChange={(item) => set('customer', item?.id ?? null)}
         />
       )}
       {canLookup && (
-        <FuzzyComboBox<Operator>
+        <PersonPicker<Operator>
           id={id('operator')}
           titleText="Operator"
           placeholder="Any operator"
           size="md"
-          items={operatorItems}
-          itemToString={(item) => item?.displayName ?? ''}
-          selectedItem={
-            operatorId
-              ? (operatorItems.find((item) => item.personId === operatorId) ?? {
-                  personId: operatorId,
-                  displayName: 'Selected operator',
-                })
-              : null
-          }
-          onInputChange={setOperatorSearch}
-          onChange={({ selectedItem }) => set('operator', selectedItem?.personId ?? null)}
+          source={operatorSource}
+          value={chosenOperator}
+          onChange={(item) => set('operator', item?.personId ?? null)}
         />
       )}
     </div>
@@ -380,6 +367,7 @@ export function JobsTable({
                   machineColumn={machineColumn && !machineId}
                   value={(key) => url.get(key)}
                   set={(key, id) => url.set({ [key]: id })}
+                  listed={query.data?.items ?? NO_JOBS}
                 />
                 {activeFilters > 0 && (
                   <Button kind="ghost" size="md" onClick={() => url.clear([...FILTER_KEYS])}>

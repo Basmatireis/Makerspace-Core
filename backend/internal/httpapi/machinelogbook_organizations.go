@@ -232,8 +232,11 @@ func (s *Server) SearchBillingParties(
 	items, err := s.machineLogbook.SearchBillingParties(
 		ctx,
 		p,
-		defaultString(r.Params.Search),
-		defaultInt(r.Params.Limit, 20),
+		machinelogbook.PartySearch{
+			Text:      defaultString(r.Params.Search),
+			CheckedIn: r.Params.CheckedIn != nil && *r.Params.CheckedIn,
+			Limit:     defaultInt(r.Params.Limit, 25),
+		},
 	)
 	if err != nil {
 		return nil, err
@@ -256,8 +259,11 @@ func (s *Server) SearchMachineJobOperators(
 	items, err := s.machineLogbook.SearchOperators(
 		ctx,
 		p,
-		defaultString(r.Params.Search),
-		defaultInt(r.Params.Limit, 20),
+		machinelogbook.PartySearch{
+			Text:      defaultString(r.Params.Search),
+			CheckedIn: r.Params.CheckedIn != nil && *r.Params.CheckedIn,
+			Limit:     defaultInt(r.Params.Limit, 25),
+		},
 	)
 	if err != nil {
 		return nil, err
