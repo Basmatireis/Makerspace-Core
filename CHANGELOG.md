@@ -89,6 +89,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Fixed
 
+- **A run can use more filament than its spool has on record.** A manual run was refused with "Spool inventory would become negative", and the material of a recorded run was silently not booked. Both are now booked in full, the spool is at 0 g afterwards, and the forms in the app and at the kiosk say so before saving. Changing or deleting the run brings back what the spool had before. Rebooking prints works the same way.
 - **Edit a run on its own page.** The menu of the run page now has Edit run (start, duration, outcome) and Cancel run, like the run's menu on the job page. Before, only the material could be changed there.
 - **The runtime of a running run counts from its start.** Jobs, runs and machines showed the planned duration with “so far”.
 - **The browser tab keeps the name of the page.** On Staffing, and on any page opened before the settings of the makerspace had arrived, it could fall back to the name of the app. Staffing also no longer shows its title twice while loading.

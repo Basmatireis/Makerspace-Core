@@ -317,6 +317,38 @@ describe('filament spool', () => {
     expect(body?.run.usages).toEqual([expect.objectContaining({ materialId: t(11), spoolId: t(21), quantity: '12' })]);
   });
 
+  it('warns when a run used more than the spool has left, and books it anyway', async () => {
+    let body: AddManualMachineRunRequest | undefined;
+    server.use(
+      ...lookups,
+      http.get('*/api/v1/filament-spools', () =>
+        HttpResponse.json({ items: [spool], page: 1, pageSize: 100, total: 1 }),
+      ),
+      http.post(`*/api/v1/machine-jobs/${ids.job}/runs`, async ({ request }) => {
+        body = (await request.json()) as AddManualMachineRunRequest;
+        return HttpResponse.json(jobOn(fdm), { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(
+      <ToastProvider>
+        <AddToJobModal open job={jobOn(fdm)} onClose={() => undefined} />
+      </ToastProvider>,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Add to job' });
+    await pickMaterial(user, dialog, 'PLA Black');
+    await user.click(await within(dialog).findByRole('combobox', { name: 'Spool' }));
+    await user.click(await screen.findByRole('option', { name: /S-PLA-01/ }));
+    const quantity = await within(dialog).findByLabelText('Quantity (g)');
+    await user.type(quantity, '80');
+    expect(within(dialog).queryByText(/The spool has only/)).not.toBeInTheDocument();
+    await user.type(quantity, ',5');
+    expect(await within(dialog).findByText(/The spool has only 80 g left/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Add run' }));
+    await waitFor(() => expect(body).toBeDefined());
+    expect(body?.run.usages).toEqual([expect.objectContaining({ spoolId: t(21), quantity: '80.5' })]);
+  });
+
   it('says so when the filament has no spool to book from', async () => {
     server.use(
       ...lookups,
