@@ -480,10 +480,15 @@ func TestPublicWebsiteMachineStatus(t *testing.T) {
 	check := func(when, status, availableFrom string) {
 		t.Helper()
 		body := read()
-		// The whole answer: nothing of the run, the note, the group or the other machine may appear in it.
+		// The planned time of the run entered by hand runs from an hour ago to in an hour.
+		percent, minutes := "null", "null"
+		if when == "run entered by hand" || when == "limited" {
+			percent, minutes = "50", "60"
+		}
+		// Besides that nothing of the run, the note, the group or the other machine may appear in it.
 		want := `{"items":[{"availableFrom":` + availableFrom + `,"device":"shown","limited":` + strconv.FormatBool(when == "limited") +
 			`,"name":"Website printer",` +
-			`"progressPercent":null,"remainingMinutes":null,"state":"unknown","status":"` + status + `"}]}`
+			`"progressPercent":` + percent + `,"remainingMinutes":` + minutes + `,"state":"unknown","status":"` + status + `"}]}`
 		var got, expected any
 		if err := errors.Join(json.Unmarshal(body, &got), json.Unmarshal([]byte(want), &expected)); err != nil {
 			t.Fatal(err)
