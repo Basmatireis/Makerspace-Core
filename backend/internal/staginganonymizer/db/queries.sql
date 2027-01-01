@@ -394,6 +394,11 @@ UPDATE machine_jobs SET
     notes = NULL,
     price_adjustment_reason = CASE WHEN price_adjustment_reason IS NOT NULL THEN 'Price adjusted' END;
 
+-- name: EndRunningRecordedRuns :exec
+-- Staging's connector does not know a print that was running on production when the copy was made and would never end it.
+UPDATE machine_runs SET state = 'unknown', ended_at = GREATEST(last_observed_at, started_at), version = version + 1
+WHERE source = 'recorded' AND state = 'running';
+
 -- name: AnonymizeMachineRunFileNames :exec
 -- The extension stays because the UI and the run statistics distinguish file types by it.
 UPDATE machine_runs SET file_name = 'print-' || substr(md5(id::text), 1, 8)

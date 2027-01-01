@@ -337,7 +337,7 @@ export const getEndMachineRunUrl = (runId: UUIDv7,) => {
 }
 
 /**
- * Requires `machine_jobs.edit`. For a run that is still running although its printer has gone silent: it ends when the printer was last heard of, with an unknown result. A run whose printer still reports answers 409 `run_still_reported`. When the printer comes back and knows better, its report wins.
+ * Requires `machine_jobs.edit`. For a run that is still running although its printer has gone silent, or whose estimated end has passed without a report about it for 12 hours although the connector is online: it ends when it was last reported, with an unknown result. A run the printer still reports answers 409 `run_still_reported`. When the printer comes back and knows better, its report wins.
  * @summary End a recorded run the printer no longer reports
  */
 export const endMachineRun = async (runId: UUIDv7,

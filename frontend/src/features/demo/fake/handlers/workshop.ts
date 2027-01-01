@@ -459,6 +459,7 @@ export function registerWorkshop(router: DemoRouter<DemoStore>): void {
           consumptionStatus: null,
           hiddenFromSignage: false,
           jobHiddenFromSignage: false,
+          silent: false,
           version: 1,
           events: [],
         };

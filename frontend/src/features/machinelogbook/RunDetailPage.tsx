@@ -3,6 +3,7 @@ import { RefLink } from '../../app/RefLink';
 import {
   Accordion,
   AccordionItem,
+  ActionableNotification,
   Button,
   Checkbox,
   InlineNotification,
@@ -15,7 +16,11 @@ import {
 import { Add } from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { detachMachineRun, setMachineRunSignageVisibility } from '../../api/generated/machine-runs/machine-runs';
+import {
+  detachMachineRun,
+  endMachineRun,
+  setMachineRunSignageVisibility,
+} from '../../api/generated/machine-runs/machine-runs';
 import type {
   MachineJob,
   MachineRunArtifactUploadResult,
@@ -123,6 +128,20 @@ export function RunDetailPage() {
     },
   });
 
+  const endRun = useMutation({
+    mutationFn: () => endMachineRun(runId, { expectedVersion: run!.version }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: machineLogbookKeys.all });
+      notify({ kind: 'success', title: 'Run ended', subtitle: 'Its result is unknown.' });
+    },
+    onError: () =>
+      notify({
+        kind: 'error',
+        title: 'Run not ended',
+        subtitle: 'The printer may be reporting again. Reload the page and try again.',
+      }),
+  });
+
   const unassigned = run !== undefined && run.job == null;
   const onUploaded = (result: MachineRunArtifactUploadResult, fileName: string) => setUploaded({ result, fileName });
   const uploadAction =
@@ -133,6 +152,8 @@ export function RunDetailPage() {
     run.usages.some((usage) => usage.staffCorrected) &&
     ((run.reportedUsageItems?.length ?? 0) > 0 || run.reportedUsage != null);
   const live = run !== undefined && isRunLive(run, now);
+  /** Still marked running, but it should be over and the printer no longer reports it. */
+  const silent = live && run.silent;
   // Mirrors the backend rule (job editors, or the job's operator or person customer); the backend decides.
   const canHideFromSignage =
     canEdit ||
@@ -256,7 +277,25 @@ export function RunDetailPage() {
                 }
               />
             )}
-            {unassigned && live && (
+            {silent && (
+              <ActionableNotification
+                kind="warning"
+                inline
+                lowContrast
+                hideCloseButton
+                title="The printer no longer reports this run"
+                subtitle={`${end ? `It should have ended on ${formatDateTime(end)}. ` : ''}${
+                  canEdit
+                    ? 'If the print is over, end the run here. Its result stays unknown.'
+                    : 'Staff who edit jobs can end it.'
+                }`}
+                actionButtonLabel={canEdit ? 'End run' : undefined}
+                onActionButtonClick={() => {
+                  if (!endRun.isPending) endRun.mutate();
+                }}
+              />
+            )}
+            {unassigned && live && !silent && (
               <InlineNotification
                 kind="info"
                 lowContrast
@@ -298,7 +337,7 @@ export function RunDetailPage() {
                   label="Run progress"
                   value={progress}
                   max={100}
-                  helperText={`${progress} %${end ? ` · ends ~${formatTime(end)}` : ''}`}
+                  helperText={`${progress} %${end && !silent ? ` · ends ~${formatTime(end)}` : ''}`}
                 />
               </Tile>
             )}

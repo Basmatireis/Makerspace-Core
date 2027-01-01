@@ -81,5 +81,7 @@ export interface MachineRun {
   hiddenFromSignage: boolean;
   /** The run's job is hidden from signage, which hides the run as well whatever its own flag says. False without a job. */
   jobHiddenFromSignage: boolean;
+  /** The recorded run is still running although it should be over and its printer no longer reports it: the connector is offline, or it is online but sent nothing about the run for 12 hours. POST /machine-runs/{runId}/end ends it. */
+  silent: boolean;
   version: Version;
 }
