@@ -20833,7 +20833,7 @@ components:
     PersonalDashboardStaffing:
       type: object
       additionalProperties: false
-      required: [kind, semester, minimum, minimumSource, traineeThreshold, warningWindowDays, staffed, booked, staffedAsTrainee, status, missing, nextOpenPlace, nextOpenDay]
+      required: [kind, semester, minimum, minimumSource, traineeThreshold, warningWindowDays, staffed, booked, staffedAsTrainee, days, status, missing, nextOpenPlace, nextOpenDay]
       properties:
         kind: {$ref: "#/components/schemas/StaffingKind"}
         semester:
@@ -20846,6 +20846,12 @@ components:
         staffed: {type: integer, minimum: 0}
         booked: {type: integer, minimum: 0}
         staffedAsTrainee: {type: integer, minimum: 0}
+        days:
+          type: array
+          items: {$ref: "#/components/schemas/StaffingDay"}
+          description: |
+            The person's own timeslots or open days of the semester, as the staffing rules count them, in the order
+            they start: one entry for each of `staffed` and `booked`.
         status: {$ref: "#/components/schemas/StaffingStatus"}
         missing: {type: integer, minimum: 0}
         nextOpenPlace:
@@ -20858,6 +20864,15 @@ components:
           allOf: [{$ref: "#/components/schemas/NextOpenDayStaffing"}]
           nullable: true
           description: The person's next booked open day with its supervisor staffing; only supervisor places count.
+    StaffingDay:
+      type: object
+      additionalProperties: false
+      required: [openDayId, startsAt, ended, asTrainee]
+      properties:
+        openDayId: {$ref: "#/components/schemas/UUIDv7"}
+        startsAt: {type: string, format: date-time}
+        ended: {type: boolean, description: "True when it counts as staffed, false while it is booked."}
+        asTrainee: {type: boolean}
     OpenPlace:
       type: object
       additionalProperties: false
@@ -20894,8 +20909,14 @@ components:
           allOf: [{$ref: "#/components/schemas/UUIDv7"}]
           description: Open days only; the timeslot the person holds. A day with several of their timeslots is listed once per timeslot.
         periodId: {$ref: "#/components/schemas/UUIDv7"}
+        placeKind:
+          allOf: [{$ref: "#/components/schemas/StaffingKind"}]
+          description: Open days only; the kind of place the person holds.
         shortStaffed: {type: boolean, description: "Open days only; true when supervisor places are open in the timeslot."}
         eventId: {$ref: "#/components/schemas/UUIDv7"}
+        eventTitle: {type: string, description: "Event shifts only; `title` joins it with the name of the shift."}
+        shiftName: {type: string, description: "Event shifts only."}
+        positionName: {type: string, description: "Event shifts only; the position the person holds in the shift."}
         publicId: {type: string, description: "Event shifts of public events only."}
         assignmentVersion:
           allOf: [{$ref: "#/components/schemas/Version"}]

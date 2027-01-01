@@ -6,10 +6,11 @@ import { Link } from 'react-router-dom';
 import { joinOpenDay } from '../../api/generated/open-days/open-days';
 import type { ComingUpItem, PersonalDashboardStaffing } from '../../api/generated/models';
 import { APP_LOCALE, APP_TIME_ZONE, formatTime } from '../../app/dateTime';
-import { countdown, dayLabel, leavable, plural, type LeaveRights } from './format';
+import { countdown, leavable, plural, shiftLabel, type LeaveRights } from './format';
 import { LeaveButton, LeaveModal } from './Leave';
 import { Mates } from './Mates';
 import { dashboardKeys } from './queries';
+import { Row } from './Row';
 
 /** How many commitments the "After that" list shows below the next one. */
 const AFTER_LIMIT = 3;
@@ -96,21 +97,19 @@ function FreePlace({ staffing, now, canSignUp }: Pick<Props, 'staffing' | 'now' 
   return (
     <div className="db-then">
       <p className="db-then__head">{supervisor ? 'Supervisor needed' : 'Trainee place free'}</p>
-      <div className="db-then__row">
-        <span className="db-then__day">{dayLabel(place.startsAt, now)}</span>
-        <span>
-          Open day · <Hours of={place} />
-        </span>
-        <Button
-          kind="tertiary"
-          size="sm"
-          aria-label={`Sign up as ${staffing.kind}`}
-          disabled={join.isPending}
-          onClick={() => join.mutate({ openDayId: place.openDayId, requirementId: place.requirementId })}
-        >
-          Sign up
-        </Button>
-      </div>
+      <ul>
+        <Row of={place} now={now} title="Open day" detail={`${plural(place.freePlaces, 'place')} free`}>
+          <Button
+            kind="tertiary"
+            size="sm"
+            aria-label={`Sign up as ${staffing.kind}`}
+            disabled={join.isPending}
+            onClick={() => join.mutate({ openDayId: place.openDayId, requirementId: place.requirementId })}
+          >
+            Sign up
+          </Button>
+        </Row>
+      </ul>
     </div>
   );
 }
@@ -125,7 +124,13 @@ function detailsPath(item: ComingUpItem, canFindOpenDays: boolean, canOpenEvents
   return item.publicId ? `/events/public/${item.publicId}` : null;
 }
 
-const nameOf = (item: ComingUpItem) => (item.kind === 'open_day' ? 'Open day' : item.title);
+const nameOf = (item: ComingUpItem) => (item.kind === 'open_day' ? 'Open day' : (item.eventTitle ?? item.title));
+
+/** What the person does there: their place on an open day, their shift and position in an event. */
+function detailOf(item: ComingUpItem): string | undefined {
+  if (item.kind === 'open_day') return item.placeKind && (item.placeKind === 'supervisor' ? 'Supervisor' : 'Trainee');
+  return item.shiftName && shiftLabel(item.shiftName, item.positionName);
+}
 
 /**
  * Open days and shifts of people who staff them: the next commitment with who else is there, what follows and where
@@ -159,6 +164,7 @@ export function NextUpTile(props: Props) {
             </p>
             <p className="db-next__time">
               <Hours of={next} />
+              {next.kind === 'event_shift' && detailOf(next) && ` · ${detailOf(next)}`}
             </p>
             <Mates key={next.id} item={next} />
           </div>
@@ -180,22 +186,18 @@ export function NextUpTile(props: Props) {
         <div className="db-then">
           <p className="db-then__head">After that</p>
           <ul>
-            {after.map((item) => {
-              const path = detailsPath(item, canFindOpenDays, canOpenEvents);
-              return (
-                <li key={`${item.kind}-${item.id}`} className="db-then__row">
-                  <span className="db-then__day">{dayLabel(item.startsAt, now)}</span>
-                  <span>
-                    {path ? <Link to={path}>{nameOf(item)}</Link> : nameOf(item)} · <Hours of={item} />
-                  </span>
-                  {leavable(item, canLeave) ? (
-                    <LeaveButton item={item} now={now} onLeave={() => setLeaving(item)} />
-                  ) : (
-                    <span />
-                  )}
-                </li>
-              );
-            })}
+            {after.map((item) => (
+              <Row
+                key={`${item.kind}-${item.id}`}
+                of={item}
+                now={now}
+                title={nameOf(item)}
+                detail={detailOf(item)}
+                to={detailsPath(item, canFindOpenDays, canOpenEvents)}
+              >
+                {leavable(item, canLeave) && <LeaveButton item={item} now={now} onLeave={() => setLeaving(item)} />}
+              </Row>
+            ))}
           </ul>
           {rest.length > after.length && (
             <p className="db-tile__meta">and {plural(rest.length - after.length, 'more commitment')}</p>

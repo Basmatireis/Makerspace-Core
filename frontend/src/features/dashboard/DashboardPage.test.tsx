@@ -37,6 +37,7 @@ function staffing(overrides: Partial<PersonalDashboardStaffing> = {}): PersonalD
     staffed: 1,
     booked: 0,
     staffedAsTrainee: 0,
+    days: [{ openDayId, startsAt: '2026-10-15T14:00:00Z', ended: true, asTrainee: false }],
     status: 'missing',
     missing: 1,
     nextOpenPlace: null,
@@ -120,6 +121,9 @@ describe('personal dashboard', () => {
             startsAt: inHours(50),
             endsAt: inHours(54),
             eventId: requirementId,
+            eventTitle: 'Maker Faire',
+            shiftName: 'Setup',
+            positionName: 'Helper',
             publicId: 'maker-faire',
           },
         ],
@@ -159,9 +163,15 @@ describe('personal dashboard', () => {
     ).toBeInTheDocument();
     expect(await screen.findByText(/^1 of 2/)).toBeInTheDocument();
     // The deadline is the period's sign-up date, not its end date (31 Jan).
-    const reminder = screen.getByText(/Sign up for 1 open day more/);
+    const reminder = screen.getByText(/to keep your room access/);
+    expect(reminder).toHaveTextContent(/^1 more/);
     expect(reminder).toHaveTextContent(/15 Nov/);
     expect(reminder).not.toHaveTextContent(/31 Jan/);
+    // The open day done is a calendar sheet that leads to its day.
+    expect(screen.getByRole('link', { name: 'Oct 15, done' })).toHaveAttribute(
+      'href',
+      `/open-days/${semester.periodId}/days/${openDayId}`,
+    );
     expect(screen.getByText('Supervisor needed')).toBeInTheDocument();
     // The statistics are in the own profile.
     expect(screen.queryByText('In total')).not.toBeInTheDocument();
@@ -171,10 +181,11 @@ describe('personal dashboard', () => {
     expect(await within(nextUp).findByText('With Noah and Lena')).toBeInTheDocument();
     expect(within(nextUp).getByText('After that')).toBeInTheDocument();
     // Without event permissions the shift links to the public event page, like the open day links to its day.
-    expect(within(nextUp).getByRole('link', { name: 'Maker Faire – Setup' })).toHaveAttribute(
+    expect(within(nextUp).getByRole('link', { name: 'Maker Faire' })).toHaveAttribute(
       'href',
       '/events/public/maker-faire',
     );
+    expect(within(nextUp).getByText('Setup, Helper')).toBeInTheDocument();
     // Leaving a shift needs events.signup.
     expect(within(nextUp).queryByRole('button', { name: /^Leave Maker Faire/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /calendar/i })).not.toBeInTheDocument();
@@ -221,6 +232,12 @@ describe('personal dashboard', () => {
           kind: 'trainee',
           staffed: 2,
           staffedAsTrainee: 2,
+          days: ['2026-10-15T14:00:00Z', '2026-11-12T14:00:00Z'].map((startsAt) => ({
+            openDayId,
+            startsAt,
+            ended: true,
+            asTrainee: true,
+          })),
           status: 'fulfilled',
           missing: 0,
           nextOpenPlace: {
@@ -238,7 +255,13 @@ describe('personal dashboard', () => {
 
     renderRoute(<App />, '/dashboard');
 
-    expect(await screen.findByRole('img', { name: '2 staffed, 0 booked' })).toBeInTheDocument();
+    const sheets = await screen.findByRole('list', { name: 'Your open days this semester' });
+    expect(
+      within(sheets)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Oct 15, done', 'Nov 12, done']);
+    expect(screen.getByText('Semester minimum reached')).toBeInTheDocument();
     expect(screen.getByText(/^open days as trainee$/)).toBeInTheDocument();
     expect(screen.getByText(/After 3 open days as trainee the Leitung makes you a supervisor/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Sign up as/ })).not.toBeInTheDocument();

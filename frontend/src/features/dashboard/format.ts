@@ -128,3 +128,7 @@ export function withPeople(names: readonly string[], unnamed = 0): string {
   const parts = others > 0 ? [...shown, plural(others, 'other')] : shown;
   return `With ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}`;
 }
+
+/** "Setup, Helper", or only the shift when its position has the same name. */
+export const shiftLabel = (shift: string, position?: string) =>
+  position && position !== shift ? `${shift}, ${position}` : shift;

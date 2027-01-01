@@ -113,6 +113,20 @@ FROM (
 ) u
 GROUP BY u.person_id;
 
+-- name: ListCountedDays :many
+-- What ListStaffingCounts counts for one person in one period, one row each in the order they start.
+SELECT d.id AS open_day_id,
+    min(t.starts_at)::timestamptz AS starts_at,
+    (max(t.ends_at) <= sqlc.arg(now)::timestamptz)::boolean AS ended,
+    bool_or(r.kind = 'trainee')::boolean AS as_trainee
+FROM open_day_assignments a
+JOIN open_days d ON d.id = a.open_day_id AND d.status = 'scheduled' AND d.period_id = sqlc.arg(period_id)
+JOIN open_day_timeslots t ON t.id = a.timeslot_id
+JOIN open_day_staff_requirements r ON r.id = a.requirement_id
+WHERE a.person_id = sqlc.arg(person_id)
+GROUP BY d.id, CASE WHEN sqlc.arg(count_by)::text = 'open_day' THEN a.open_day_id ELSE a.timeslot_id END
+ORDER BY min(t.starts_at), d.id;
+
 -- name: ListLastStaffed :many
 -- Start of the last ended timeslot each person staffed in any semester.
 SELECT DISTINCT ON (a.person_id) a.person_id, t.starts_at
