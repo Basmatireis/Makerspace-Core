@@ -21,6 +21,7 @@
 import type { NextOpenDayStaffing } from './nextOpenDayStaffing';
 import type { OpenPlace } from './openPlace';
 import type { Semester } from './semester';
+import type { StaffingDay } from './staffingDay';
 import type { StaffingKind } from './staffingKind';
 import type { StaffingMinimumSource } from './staffingMinimumSource';
 import type { StaffingStatus } from './staffingStatus';
@@ -47,6 +48,11 @@ export interface PersonalDashboardStaffing {
   booked: number;
   /** @minimum 0 */
   staffedAsTrainee: number;
+  /**
+     * The person's own timeslots or open days of the semester, as the staffing rules count them, in the order
+     * they start: one entry for each of `staffed` and `booked`.
+     */
+  days: StaffingDay[];
   status: StaffingStatus;
   /** @minimum 0 */
   missing: number;

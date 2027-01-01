@@ -8,6 +8,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/dashboard"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/opendays"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/roles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/staffing"
@@ -181,6 +182,9 @@ func TestPersonalDashboardStaffingNumbersAndNextOpenPlace(t *testing.T) {
 	if again.Staffing.NextOpenPlace != nil {
 		t.Fatalf("next open place after joining = %+v, want none (only full or joined days left)", again.Staffing.NextOpenPlace)
 	}
+	if days := again.Staffing.Days; len(days) != 1 || days[0].OpenDayID != free.id || days[0].Ended || days[0].AsTrainee {
+		t.Fatalf("days after joining = %+v, want the booked one", days)
+	}
 	if again.Staffing.Counts.Booked != 1 || again.Staffing.NextOpenDay == nil || again.Staffing.NextOpenDay.OpenDayID != free.id ||
 		again.Staffing.NextOpenDay.ShortStaffed {
 		t.Fatalf("after joining: %+v", again.Staffing)
@@ -222,6 +226,10 @@ func TestPersonalDashboardComingUpMergesOpenDaysAndShiftsChronologically(t *test
 		early.PublicID == nil || len(*early.PublicID) != 43 {
 		t.Fatalf("early shift = %+v", early)
 	}
+	if early.EventTitle == nil || *early.EventTitle != "Early event" || early.ShiftName == nil || *early.ShiftName != "Door" ||
+		early.PositionName == nil || early.PlaceKind != nil {
+		t.Fatalf("early shift names = %+v", early)
+	}
 	if view.ComingUp[2].PublicID != nil || early.PeriodID != nil {
 		t.Fatal("an internal event leaked its public id")
 	}
@@ -230,6 +238,9 @@ func TestPersonalDashboardComingUpMergesOpenDaysAndShiftsChronologically(t *test
 			early.AssignmentVersion, view.ComingUp[1].AssignmentVersion)
 	}
 	openDay := view.ComingUp[1]
+	if openDay.PlaceKind == nil || *openDay.PlaceKind != opendays.RequirementSupervisor || openDay.EventTitle != nil {
+		t.Fatalf("open day place = %+v, want supervisor", openDay)
+	}
 	if openDay.Title != "Current semester" || openDay.OpenDayID == nil || *openDay.OpenDayID != day.id ||
 		openDay.PeriodID == nil || *openDay.PeriodID != e.period || openDay.ShortStaffed == nil || !*openDay.ShortStaffed {
 		t.Fatalf("open day item = %+v, want short-staffed open day", openDay)
