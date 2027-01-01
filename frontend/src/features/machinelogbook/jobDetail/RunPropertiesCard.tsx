@@ -1,4 +1,4 @@
-import { Button, OverflowMenu, OverflowMenuItem, ProgressBar, Tag } from '@carbon/react';
+import { Button, OverflowMenu, OverflowMenuItem, ProgressBar } from '@carbon/react';
 import { ArrowRight } from '@carbon/icons-react';
 import { Link } from 'react-router-dom';
 import type { MachineRun, MachineRunRecording } from '../../../api/generated/models';
@@ -6,7 +6,6 @@ import { AttentionFlag } from '../../../app/components/AttentionFlag';
 import { DetailPanel, DetailPanelHead } from '../../../app/components/DetailPanel';
 import { Fact, FactsGrid } from '../../../app/components/Facts';
 import { formatDate, formatTime } from '../../../app/dateTime';
-import { RunStatus } from '../components/JobRunsTable';
 import { MediaSlides, PrintPageActions, SignageToggle } from '../jobs/MediaCard';
 import { consumptionNotice } from '../recording/recordingText';
 import { formatDuration } from '../shared/format';
@@ -33,7 +32,8 @@ const dateTime = (value: string) => `${formatDate(value)} ${formatTime(value)}`;
 
 /**
  * The selected run of a job, laid out like the detail panel of the jobs list: its print file and timelapse, a head
- * with its status, the way to the run page, and its facts in two columns. The run's actions are in the menu.
+ * with the way to the run page, and its facts in two columns. The run's actions are in the menu; its status is in the
+ * table of runs.
  */
 export function RunPropertiesCard({
   run,
@@ -84,29 +84,21 @@ export function RunPropertiesCard({
           title={run.fileName ? runName(run) : run.displayId}
           meta={run.fileName ? `${run.displayId} · ${run.machineName}` : run.machineName}
           secondary={recorded ? `Recorded${run.connectorName ? ` via ${run.connectorName}` : ''}` : 'Manual run'}
-          helper={
-            <span className="mj-inline jobs-panel__tags">
-              <RunStatus run={run} now={now} />
-              <Tag type={recorded ? 'teal' : 'gray'} size="sm">
-                {recorded ? 'Recorded' : 'Manual'}
-              </Tag>
-            </span>
-          }
           actions={
-            <span className="mj-inline">
+            <span className="mj-inline mj-run-properties__actions">
               <AttentionFlag attention={runAttention(run, now)} align="left" />
+              <Button kind="tertiary" size="md" renderIcon={ArrowRight} as={Link} to={machineLogbookPaths.run(run.id)}>
+                Open run
+              </Button>
               {menu}
             </span>
           }
         />
-        <div className="mj-inline">
-          <Button kind="tertiary" size="md" renderIcon={ArrowRight} as={Link} to={machineLogbookPaths.run(run.id)}>
-            Open run
-          </Button>
-          {recorded && (
+        {recorded && (onToggleSignage || offSignage) && (
+          <div className="mj-inline">
             <SignageToggle offSignage={offSignage} onToggleSignage={onToggleSignage} signagePending={signagePending} />
-          )}
-        </div>
+          </div>
+        )}
         {live && (
           <ProgressBar
             label="Run progress"

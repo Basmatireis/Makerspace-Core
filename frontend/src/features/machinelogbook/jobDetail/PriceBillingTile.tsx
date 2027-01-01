@@ -11,8 +11,7 @@ import '../jobs/jobs.scss';
 
 /**
  * Price & billing of a job: the price, where it is billed (or "Add to order" once the job has finished) and how it was
- * calculated. Discounts belong to the order; here a job can only be charged nothing, or be given a price while its
- * rates are incomplete.
+ * calculated. Discounts belong to the order; here a job can only be given a price while its rates are incomplete.
  */
 export function PriceBillingTile({
   job,
@@ -38,7 +37,7 @@ export function PriceBillingTile({
   onReprice?: () => void;
   /** Set for people who may write orders while the job has a recipient. */
   onAddToOrder?: () => void;
-  /** Set for people who may set a price by hand, while the job has none by hand yet. */
+  /** Set for people who may set a price by hand, while the job's rates are incomplete and it has none by hand yet. */
   onSetPrice?: () => void;
 }) {
   const order = association.data;
@@ -153,7 +152,7 @@ export function PriceBillingTile({
       {onSetPrice && (
         <div className="jobs-price__foot">
           <Button kind="ghost" size="md" onClick={onSetPrice}>
-            {job.pricingStatus === 'incomplete' ? 'Set price' : 'Charge nothing'}
+            Set price
           </Button>
         </div>
       )}
