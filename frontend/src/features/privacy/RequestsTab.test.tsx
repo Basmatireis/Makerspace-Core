@@ -103,7 +103,7 @@ function mixedRequests() {
       personName: 'Sophie Berger',
       reference: 'DSR-4',
       status: 'completed',
-      receivedAt: inDays(-20),
+      receivedAt: inDays(-19),
       dueAt: inDays(-1),
       // Today: yesterday is not "this year" on 1 January.
       completedAt: inDays(0),
