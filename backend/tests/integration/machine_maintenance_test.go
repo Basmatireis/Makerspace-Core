@@ -582,6 +582,57 @@ func TestSilentRunCanBeEnded(t *testing.T) {
 	requireAppError(t, err, http.StatusConflict, "run_not_running")
 }
 
+// A connector that lost its stored state is online again but never reports the end of a run it has forgotten.
+func TestRunForgottenByItsConnectorCanBeEnded(t *testing.T) {
+	pool := statementPool(t)
+	ctx := testContext(t)
+	service := machinelogbook.NewService(pool, notifyrules.NewSystemEvents(nil))
+	editor, _ := groupPrincipal(t, pool, "mm-forgotten-editor", "machine_jobs.edit", "machine_jobs.read", "machines.read")
+	machine := insertWorkingGroupMachine(t, pool, "Forgetful printer")
+	insertMachineRun(t, pool, machine, time.Now().UTC().Add(-20*time.Hour), time.Time{})
+	if _, err := pool.Exec(ctx, `UPDATE printer_connectors SET last_heartbeat_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	var version int64
+	if err := pool.QueryRow(ctx, `SELECT id, version FROM machine_runs`).Scan(&id, &version); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		name, observed, end string
+		silent              bool
+	}{
+		{"reported lately", "1 hour", "-2 hours", false},
+		{"not over yet", "13 hours", "2 hours", false},
+		{"forgotten", "13 hours", "-10 hours", true},
+	} {
+		if _, err := pool.Exec(ctx, `UPDATE machine_runs SET last_observed_at = now() - $1::text::interval,
+			estimated_end_at = now() + $2::text::interval`, step.observed, step.end); err != nil {
+			t.Fatal(err)
+		}
+		runs, _, err := service.ListRuns(ctx, editor, machinelogbook.RunFilters{MachineID: &machine, Page: 1, PageSize: 10})
+		if err != nil || len(runs) != 1 || runs[0].Silent != step.silent {
+			t.Fatalf("%s: runs = %+v, %v", step.name, runs, err)
+		}
+		activity, err := service.MachineActivity(ctx, editor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range activity {
+			if item.MachineID == machine && (item.Current == nil || item.Current.Silent != step.silent) {
+				t.Fatalf("%s: current = %+v", step.name, item.Current)
+			}
+		}
+		_, err = service.EndSilentRun(ctx, editor, id, version, nil)
+		if !step.silent {
+			requireAppError(t, err, http.StatusConflict, "run_still_reported")
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertCount(t, pool, `SELECT count(*) FROM machine_runs WHERE state = 'unknown' AND ended_at = last_observed_at`, 1)
+}
+
 // What people wrote is visible to those it was meant for, and can be taken out of the history again.
 func TestMachineHistoryTextsAreGuardedAndCanBeRemoved(t *testing.T) {
 	pool := statementPool(t)

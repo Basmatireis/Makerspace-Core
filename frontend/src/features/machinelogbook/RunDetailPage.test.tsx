@@ -91,6 +91,50 @@ const runningRecorded = () =>
     reportedUsageItems: [],
   });
 
+describe('a run the printer no longer reports', () => {
+  const silentRun = (overrides = {}) =>
+    recordedRun({
+      state: 'running',
+      job: null,
+      outcome: null,
+      endedAt: null,
+      estimatedEndAt: '2026-09-15T12:00:00Z',
+      progressPercent: 2,
+      silent: true,
+      version: 6,
+      ...overrides,
+    });
+
+  it('can be ended by staff who edit jobs', async () => {
+    auth.permissions = [PermissionId.machine_jobsread, PermissionId.machine_jobsedit];
+    serveRun(silentRun());
+    let body: unknown;
+    server.use(
+      http.post(`*/api/v1/machine-runs/${ids.recordedRun}/end`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(silentRun({ state: 'unknown', silent: false }));
+      }),
+    );
+    renderRun();
+    await userEvent.click(await screen.findByRole('button', { name: 'End run' }));
+    // Outcome and material may both stay open.
+    const dialog = await screen.findByRole('dialog', { name: 'End run' });
+    expect(body).toBeUndefined();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'End run' }));
+    await waitFor(() => expect(body).toEqual({ expectedVersion: 6 }));
+    expect(await screen.findByText('Run ended')).toBeInTheDocument();
+    expect(screen.queryByText('Run in progress')).not.toBeInTheDocument();
+  });
+
+  it('is only explained to others, and not shown while the printer reports', async () => {
+    auth.permissions = [PermissionId.machine_jobsread];
+    serveRun(silentRun());
+    renderRun();
+    expect(await screen.findByText('The printer no longer reports this run')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'End run' })).not.toBeInTheDocument();
+  });
+});
+
 describe('Run detail page', () => {
   it('shows the machine data, facts, "From machine" labels and a collapsed list of readable events', async () => {
     auth.permissions = [PermissionId.machine_jobsread];

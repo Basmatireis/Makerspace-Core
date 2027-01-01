@@ -13992,8 +13992,9 @@ paths:
       operationId: endMachineRun
       summary: End a recorded run the printer no longer reports
       description: >-
-        Requires `machine_jobs.edit`. For a run that is still running although its printer has gone silent: it ends when the
-        printer was last heard of, with an unknown result. A run whose printer still reports answers 409 `run_still_reported`.
+        Requires `machine_jobs.edit`. For a run that is still running although its printer has gone silent, or whose
+        estimated end has passed without a report about it for 12 hours although the connector is online: it ends when it was
+        last reported, with an unknown result. A run the printer still reports answers 409 `run_still_reported`.
         When the printer comes back and knows better, its report wins.
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/VersionRequest"}}}}
@@ -28327,7 +28328,7 @@ components:
     MachineRun:
       type: object
       additionalProperties: false
-      required: [id, displayId, machineId, machineName, source, state, startedAt, durationSeconds, usages, measures, usagesFromMachine, reportedUsageItems, materialChangedDuringRun, outcomeFromMachine, hiddenFromSignage, jobHiddenFromSignage, version]
+      required: [id, displayId, machineId, machineName, source, state, startedAt, durationSeconds, usages, measures, usagesFromMachine, reportedUsageItems, materialChangedDuringRun, outcomeFromMachine, hiddenFromSignage, jobHiddenFromSignage, silent, version]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         displayId: {type: string}
@@ -28355,6 +28356,7 @@ components:
         consumptionStatus: {allOf: [{$ref: "#/components/schemas/MachineRunConsumptionStatus"}], nullable: true, description: "Why consumption is (not) recorded; null for manual runs. See MachineRunConsumptionStatus."}
         hiddenFromSignage: {type: boolean, description: "The run's own flag: while the run is running, its machine (status and camera) is hidden from every signage display, and its timelapse is never shown."}
         jobHiddenFromSignage: {type: boolean, description: "The run's job is hidden from signage, which hides the run as well whatever its own flag says. False without a job."}
+        silent: {type: boolean, description: "The recorded run is still running although it should be over and its printer no longer reports it: the connector is offline, or it is online but sent nothing about the run for 12 hours. POST /machine-runs/{runId}/end ends it."}
         version: {$ref: "#/components/schemas/Version"}
 
     SetMachineRunSignageVisibilityRequest:
@@ -29276,7 +29278,7 @@ components:
       type: object
       nullable: true
       additionalProperties: false
-      required: [kind, id, displayId, startedAt]
+      required: [kind, id, displayId, startedAt, silent]
       properties:
         kind: {type: string, enum: [job, run]}
         id: {$ref: "#/components/schemas/UUIDv7"}
@@ -29285,6 +29287,7 @@ components:
         fileName: {type: string, nullable: true}
         startedAt: {type: string, format: date-time}
         endsAt: {type: string, format: date-time, nullable: true, description: "Planned or estimated end of the running job or unassigned run."}
+        silent: {type: boolean, description: "The recorded run should be over and its printer no longer reports it; see MachineRun.silent."}
 
     MachineConnectorState:
       type: object

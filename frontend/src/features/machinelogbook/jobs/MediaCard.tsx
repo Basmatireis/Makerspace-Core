@@ -51,14 +51,21 @@ function Empty({ title, detail }: { title: string; detail?: string }) {
   );
 }
 
+/** The plate of a print file; says so when the picture cannot be loaded, for example in a copy without files. */
+function Picture({ src, alt }: { src: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <Empty title="No preview" detail="The picture could not be loaded." />;
+  return <img className="jobs-media__image" src={src} alt={alt} onError={() => setFailed(true)} />;
+}
+
 function Stage({ slide }: { slide: Slide }) {
   const { recording } = slide;
   if (slide.kind === 'file') {
     const image = plateImages(recording.previews)[0];
     if (image)
       return (
-        <img
-          className="jobs-media__image"
+        <Picture
+          key={image.id}
           src={getGetMachineRunPreviewUrl(recording.runId, image.id)}
           alt={`Preview of ${recording.artifact?.originalFilename ?? recording.runDisplayId}`}
         />

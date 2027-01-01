@@ -41,6 +41,7 @@ describe('Workshop › Machines', () => {
             fileName: 'gearbox_housing_v3.gcode',
             startedAt: '2026-09-15T11:26:00Z',
             endsAt: '2099-01-01T12:00:00Z',
+            silent: false,
           },
         },
       },
@@ -242,6 +243,7 @@ describe('Workshop › Machines', () => {
       fileName: 'lid.gcode',
       startedAt: endsAt,
       endsAt,
+      silent: true,
     };
     const world = {
       activity: {
@@ -277,6 +279,31 @@ describe('Workshop › Machines', () => {
     renderPage('/workshop/machines');
     await user.click(await screen.findByRole('button', { name: 'It has ended' }, { timeout: 5000 }));
     await waitFor(() => expect(body).toEqual({ expectedVersion: 6 }));
+  });
+
+  it('offers to end a print the connected printer has forgotten', async () => {
+    const endsAt = '2026-09-15T12:00:00Z';
+    auth.permissions = [...reader, PermissionId.machine_jobsread];
+    const serve = (silent: boolean) =>
+      serveWorld({
+        activity: {
+          [bambu.id]: {
+            availability: 'in_use',
+            current: { kind: 'run', id: runId, displayId: 'RN-1', startedAt: endsAt, endsAt, silent },
+            connector: { runtimeState: 'connected', lastHeartbeatAt: new Date().toISOString() },
+          },
+        },
+      });
+    serve(false);
+    const reporting = renderPage('/workshop/machines');
+    await table();
+    expect(screen.queryByText(/The printer has not reported since/)).not.toBeInTheDocument();
+    reporting.unmount();
+    serve(true);
+    renderPage('/workshop/machines');
+    expect(
+      await screen.findByText(/The printer has not reported since/, undefined, { timeout: 5000 }),
+    ).toBeInTheDocument();
   });
 
   it('opens a linked place on narrow screens', async () => {

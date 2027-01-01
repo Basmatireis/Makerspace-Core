@@ -42,6 +42,7 @@ import {
 } from './jobFormHelpers';
 import { MaterialPickerModal, stockText, type PickedMaterial } from './MaterialPickerModal';
 import '../styles/jobs.scss';
+import '../styles/machines.scss';
 import '../jobs/jobs.scss';
 
 /** The chosen material of a row: swatch, name, category and stock, with a button that opens the picker again. */

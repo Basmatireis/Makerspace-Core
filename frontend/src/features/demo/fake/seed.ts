@@ -608,6 +608,7 @@ export function createStore(user: CurrentUser, now: Date = new Date()): DemoStor
       consumptionStatus: null,
       hiddenFromSignage: false,
       jobHiddenFromSignage: false,
+      silent: false,
       version: 1,
       events: [],
     };

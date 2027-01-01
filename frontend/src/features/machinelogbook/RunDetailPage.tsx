@@ -3,6 +3,7 @@ import { RefLink } from '../../app/RefLink';
 import {
   Accordion,
   AccordionItem,
+  ActionableNotification,
   Button,
   Checkbox,
   InlineNotification,
@@ -28,6 +29,7 @@ import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { PermissionId } from '../auth/permissions';
+import { EndRunModal } from './dialogs/EndRunModal';
 import { DeleteJobModal, DeleteRunModal } from './dialogs/DeleteDialogs';
 import { CancelRunModal } from './dialogs/CancelRunModal';
 import { RunFormModal } from './dialogs/RunFormModal';
@@ -96,7 +98,7 @@ export function RunDetailPage() {
   });
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<
-    'claim' | 'detach' | 'delete' | 'delete-job' | 'edit' | 'usage' | 'cancel' | null
+    'claim' | 'detach' | 'delete' | 'delete-job' | 'edit' | 'usage' | 'cancel' | 'end' | null
   >(null);
   const [uploaded, setUploaded] = useState<{ result: MachineRunArtifactUploadResult; fileName: string } | null>(null);
   const [resolutionLine, setResolutionLine] = useState<number | null>(null);
@@ -139,6 +141,8 @@ export function RunDetailPage() {
     run.usages.some((usage) => usage.staffCorrected) &&
     ((run.reportedUsageItems?.length ?? 0) > 0 || run.reportedUsage != null);
   const live = run !== undefined && isRunLive(run, now);
+  /** Still marked running, but it should be over and the printer no longer reports it. */
+  const silent = live && run.silent;
   // Mirrors the backend rule (job editors, or the job's operator or person customer); the backend decides.
   const canHideFromSignage =
     canEdit ||
@@ -266,7 +270,22 @@ export function RunDetailPage() {
                 }
               />
             )}
-            {unassigned && live && (
+            {silent && (
+              <ActionableNotification
+                role="status"
+                kind="warning"
+                inline
+                lowContrast
+                hideCloseButton
+                title="The printer no longer reports this run"
+                subtitle={`${end ? `It should have ended on ${formatDateTime(end)}. ` : ''}${
+                  canEdit ? 'If the print is over, end the run here.' : 'Staff who edit jobs can end it.'
+                }`}
+                actionButtonLabel={canEdit ? 'End run' : undefined}
+                onActionButtonClick={() => setDialog('end')}
+              />
+            )}
+            {unassigned && live && !silent && (
               <InlineNotification
                 kind="info"
                 lowContrast
@@ -308,7 +327,7 @@ export function RunDetailPage() {
                   label="Run progress"
                   value={progress}
                   max={100}
-                  helperText={`${progress} %${end ? ` · ends ~${formatTime(end)}` : ''}`}
+                  helperText={`${progress} %${end && !silent ? ` · ends ~${formatTime(end)}` : ''}`}
                 />
               </Tile>
             )}
@@ -592,6 +611,9 @@ export function RunDetailPage() {
       )}
       {job && canDeleteJob && <DeleteJobModal open={dialog === 'delete-job'} onClose={close} job={job} />}
 
+      {run && dialog === 'end' && !artifact.isLoading && (
+        <EndRunModal run={run} planned={plannedFilaments} onClose={close} />
+      )}
       {run && dialog === 'edit' && <RunFormModal open onClose={close} mode="edit" run={run} />}
       {run && dialog === 'cancel' && <CancelRunModal run={run} onClose={close} />}
       {run && canEdit && <UsageFormModal open={dialog === 'usage'} onClose={close} run={run} />}

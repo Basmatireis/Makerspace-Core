@@ -869,6 +869,7 @@ func mlMachineActivityDTO(item machinelogbook.MachineActivity) openapi.MachineAc
 				FileName:  nullableString(item.Current.FileName),
 				StartedAt: item.Current.StartedAt,
 				EndsAt:    nullableValue(item.Current.EndsAt),
+				Silent:    item.Current.Silent,
 			},
 		)
 	}

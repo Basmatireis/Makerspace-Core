@@ -494,8 +494,9 @@ func (s *Service) replaceLockedRunUsages(
 	return updated, nil
 }
 
-// EndSilentRun ends a recorded run that still counts as running although its printer has not been heard of any more, as of
-// the last report. How it went is unknown. While the printer still reports, the run ends by itself.
+// EndSilentRun ends a recorded run that still counts as running although its printer has not been heard of any more, or the
+// connector is back but has forgotten the run, as of the last report. How it went is unknown. While the printer still
+// reports the run, it ends by itself.
 func (s *Service) EndSilentRun(
 	ctx context.Context,
 	p authorization.Principal,
@@ -531,7 +532,7 @@ func (s *Service) EndSilentRun(
 	if err != nil {
 		return MachineRun{}, err
 	}
-	if heard {
+	if heard && !runForgotten(nullableTime(run.EstimatedEndAt), nullableTime(run.LastObservedAt), s.now()) {
 		return MachineRun{}, apperror.Conflicting("run_still_reported", "The printer still reports; the run ends by itself")
 	}
 	endedAt := run.LastObservedAt.Time

@@ -1083,6 +1083,17 @@ func (q *Queries) EnableOrderItemGuards(ctx context.Context) error {
 	return err
 }
 
+const endRunningRecordedRuns = `-- name: EndRunningRecordedRuns :exec
+UPDATE machine_runs SET state = 'unknown', ended_at = GREATEST(last_observed_at, started_at), version = version + 1
+WHERE source = 'recorded' AND state = 'running'
+`
+
+// Staging's connector does not know a print that was running on production when the copy was made and would never end it.
+func (q *Queries) EndRunningRecordedRuns(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, endRunningRecordedRuns)
+	return err
+}
+
 const listMasterAccountsWithoutPasswordIdentity = `-- name: ListMasterAccountsWithoutPasswordIdentity :many
 SELECT a.id, p.email FROM accounts a
 JOIN people p ON p.id = a.person_id

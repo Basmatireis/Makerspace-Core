@@ -6319,7 +6319,7 @@ func (q *Queries) ListMachineLastJobStarts(ctx context.Context, now time.Time) (
 const listMachineRunningRuns = `-- name: ListMachineRunningRuns :many
 SELECT DISTINCT ON (r.machine_id) r.machine_id, r.id, r.display_id, r.file_name, j.id AS job_id, j.display_id AS job_display_id, j.title AS job_title,
        COALESCE(r.started_at, r.first_observed_at)::timestamptz AS started_at,
-       COALESCE(r.ended_at, r.estimated_end_at) AS ends_at
+       COALESCE(r.ended_at, r.estimated_end_at) AS ends_at, r.source, r.last_observed_at
 FROM machine_runs r
 LEFT JOIN machine_jobs j ON j.id = r.job_id
 WHERE r.deleted_at IS NULL
@@ -6329,15 +6329,17 @@ ORDER BY r.machine_id, COALESCE(r.started_at, r.first_observed_at) DESC, r.id DE
 `
 
 type ListMachineRunningRunsRow struct {
-	MachineID    uuid.UUID
-	ID           uuid.UUID
-	DisplayID    string
-	FileName     *string
-	JobID        *uuid.UUID
-	JobDisplayID *string
-	JobTitle     *string
-	StartedAt    time.Time
-	EndsAt       pgtype.Timestamptz
+	MachineID      uuid.UUID
+	ID             uuid.UUID
+	DisplayID      string
+	FileName       *string
+	JobID          *uuid.UUID
+	JobDisplayID   *string
+	JobTitle       *string
+	StartedAt      time.Time
+	EndsAt         pgtype.Timestamptz
+	Source         string
+	LastObservedAt pgtype.Timestamptz
 }
 
 func (q *Queries) ListMachineRunningRuns(ctx context.Context, now time.Time) ([]ListMachineRunningRunsRow, error) {
@@ -6359,6 +6361,8 @@ func (q *Queries) ListMachineRunningRuns(ctx context.Context, now time.Time) ([]
 			&i.JobTitle,
 			&i.StartedAt,
 			&i.EndsAt,
+			&i.Source,
+			&i.LastObservedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -8144,7 +8148,9 @@ WITH runs AS (
                  ELSE r.state END)::text AS run_state,
            r.job_id, j.display_id AS job_display_id, j.title AS job_title,
            c.name AS connector_name, r.file_name,
-           COALESCE(r.started_at, r.first_observed_at)::timestamptz AS run_started_at, r.ended_at, r.estimated_end_at, r.progress_percent, r.outcome,
+           COALESCE(r.started_at, r.first_observed_at)::timestamptz AS run_started_at, r.ended_at, r.estimated_end_at, r.last_observed_at, r.progress_percent, r.outcome,
+           (SELECT COALESCE(max(hc.last_heartbeat_at), 'epoch') FROM printer_connector_assignments ha JOIN printer_connectors hc ON hc.id = ha.connector_id
+            WHERE ha.machine_id = r.machine_id AND ha.ended_at IS NULL)::timestamptz AS last_heartbeat_at,
            r.reported_quantity_g, r.reported_quantity_basis, r.reported_spool_id, sp.display_id AS spool_display_id,
            mat.id AS material_id, mat.name AS material_name, r.version, r.hidden_from_signage,
            COALESCE(j.hidden_from_signage, false) AS job_hidden_from_signage,
@@ -8177,7 +8183,7 @@ WITH runs AS (
       AND ($13::timestamptz IS NULL OR COALESCE(r.started_at, r.first_observed_at) >= $13::timestamptz)
       AND ($14::timestamptz IS NULL OR COALESCE(r.started_at, r.first_observed_at) < $14::timestamptz)
 )
-SELECT id, display_id, machine_id, machine_name, source, run_state, job_id, job_display_id, job_title, connector_name, file_name, run_started_at, ended_at, estimated_end_at, progress_percent, outcome, reported_quantity_g, reported_quantity_basis, reported_spool_id, spool_display_id, material_id, material_name, version, hidden_from_signage, job_hidden_from_signage, artifact_id, artifact_sha256, artifact_parser_status, usages_from_machine, count(*) OVER ()::bigint AS total FROM runs
+SELECT id, display_id, machine_id, machine_name, source, run_state, job_id, job_display_id, job_title, connector_name, file_name, run_started_at, ended_at, estimated_end_at, last_observed_at, progress_percent, outcome, last_heartbeat_at, reported_quantity_g, reported_quantity_basis, reported_spool_id, spool_display_id, material_id, material_name, version, hidden_from_signage, job_hidden_from_signage, artifact_id, artifact_sha256, artifact_parser_status, usages_from_machine, count(*) OVER ()::bigint AS total FROM runs
 WHERE cardinality($1::text[]) = 0 OR run_state = ANY($1::text[])
 ORDER BY CASE WHEN $2::boolean THEN run_started_at END ASC,
          CASE WHEN NOT $2::boolean THEN run_started_at END DESC,
@@ -8218,8 +8224,10 @@ type ListRunsRow struct {
 	RunStartedAt          time.Time
 	EndedAt               pgtype.Timestamptz
 	EstimatedEndAt        pgtype.Timestamptz
+	LastObservedAt        pgtype.Timestamptz
 	ProgressPercent       *int16
 	Outcome               *string
+	LastHeartbeatAt       time.Time
 	ReportedQuantityG     pgtype.Numeric
 	ReportedQuantityBasis *string
 	ReportedSpoolID       *uuid.UUID
@@ -8275,8 +8283,10 @@ func (q *Queries) ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsR
 			&i.RunStartedAt,
 			&i.EndedAt,
 			&i.EstimatedEndAt,
+			&i.LastObservedAt,
 			&i.ProgressPercent,
 			&i.Outcome,
+			&i.LastHeartbeatAt,
 			&i.ReportedQuantityG,
 			&i.ReportedQuantityBasis,
 			&i.ReportedSpoolID,

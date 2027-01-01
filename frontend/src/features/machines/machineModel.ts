@@ -100,12 +100,12 @@ export function connectorSilent(connector: MachineConnectorState | undefined, no
   return !connector.lastHeartbeatAt || now - new Date(connector.lastHeartbeatAt).getTime() > CONNECTOR_SILENT_MS;
 }
 
-/** The run should be over and the printer no longer says anything about it. */
+/** The run should be over and the printer no longer says anything about it, or its connector has forgotten it. */
 const isOverdue = (activity: MachineActivity | undefined, now: number) =>
   Boolean(
     activity?.current?.endsAt &&
     new Date(activity.current.endsAt).getTime() < now &&
-    connectorSilent(activity.connector, now),
+    (activity.current.silent || connectorSilent(activity.connector, now)),
   );
 
 function stateOf(machine: Machine, activity: MachineActivity | undefined, now: number): MachineState {

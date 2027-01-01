@@ -1013,7 +1013,9 @@ WITH runs AS (
                  ELSE r.state END)::text AS run_state,
            r.job_id, j.display_id AS job_display_id, j.title AS job_title,
            c.name AS connector_name, r.file_name,
-           COALESCE(r.started_at, r.first_observed_at)::timestamptz AS run_started_at, r.ended_at, r.estimated_end_at, r.progress_percent, r.outcome,
+           COALESCE(r.started_at, r.first_observed_at)::timestamptz AS run_started_at, r.ended_at, r.estimated_end_at, r.last_observed_at, r.progress_percent, r.outcome,
+           (SELECT COALESCE(max(hc.last_heartbeat_at), 'epoch') FROM printer_connector_assignments ha JOIN printer_connectors hc ON hc.id = ha.connector_id
+            WHERE ha.machine_id = r.machine_id AND ha.ended_at IS NULL)::timestamptz AS last_heartbeat_at,
            r.reported_quantity_g, r.reported_quantity_basis, r.reported_spool_id, sp.display_id AS spool_display_id,
            mat.id AS material_id, mat.name AS material_name, r.version, r.hidden_from_signage,
            COALESCE(j.hidden_from_signage, false) AS job_hidden_from_signage,
@@ -1413,7 +1415,7 @@ SELECT id, status, condition FROM machines ORDER BY lower(name), id;
 -- name: ListMachineRunningRuns :many
 SELECT DISTINCT ON (r.machine_id) r.machine_id, r.id, r.display_id, r.file_name, j.id AS job_id, j.display_id AS job_display_id, j.title AS job_title,
        COALESCE(r.started_at, r.first_observed_at)::timestamptz AS started_at,
-       COALESCE(r.ended_at, r.estimated_end_at) AS ends_at
+       COALESCE(r.ended_at, r.estimated_end_at) AS ends_at, r.source, r.last_observed_at
 FROM machine_runs r
 LEFT JOIN machine_jobs j ON j.id = r.job_id
 WHERE r.deleted_at IS NULL

@@ -142,7 +142,9 @@ type MachineRun struct {
 	HiddenFromSignage bool
 	// JobHiddenFromSignage: the run's job is kept off signage, which hides the run whatever its own flag says.
 	JobHiddenFromSignage bool
-	Version              int64
+	// Silent: a recorded run that should be over and whose printer no longer reports it; EndSilentRun ends it.
+	Silent  bool
+	Version int64
 }
 
 // RunEvent exposes what a machine event reported, never its raw payload.
@@ -321,6 +323,8 @@ func runFromRow(row machinelogbookdb.ListRunsRow, now time.Time) MachineRun {
 			effective = *run.EstimatedEndAt
 		}
 		run.DurationSeconds = max(0, int64(effective.Sub(started).Seconds()))
+		run.Silent = run.State == RunStateRunning &&
+			runSilent(run.EstimatedEndAt, nullableTime(row.LastObservedAt), &row.LastHeartbeatAt, now)
 		run.OutcomeFromMachine = row.Outcome != nil && RunOutcome(*row.Outcome) == machineOutcome(RunState(row.RunState))
 	}
 	if row.ProgressPercent != nil {

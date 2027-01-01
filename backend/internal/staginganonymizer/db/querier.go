@@ -141,6 +141,8 @@ type Querier interface {
 	EnableInvoiceEventGuards(ctx context.Context) error
 	EnableOrderAdjustmentGuards(ctx context.Context) error
 	EnableOrderItemGuards(ctx context.Context) error
+	// Staging's connector does not know a print that was running on production when the copy was made and would never end it.
+	EndRunningRecordedRuns(ctx context.Context) error
 	ListMasterAccountsWithoutPasswordIdentity(ctx context.Context) ([]ListMasterAccountsWithoutPasswordIdentityRow, error)
 	ListMasterLoginEmails(ctx context.Context) ([]string, error)
 	// Files that belong to people: profile images, event attachments, visit uploads, offers, receipts and invoices of working group purchases and subject request exports. They are

@@ -9,11 +9,13 @@ import type {
   Material,
   MaterialType,
   ReplaceMachineRunUsagesRequest,
+  UpdateMachineRunRequest,
 } from '../../api/generated/models';
-import { ids, jobFixture, machine, manualRun } from '../../test/machineRuns';
+import { ids, jobFixture, machine, manualRun, recordedRun } from '../../test/machineRuns';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
 import { AddToJobModal } from './jobs/AddToJobModal';
+import { EndRunModal } from './dialogs/EndRunModal';
 import { UsageFormModal } from './dialogs/UsageFormModal';
 import { consumptionSummary, materialsForProcess, sumUsages } from './processConfig';
 import { ToastProvider } from './shared/toasts';
@@ -127,6 +129,25 @@ const lookups = [
   http.get('*/api/v1/material-types', () => HttpResponse.json({ items: types })),
   http.get('*/api/v1/machine-runs', () => HttpResponse.json({ items: [], page: 1, pageSize: 100, total: 0 })),
 ];
+
+const spool = {
+  id: t(21),
+  displayId: 'S-PLA-01',
+  kind: 'standard',
+  label: null,
+  status: 'in_stock',
+  fillNumber: 1,
+  materialId: t(11),
+  materialName: 'PLA Black',
+  remainingQuantity: '80',
+  unit: 'g',
+  mounted: false,
+  lifecycle: 'active',
+  identifiers: [],
+  version: 1,
+  createdAt: now,
+  updatedAt: now,
+};
 
 const jobOn = (process: Process) => jobFixture({ machine: { ...machine, process } });
 
@@ -263,25 +284,6 @@ describe('process driven run form', () => {
 });
 
 describe('filament spool', () => {
-  const spool = {
-    id: t(21),
-    displayId: 'S-PLA-01',
-    kind: 'standard',
-    label: null,
-    status: 'in_stock',
-    fillNumber: 1,
-    materialId: t(11),
-    materialName: 'PLA Black',
-    remainingQuantity: '80',
-    unit: 'g',
-    mounted: false,
-    lifecycle: 'active',
-    identifiers: [],
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-  };
-
   it('requires the spool a new filament usage comes from and sends it', async () => {
     let body: AddManualMachineRunRequest | undefined;
     server.use(
@@ -528,5 +530,97 @@ describe('consumption summary', () => {
       ),
     ).toBe('3.20 ml UV ink · 180 cm² DTF paper');
     expect(consumptionSummary([], {})).toBeNull();
+  });
+});
+
+describe('ending a run its printer forgot', () => {
+  const running = recordedRun({ state: 'running', outcome: null, endedAt: null, silent: true, version: 6 });
+  const planned = [{ filamentKey: '1', filamentType: 'PLA', color: '#000000', plannedWeightGrams: '120' }];
+
+  it('suggests the planned quantity only for a print that may have finished', async () => {
+    server.use(
+      ...lookups,
+      http.get(`*/api/v1/machines/${ids.machine}`, () => HttpResponse.json({ ...machine, process: fdm })),
+      http.get('*/api/v1/filament-spools', () =>
+        HttpResponse.json({ items: [spool], page: 1, pageSize: 100, total: 1 }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderRoute(
+      <ToastProvider>
+        <EndRunModal run={running} planned={planned} onClose={() => undefined} />
+      </ToastProvider>,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'End run' });
+    const choose = async (name: string) => {
+      await user.click(within(dialog).getByRole('combobox', { name: 'Outcome' }));
+      await user.click(await screen.findByRole('option', { name }));
+    };
+    const quantity = () => within(dialog).getByLabelText(/^Quantity/);
+    expect(quantity()).toHaveValue('120');
+    await choose('Failed');
+    expect(quantity()).toHaveValue('');
+    await choose('Successful');
+    expect(quantity()).toHaveValue('120');
+    await pickMaterial(user, dialog, 'PLA Black');
+    expect(quantity()).toHaveValue('120');
+    await user.clear(quantity());
+    await user.type(quantity(), '33');
+    await choose('Failed');
+    expect(quantity()).toHaveValue('33');
+  });
+
+  it('goes on after the step that failed when it is saved again', async () => {
+    const calls: string[] = [];
+    let outcome: UpdateMachineRunRequest | undefined;
+    let usages: ReplaceMachineRunUsagesRequest | undefined;
+    const onClose = vi.fn();
+    server.use(
+      ...lookups,
+      http.get(`*/api/v1/machines/${ids.machine}`, () => HttpResponse.json({ ...machine, process: fdm })),
+      http.get('*/api/v1/filament-spools', () =>
+        HttpResponse.json({ items: [spool], page: 1, pageSize: 100, total: 1 }),
+      ),
+      http.post(`*/api/v1/machine-runs/${running.id}/end`, () => {
+        calls.push('end');
+        return HttpResponse.json({ ...running, state: 'unknown', silent: false, version: 7 });
+      }),
+      http.patch(`*/api/v1/machine-runs/${running.id}`, async ({ request }) => {
+        calls.push('outcome');
+        outcome = (await request.json()) as UpdateMachineRunRequest;
+        return HttpResponse.json({ run: { ...running, state: 'unknown', outcome: 'successful', version: 8 } });
+      }),
+      http.put(`*/api/v1/machine-runs/${running.id}/usages`, async ({ request }) => {
+        calls.push('usages');
+        usages = (await request.json()) as ReplaceMachineRunUsagesRequest;
+        return calls.filter((call) => call === 'usages').length === 1
+          ? HttpResponse.json({ code: 'internal', message: 'Broken' }, { status: 500 })
+          : HttpResponse.json({ run: running });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(
+      <ToastProvider>
+        <EndRunModal run={running} planned={planned} onClose={onClose} />
+      </ToastProvider>,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'End run' });
+    await user.click(within(dialog).getByRole('combobox', { name: 'Outcome' }));
+    await user.click(await screen.findByRole('option', { name: 'Successful' }));
+    await pickMaterial(user, dialog, 'PLA Black');
+    await user.click(await within(dialog).findByRole('combobox', { name: 'Spool' }));
+    await user.click(await screen.findByRole('option', { name: /S-PLA-01/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'End run' }));
+    expect(await within(dialog).findByText('Not saved')).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole('button', { name: 'End run' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(calls).toEqual(['end', 'outcome', 'usages', 'usages']);
+    expect(outcome).toEqual({ outcome: 'successful', expectedVersion: 7 });
+    expect(usages).toEqual({
+      usages: [expect.objectContaining({ materialId: t(11), spoolId: t(21), quantity: '120' })],
+      expectedVersion: 8,
+    });
   });
 });

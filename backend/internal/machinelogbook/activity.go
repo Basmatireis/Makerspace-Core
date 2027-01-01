@@ -16,6 +16,8 @@ type MachineCurrentItem struct {
 	Title, FileName *string
 	StartedAt       time.Time
 	EndsAt          *time.Time
+	// Silent: a recorded run that should be over and whose printer no longer reports it.
+	Silent bool
 }
 
 type MachineConnectorState struct {
@@ -112,6 +114,13 @@ func (s *Service) MachineActivity(ctx context.Context, p authorization.Principal
 					EndsAt:    nullableTime(current.EndsAt),
 				}
 			}
+		}
+		if item.Current != nil && RunSource(current.Source) == RunSourceRecorded {
+			var heartbeat *time.Time
+			if item.Connector != nil {
+				heartbeat = item.Connector.LastHeartbeatAt
+			}
+			item.Current.Silent = runSilent(item.Current.EndsAt, nullableTime(current.LastObservedAt), heartbeat, now)
 		}
 		result = append(result, item)
 	}
