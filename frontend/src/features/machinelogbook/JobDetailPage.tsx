@@ -372,7 +372,7 @@ function JobDetail({ job }: { job: MachineJob }) {
               onReprice={canEdit ? () => open('reprice') : undefined}
               onAddToOrder={can('orders.write') && job.customer ? () => open('order') : undefined}
               onSetPrice={
-                canOverride && !job.priceAdjustment && (job.pricingStatus === 'incomplete' || (price ?? 0) > 0)
+                canOverride && !job.priceAdjustment && job.pricingStatus === 'incomplete'
                   ? () => open('price')
                   : undefined
               }
