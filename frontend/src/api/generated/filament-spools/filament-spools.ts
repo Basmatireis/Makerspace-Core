@@ -366,7 +366,7 @@ export const getRebookFilamentSpoolPrintsUrl = (spoolId: UUIDv7,) => {
 }
 
 /**
- * Requires `machine_jobs.edit`. The stock of both spools is corrected with compensating inventory transactions and the jobs are priced again; finalized orders stay as they are. All prints move or none. 409 print_not_on_spool when a print is not booked on this spool any more, 409 insufficient_spool_stock when the other spool holds less.
+ * Requires `machine_jobs.edit`. The stock of both spools is corrected with compensating inventory transactions and the jobs are priced again; finalized orders stay as they are. All prints move or none. 409 print_not_on_spool when a print is not booked on this spool any more. When the other spool has less on record, it is empty afterwards.
  * @summary Move prints from this spool to another one
  */
 export const rebookFilamentSpoolPrints = async (spoolId: UUIDv7,

@@ -45,13 +45,10 @@ func (s *Service) replaceRunUsages(
 		ordered = append(ordered, materialID)
 	}
 	sort.Slice(ordered, func(i, j int) bool { return bytes.Compare(ordered[i][:], ordered[j][:]) < 0 })
-	versions := map[uuid.UUID]int64{}
 	for _, materialID := range ordered {
-		row, err := q.GetMaterialForUpdate(ctx, materialID)
-		if err != nil {
+		if _, err := q.GetMaterialForUpdate(ctx, materialID); err != nil {
 			return noRows(err)
 		}
-		versions[materialID] = row.InventoryVersion
 	}
 	for _, u := range old {
 		if UsageOwnership(u.Ownership) != OwnershipExternal && u.MaterialID != nil {
@@ -72,7 +69,7 @@ func (s *Service) replaceRunUsages(
 				q,
 				p,
 				*u.MaterialID,
-				versions[*u.MaterialID],
+				row.InventoryVersion,
 				inventoryMutation{
 					Kind:          InventoryAdjustment,
 					QuantityDelta: quantity,
@@ -87,7 +84,9 @@ func (s *Service) replaceRunUsages(
 			); err != nil {
 				return err
 			}
-			versions[*u.MaterialID]++
+			if err = s.undoSpoolTopUp(ctx, tx, q, p, u, reversal, requestID); err != nil {
+				return err
+			}
 		}
 		if err := q.DeactivateRunUsage(ctx, u.ID); err != nil {
 			return err
@@ -103,33 +102,9 @@ func (s *Service) replaceRunUsages(
 		if UsageOwnership(u.Ownership) == OwnershipExternal {
 			continue
 		}
-		row, err := q.GetMaterialForUpdate(ctx, *u.MaterialID)
-		if err != nil {
+		if err := s.bookRunConsumption(ctx, tx, q, p, u, occurredAt, requestID); err != nil {
 			return err
 		}
-		average := decimalFromNumeric(row.AverageUnitCost)
-		usageID := u.UsageID
-		if _, err = s.applyInventoryMutation(
-			ctx,
-			tx,
-			q,
-			p,
-			*u.MaterialID,
-			versions[*u.MaterialID],
-			inventoryMutation{
-				Kind:          InventoryMachineConsumption,
-				QuantityDelta: u.Quantity.Neg(),
-				UnitCost:      average,
-				ValueDelta:    u.Quantity.Mul(average).Neg(),
-				OccurredAt:    occurredAt,
-				UsageID:       &usageID,
-				Spool:         u.Spool,
-			},
-			requestID,
-		); err != nil {
-			return err
-		}
-		versions[*u.MaterialID]++
 	}
 	return nil
 }

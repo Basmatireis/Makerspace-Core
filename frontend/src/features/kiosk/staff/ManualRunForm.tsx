@@ -18,6 +18,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { TerminalStaffMaterialCatalog, TerminalStaffRun } from '../../../api/generated/models';
 import { formatQuantity } from '../../machinelogbook/shared/format';
+import { spoolShortageText } from '../../machinelogbook/shared/spoolShortage';
 import { AmountPad } from './AmountPad';
 import {
   draftFromRun,
@@ -127,6 +128,14 @@ function RunSteps({
     material?.kind === 'stock' ? catalog.spools.filter((spool) => spool.materialId === material.material.id) : [];
   const spoolRequired = needsSpool(material);
   const spool = spools.find((item) => item.id === spoolId) ?? null;
+  const shortage = spool
+    ? spoolShortageText(
+        amountToDecimal(amount),
+        spool.remainingQuantity,
+        unit,
+        start.spool?.id === spool.id ? (amountToDecimal(start.amount ?? '') ?? undefined) : undefined,
+      )
+    : undefined;
   const canGoOn: Record<Step, boolean> = {
     when: when !== null,
     time: !startInvalid && !durationInvalid,
@@ -318,7 +327,7 @@ function RunSteps({
               unit={unit}
               decimal={(material.kind === 'stock' ? material.material.unit : material.materialType?.unit) !== 'piece'}
               startsFresh={Boolean(initial)}
-              helper={unit === 'g' ? 'Weigh the spool or take the slicer’s estimate.' : undefined}
+              helper={shortage ?? (unit === 'g' ? 'Weigh the spool or take the slicer’s estimate.' : undefined)}
               onChange={setAmount}
             />
           </div>

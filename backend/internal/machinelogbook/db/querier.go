@@ -466,6 +466,8 @@ type Querier interface {
 	StatisticUsageByWeekdayHour(ctx context.Context, arg StatisticUsageByWeekdayHourParams) ([]StatisticUsageByWeekdayHourRow, error)
 	// The net quantity and value the ledger holds for a run usage.
 	SumRunUsageLedger(ctx context.Context, runUsageID *uuid.UUID) (SumRunUsageLedgerRow, error)
+	// What was added to a spool because the usage took more than it had on record, less what was taken back.
+	SumRunUsageTopUps(ctx context.Context, runUsageID *uuid.UUID) (SumRunUsageTopUpsRow, error)
 	TotalInventoryValue(ctx context.Context) (pgtype.Numeric, error)
 	UnmountFilamentSpool(ctx context.Context, arg UnmountFilamentSpoolParams) (int64, error)
 	UnmountSpoolsOfMaterial(ctx context.Context, arg UnmountSpoolsOfMaterialParams) error

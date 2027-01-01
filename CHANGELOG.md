@@ -86,6 +86,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Fixed
 
+- **A run can use more filament than its spool has on record.** A manual run was refused with "Spool inventory would become negative", and the material of a recorded run was silently not booked. Both are now booked in full, the spool is at 0 g afterwards, and the forms in the app and at the kiosk say so before saving. Changing or deleting the run brings back what the spool had before. Rebooking prints works the same way.
 - **The browser tab keeps the name of the page.** On Staffing, and on any page opened before the settings of the makerspace had arrived, it could fall back to the name of the app. Staffing also no longer shows its title twice while loading.
 - **A click in the menu shows at once.** The menu entry is marked and the old page makes way right after the click, also while the next page still loads on a slow connection. Before, nothing changed until it had arrived.
 - **HTU forms with any text.** A Projektantrag, Eingangsrechnung or Vorschussantrag could not be opened, signed or sent when a text on it contained a character such as €, – or „“, or was too long for its field. Such characters are now written in a form HTU's PDF can show (€ as EUR, č as c). The description on the Projektantrag shows its umlauts, which were missing, and its lines are no longer cut off at the end.

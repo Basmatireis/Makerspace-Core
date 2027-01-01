@@ -175,7 +175,7 @@ Migration 00096. `GET /inventory/recycle-bin` (`inventory.read`) lists, newest f
 
 The ledger stays immutable otherwise: the trigger allows deletes only inside a purge transaction (`makerspace.inventory_purge`) and allows setting `deleted_at`/`deleted_by`.
 
-Every balance mutation locks material rows in UUID order, checks **expectedInventoryVersion**, prevents negative stock, writes its ledger row, updates the balance, and writes audit data in the same transaction. Multi-material job consumption is all-or-nothing.
+Every balance mutation locks material rows in UUID order, checks **expectedInventoryVersion**, prevents negative stock, writes its ledger row, updates the balance, and writes audit data in the same transaction. Multi-material job consumption is all-or-nothing. A run may use more than its spool has on record (see [filament printing](filament-printing.md#runs-that-use-more-than-the-spool-has-left)).
 
 Purchases add their total acquisition price and recalculate weighted-average cost. Outgoing consumption and disposal record the current average cost. Positive corrections of loose stock use the current average; when none exists, the correction requires an acquisition unit cost. Positive spool corrections (weighing) use `acquisitionUnitCost` when one is sent, else the unit cost of the spool's own purchase, else the current average, which is 0 for existing stock without a known price; they are never refused for a missing cost. Marking a material empty writes one negative adjustment for the locked current quantity. No correction edits historical transactions.
 

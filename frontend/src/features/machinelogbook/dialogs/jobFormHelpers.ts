@@ -37,6 +37,8 @@ export type UsageRow = {
    * picking another material clears it.
    */
   looseBooked?: boolean;
+  /** What the run already took from its spool; saving gives it back first. */
+  booked?: { spoolId: string; quantity: string };
 };
 export type UsagesValues = { usages: UsageRow[]; measures?: Record<string, string> };
 export type PartyValues = { customer: BillingParty | null; operator: Operator | null; notes: string };
@@ -65,6 +67,7 @@ export const usageRowsFromUsages = (usages: MachineJobUsage[]): UsageRow[] =>
     spoolLabel: usage.spoolDisplayId ?? undefined,
     unit: usage.unit,
     looseBooked: usage.ownership === 'makerspace' && !usage.spoolId,
+    booked: usage.spoolId ? { spoolId: usage.spoolId, quantity: usage.quantity } : undefined,
   }));
 
 /** Whether the row names a material: an article of the stock, or the recipient's own material by label or type. */
