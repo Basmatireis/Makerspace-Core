@@ -13,7 +13,7 @@ import { Edit } from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { clearMachineJobPriceAdjustment } from '../../api/generated/machine-jobs/machine-jobs';
-import { cancelMachineRun, detachMachineRun } from '../../api/generated/machine-runs/machine-runs';
+import { detachMachineRun } from '../../api/generated/machine-runs/machine-runs';
 import type { MachineJob, MachineRun } from '../../api/generated/models';
 import { ApiError } from '../../api/http-client';
 import { StackCard } from '../../app/components/CardList';
@@ -28,6 +28,7 @@ import { JobFormModal } from './dialogs/JobFormModal';
 import { jobOrderQuery } from './dialogs/jobFormHelpers';
 import { JobPriceModal } from './dialogs/JobPriceModal';
 import { RepriceJobModal } from './dialogs/RepriceJobModal';
+import { CancelRunModal } from './dialogs/CancelRunModal';
 import { RunFormModal } from './dialogs/RunFormModal';
 import { ResolveReportedUsageModal } from './dialogs/ResolveReportedUsageModal';
 import { UsageFormModal } from './dialogs/UsageFormModal';
@@ -41,10 +42,10 @@ import { jobQuery, jobRecordingsQuery, machineLogbookKeys } from './queries';
 import { jobConsumption } from './processConfig';
 import { addressLine } from '../users/personAddress';
 import { PersonPhoto } from '../users/PersonPhoto';
-import { formatDateTime, formatDuration, formatMoney, formatTime } from './shared/format';
+import { formatDateTime, formatMoney, formatTime } from './shared/format';
 import { machineLogbookPaths } from './shared/paths';
 import { QueryBoundary } from './shared/QueryBoundary';
-import { activeRuns, adjustmentSummary, isRunLive, machineJobName, outcomeLabel } from './shared/status';
+import { activeRuns, adjustmentSummary, isRunLive, machineJobName, outcomeLabel, runtimeText } from './shared/status';
 import { useNotify } from './shared/toasts';
 import { useCan } from './shared/useCan';
 import { useNow } from './shared/useNow';
@@ -121,18 +122,6 @@ function JobDetail({ job }: { job: MachineJob }) {
       close();
     },
   });
-  const cancelRun = useMutation({
-    mutationFn: (run: MachineRun) => cancelMachineRun(run.id, { expectedVersion: run.version }),
-    onSuccess: async (_saved, run) => {
-      await refresh();
-      notify({
-        kind: 'success',
-        title: 'Run cancelled',
-        subtitle: `${run.displayId} ended now and the price of ${job.displayId} was recalculated.`,
-      });
-      close();
-    },
-  });
   const detachRun = useMutation({
     mutationFn: (run: MachineRun) => detachMachineRun(run.id, { expectedJobVersion: job.version }),
     onSuccess: async (_saved, run) => {
@@ -143,7 +132,6 @@ function JobDetail({ job }: { job: MachineJob }) {
   });
   const resetMutations = () => {
     clearAdjustment.reset();
-    cancelRun.reset();
     detachRun.reset();
   };
   const open = (next: NonNullable<Dialog>) => {
@@ -166,7 +154,6 @@ function JobDetail({ job }: { job: MachineJob }) {
 
   const name = machineJobName(job);
   const adjustmentDifference = price != null && calculated != null ? price - calculated : null;
-  const running = status === 'running';
   const finished = status !== 'planned' && status !== 'running';
   const live = runs.find((run) => isRunLive(run, now));
   const types = [...new Set(runs.flatMap((run) => run.usages.map((usage) => usage.materialTypeName)))];
@@ -260,7 +247,7 @@ function JobDetail({ job }: { job: MachineJob }) {
             {
               label: 'Started',
               value: job.startedAt ? formatDateTime(job.startedAt) : '—',
-              helper: `${formatDuration(job.durationSeconds)}${running ? ' so far' : ''}${replacedCount > 0 ? ` · ${replacedCount} replaced` : ''}`,
+              helper: `${runtimeText(runs, now)}${replacedCount > 0 ? ` · ${replacedCount} replaced` : ''}`,
             },
             {
               label: 'Material',
@@ -396,28 +383,7 @@ function JobDetail({ job }: { job: MachineJob }) {
             <ResolveReportedUsageModal open onClose={() => setMapping(null)} run={run} item={item} />
           ) : null;
         })()}
-      <DestructiveActionDialog
-        open={runDialog?.action === 'cancel' && !!targetRun}
-        title="Cancel this run?"
-        fate="none"
-        confirmLabel="Cancel run"
-        cancelLabel="Keep running"
-        pending={cancelRun.isPending}
-        onClose={close}
-        error={
-          cancelRun.isError
-            ? errorText(cancelRun.error, 'The run could not be cancelled. Reload the page and try again.')
-            : undefined
-        }
-        onConfirm={() => {
-          if (targetRun) cancelRun.mutate(targetRun);
-        }}
-      >
-        <p>
-          {targetRun?.displayId} ends now and is marked cancelled. Runtime and price of {job.displayId} are recalculated
-          for the shortened run.
-        </p>
-      </DestructiveActionDialog>
+      {targetRun && runDialog?.action === 'cancel' && <CancelRunModal run={targetRun} onClose={close} />}
       {targetRun && (
         <DeleteRunModal
           open={runDialog?.action === 'delete'}

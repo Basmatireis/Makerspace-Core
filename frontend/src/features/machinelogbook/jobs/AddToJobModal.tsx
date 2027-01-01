@@ -31,9 +31,9 @@ import { RunTimingFields } from '../dialogs/RunFields';
 import { outcomeFor, resolveTimes, runDefaults, type RunValues } from '../dialogs/runFormHelpers';
 import { UsageRowsEditor } from '../dialogs/UsageFormModal';
 import { machineLogbookKeys, runsQuery } from '../queries';
-import { formatDuration, formatRelative } from '../shared/format';
+import { formatRelative } from '../shared/format';
 import { ReplaceComparison } from '../shared/ReplaceComparison';
-import { machineJobName, manualRuns, runName } from '../shared/status';
+import { machineJobName, manualRuns, runName, runtimeText } from '../shared/status';
 import { useNotify } from '../shared/toasts';
 import { useAttachRunToJob } from './jobsQueries';
 import '../styles/jobs.scss';
@@ -42,7 +42,7 @@ import './jobs.scss';
 type Values = RunValues & UsagesValues;
 
 const runLabel = (run: MachineRun) =>
-  `${runName(run)} · ${run.displayId} · ${formatRelative(run.startedAt)} · ${formatDuration(run.durationSeconds)}${run.state === 'running' ? ' so far' : ''}`;
+  `${runName(run)} · ${run.displayId} · ${formatRelative(run.startedAt)} · ${runtimeText([run])}`;
 
 function AddToJobForm({ onClose, job }: { onClose: () => void; job: MachineJob }) {
   const client = useQueryClient();
