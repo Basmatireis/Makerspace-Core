@@ -27,6 +27,8 @@ type Querier interface {
 	// clock_timestamp() instead of now(): a transaction that waited for the lock must sort after the one it waited for.
 	InsertRoomAccessEntry(ctx context.Context, arg InsertRoomAccessEntryParams) error
 	InsertStaffingRuleException(ctx context.Context, arg InsertStaffingRuleExceptionParams) error
+	// What ListStaffingCounts counts for one person in one period, one row each in the order they start.
+	ListCountedDays(ctx context.Context, arg ListCountedDaysParams) ([]ListCountedDaysRow, error)
 	// The latest ended semesters before a date, newest first; drafts never were a semester.
 	ListEndedPeriods(ctx context.Context, arg ListEndedPeriodsParams) ([]ListEndedPeriodsRow, error)
 	ListExcusals(ctx context.Context, arg ListExcusalsParams) ([]ListExcusalsRow, error)

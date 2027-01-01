@@ -16,11 +16,13 @@ import (
 // StartsAt and EndsAt are the times of the timeslot the person holds; a day with several of their timeslots yields
 // one entry per timeslot.
 type ComingUpOpenDay struct {
-	AssignmentID         uuid.UUID
-	OpenDayID            uuid.UUID
-	TimeslotID           uuid.UUID
-	PeriodID             uuid.UUID
-	PeriodName           string
+	AssignmentID uuid.UUID
+	OpenDayID    uuid.UUID
+	TimeslotID   uuid.UUID
+	PeriodID     uuid.UUID
+	PeriodName   string
+	// Kind is the place the person holds.
+	Kind                 RequirementKind
 	StartsAt, EndsAt     time.Time
 	OpenSupervisorPlaces int
 }
@@ -52,8 +54,8 @@ func (s *Service) OwnComingUp(
 	for _, row := range rows {
 		items = append(items, ComingUpOpenDay{
 			AssignmentID: row.AssignmentID, OpenDayID: row.OpenDayID, TimeslotID: row.TimeslotID, PeriodID: row.PeriodID,
-			PeriodName: row.PeriodName,
-			StartsAt:   row.StartsAt, EndsAt: row.EndsAt, OpenSupervisorPlaces: int(row.OpenSupervisorPlaces),
+			PeriodName: row.PeriodName, Kind: RequirementKind(row.Kind),
+			StartsAt: row.StartsAt, EndsAt: row.EndsAt, OpenSupervisorPlaces: int(row.OpenSupervisorPlaces),
 		})
 	}
 	return items, nil

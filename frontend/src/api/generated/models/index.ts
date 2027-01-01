@@ -1331,6 +1331,7 @@ export * from './splitMaterialTypeVariantRequest';
 export * from './spoolInventoryCommand';
 export * from './spoolRetireOutcome';
 export * from './staffingCountBy';
+export * from './staffingDay';
 export * from './staffingDefaultDeadline';
 export * from './staffingEarlierSemester';
 export * from './staffingException';

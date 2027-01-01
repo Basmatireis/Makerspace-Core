@@ -222,6 +222,65 @@ func (q *Queries) InsertStaffingRuleException(ctx context.Context, arg InsertSta
 	return err
 }
 
+const listCountedDays = `-- name: ListCountedDays :many
+SELECT d.id AS open_day_id,
+    min(t.starts_at)::timestamptz AS starts_at,
+    (max(t.ends_at) <= $1::timestamptz)::boolean AS ended,
+    bool_or(r.kind = 'trainee')::boolean AS as_trainee
+FROM open_day_assignments a
+JOIN open_days d ON d.id = a.open_day_id AND d.status = 'scheduled' AND d.period_id = $2
+JOIN open_day_timeslots t ON t.id = a.timeslot_id
+JOIN open_day_staff_requirements r ON r.id = a.requirement_id
+WHERE a.person_id = $3
+GROUP BY d.id, CASE WHEN $4::text = 'open_day' THEN a.open_day_id ELSE a.timeslot_id END
+ORDER BY min(t.starts_at), d.id
+`
+
+type ListCountedDaysParams struct {
+	Now      time.Time
+	PeriodID uuid.UUID
+	PersonID uuid.UUID
+	CountBy  string
+}
+
+type ListCountedDaysRow struct {
+	OpenDayID uuid.UUID
+	StartsAt  time.Time
+	Ended     bool
+	AsTrainee bool
+}
+
+// What ListStaffingCounts counts for one person in one period, one row each in the order they start.
+func (q *Queries) ListCountedDays(ctx context.Context, arg ListCountedDaysParams) ([]ListCountedDaysRow, error) {
+	rows, err := q.db.Query(ctx, listCountedDays,
+		arg.Now,
+		arg.PeriodID,
+		arg.PersonID,
+		arg.CountBy,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCountedDaysRow{}
+	for rows.Next() {
+		var i ListCountedDaysRow
+		if err := rows.Scan(
+			&i.OpenDayID,
+			&i.StartsAt,
+			&i.Ended,
+			&i.AsTrainee,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEndedPeriods = `-- name: ListEndedPeriods :many
 SELECT id, name, status, starts_on, ends_on, sign_up_deadline
 FROM open_day_periods

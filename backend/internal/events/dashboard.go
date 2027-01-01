@@ -16,6 +16,7 @@ type ComingUpShift struct {
 	PublicID         string
 	EventTitle       string
 	ShiftName        string
+	PositionName     string
 	StartsAt, EndsAt time.Time
 	// Version is the version Leave expects; nil when the shift can no longer be left.
 	Version *int64
@@ -39,7 +40,8 @@ func (s *Service) OwnComingUpShifts(
 	for _, row := range rows {
 		item := ComingUpShift{
 			AssignmentID: row.AssignmentID, EventID: row.EventID, PublicID: row.PublicID,
-			EventTitle: row.EventTitle, ShiftName: row.ShiftName, StartsAt: row.StartsAt, EndsAt: row.EndsAt,
+			EventTitle: row.EventTitle, ShiftName: row.ShiftName, PositionName: row.PositionName,
+			StartsAt: row.StartsAt, EndsAt: row.EndsAt,
 		}
 		if leaveBlock(EventStatus(row.EventStatus), row.EndsAt, now) == "" {
 			version := int64(row.Version)

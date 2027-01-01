@@ -582,9 +582,11 @@ LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
 -- are invisible to helpers, cancelled events do not take place). public_id is returned only for public events.
 SELECT a.id AS assignment_id, a.version, e.id AS event_id, e.status AS event_status,
        COALESCE(CASE WHEN e.is_public THEN e.public_id END, '')::text AS public_id,
-       COALESCE(e.public_title, e.name)::text AS event_title, s.name AS shift_name, s.starts_at, s.ends_at
+       COALESCE(e.public_title, e.name)::text AS event_title, s.name AS shift_name,
+       COALESCE(r.name, '')::text AS position_name, s.starts_at, s.ends_at
 FROM event_shift_assignments a
 JOIN event_shifts s ON s.id = a.shift_id AND s.status <> 'cancelled'
+LEFT JOIN event_shift_requirements r ON r.id = a.requirement_id
 JOIN events e ON e.id = a.event_id AND e.status IN ('confirmed', 'completed')
 WHERE a.person_id = sqlc.arg(person_id) AND a.status = 'active' AND s.ends_at > sqlc.arg(now)
 ORDER BY s.starts_at, a.id;

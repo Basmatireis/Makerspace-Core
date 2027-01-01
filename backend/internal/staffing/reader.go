@@ -78,6 +78,33 @@ func (r Reader) Counts(
 	return result, nil
 }
 
+// CountedDays returns what Counts counts for one person in the semester, in the order they start. A nil semester
+// yields none.
+func (r Reader) CountedDays(
+	ctx context.Context,
+	rules Rules,
+	semester *Semester,
+	now time.Time,
+	personID uuid.UUID,
+) ([]CountedDay, error) {
+	if semester == nil {
+		return nil, nil
+	}
+	rows, err := staffingdb.New(r.db).ListCountedDays(ctx, staffingdb.ListCountedDaysParams{
+		PeriodID: semester.ID, Now: now, CountBy: string(rules.CountBy), PersonID: personID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	result := make([]CountedDay, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, CountedDay{
+			OpenDayID: row.OpenDayID, StartsAt: row.StartsAt, Ended: row.Ended, AsTrainee: row.AsTrainee,
+		})
+	}
+	return result, nil
+}
+
 // Minimums loads the exceptions and the excusals of the semester so each person's minimum can be resolved.
 func (r Reader) Minimums(
 	ctx context.Context,

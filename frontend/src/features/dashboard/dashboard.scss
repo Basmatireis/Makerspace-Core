@@ -243,10 +243,10 @@
 .db-then__row {
   position: relative;
   display: grid;
-  grid-template-columns: 4.875rem minmax(0, 1fr) auto;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto;
   align-items: center;
   gap: $spacing-04;
-  min-block-size: 2rem;
+  padding-block: $spacing-03;
   @include type-style('body-compact-01');
 
   // The whole row leads to the day or event; its button lies above.
@@ -261,7 +261,12 @@
     }
   }
 
-  &:has(a:hover, a:focus-visible) > span:nth-child(-n + 2) {
+  strong {
+    display: block;
+    font-weight: 600;
+  }
+
+  &:has(a:hover, a:focus-visible) strong {
     text-decoration: underline;
   }
 }
@@ -272,8 +277,10 @@
   padding-inline-end: $spacing-05;
 }
 
-.db-then__day {
-  font-weight: 600;
+.db-then__detail {
+  display: block;
+  color: theme.$text-secondary;
+  font-variant-numeric: tabular-nums;
 }
 
 .db-line {
@@ -293,45 +300,158 @@
   min-block-size: 32rem;
 }
 
-// One field per open day of the semester: worked, signed up (hatched) or still missing (outline). The balance uses the
-// same fill and hatching for its two parts.
-.db-days {
-  display: flex;
-  gap: $spacing-02;
+// The semester: what the person has on the left, a coloured field with where they stand on the right.
+.db-tile.cds--tile.db-semester {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8rem, 38%);
+  gap: 0;
+  padding: 0;
+}
 
-  i {
-    flex: 1 1 0;
-    max-inline-size: 4rem;
-    block-size: 1.5rem;
-    border: 1px solid theme.$border-strong-01;
+.db-semester__main {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  padding: $spacing-05;
+}
+
+.db-semester__count {
+  @include type-style('productive-heading-04');
+
+  span {
+    display: inline-block;
+    @include type-style('body-compact-01');
   }
 }
 
-.db-days .is-full,
+// Green, yellow and orange say done and missing, so they stay the same in both themes and with other brand colours.
+.db-semester__state {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: $spacing-04;
+  padding: $spacing-05;
+  background: theme.$layer-accent;
+
+  &.is-done {
+    background: #198038;
+    color: #ffffff;
+  }
+
+  &.is-missing {
+    background: #ffbf3d;
+    color: #161616;
+  }
+
+  p {
+    @include type-style('heading-compact-02');
+  }
+
+  p:only-child {
+    margin-block-start: auto;
+  }
+
+  p > span {
+    display: block;
+    @include type-style('body-compact-01');
+  }
+
+  p > .db-semester__missing {
+    @include type-style('productive-heading-04');
+  }
+}
+
+.db-semester__find {
+  svg {
+    flex: none;
+  }
+
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  color: inherit;
+  text-decoration: none;
+  @include type-style('body-compact-01');
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid;
+    outline-offset: 2px;
+  }
+}
+
+// One small calendar sheet per open day: signed up, done (green with a tick) or still missing (dashed).
+.db-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-03;
+}
+
+.db-day {
+  display: grid;
+  grid-template-rows: 1.375rem 1fr;
+  inline-size: 3.75rem;
+  block-size: 4.5rem;
+  border: 1px solid theme.$border-strong-01;
+  background: theme.$background;
+  color: theme.$text-primary;
+  text-align: center;
+  text-decoration: none;
+
+  &.is-missing {
+    border: 2px dashed #e76f12;
+    background: none;
+    grid-template-rows: 1fr;
+    place-items: center;
+
+    .cds--g100 & {
+      border-color: #ffbf3d;
+    }
+  }
+}
+
+a.db-day:hover,
+a.db-day:focus-visible {
+  outline: 2px solid theme.$focus;
+}
+
+.db-day__month {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cds-button-primary);
+  color: #ffffff;
+  @include type-style('heading-compact-01');
+
+  .is-done > & {
+    background: #198038;
+  }
+}
+
+.db-day__number {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+  @include type-style('productive-heading-04');
+}
+
 .db-split .is-full,
 .db-key.is-full {
   border-color: var(--cds-button-primary);
   background: var(--cds-button-primary);
 }
 
-.db-days .is-hatched,
 .db-split .is-hatched,
 .db-key.is-hatched {
   border-color: var(--cds-button-primary);
   background: repeating-linear-gradient(135deg, var(--cds-button-primary) 0 2px, transparent 2px 6px);
 }
 
-.db-semester__find.cds--btn {
+.db-tile__ghost.cds--btn {
   align-self: start;
   margin-inline-start: -$spacing-05;
-}
-
-.db-semester__count {
-  @include type-style('productive-heading-04');
-}
-
-.db-semester__count span {
-  @include type-style('body-compact-01');
 }
 
 // Open balance: the sum, how it splits into orders and jobs, and the pay button at the bottom.

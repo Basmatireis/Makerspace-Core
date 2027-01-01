@@ -1252,8 +1252,9 @@ func (q *Queries) ListOverlappingScheduledDays(ctx context.Context, periodID uui
 
 const listOwnComingUpOpenDays = `-- name: ListOwnComingUpOpenDays :many
 SELECT a.id AS assignment_id, d.id AS open_day_id, a.timeslot_id, d.period_id, p.name AS period_name,
-       t.starts_at, t.ends_at, COALESCE(sup.open_places, 0)::bigint AS open_supervisor_places
+       r.kind, t.starts_at, t.ends_at, COALESCE(sup.open_places, 0)::bigint AS open_supervisor_places
 FROM open_day_assignments a
+JOIN open_day_staff_requirements r ON r.id = a.requirement_id
 JOIN open_days d ON d.id = a.open_day_id AND d.status = 'scheduled'
 JOIN open_day_timeslots t ON t.id = a.timeslot_id
 JOIN open_day_periods p ON p.id = d.period_id AND p.status IN ('staffing', 'published')
@@ -1279,6 +1280,7 @@ type ListOwnComingUpOpenDaysRow struct {
 	TimeslotID           uuid.UUID
 	PeriodID             uuid.UUID
 	PeriodName           string
+	Kind                 string
 	StartsAt             time.Time
 	EndsAt               time.Time
 	OpenSupervisorPlaces int64
@@ -1301,6 +1303,7 @@ func (q *Queries) ListOwnComingUpOpenDays(ctx context.Context, arg ListOwnComing
 			&i.TimeslotID,
 			&i.PeriodID,
 			&i.PeriodName,
+			&i.Kind,
 			&i.StartsAt,
 			&i.EndsAt,
 			&i.OpenSupervisorPlaces,

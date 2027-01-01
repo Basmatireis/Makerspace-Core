@@ -330,6 +330,7 @@ describe('open day deep links', () => {
           staffed: 1,
           booked: 0,
           staffedAsTrainee: 0,
+          days: [],
           status: 'missing',
           missing: 1,
           nextOpenPlace: null,

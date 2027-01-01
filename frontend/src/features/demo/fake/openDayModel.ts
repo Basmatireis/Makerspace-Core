@@ -71,6 +71,7 @@ export function comingUp(store: DemoStore): ComingUpItem[] {
       openDayId: day.id,
       timeslotId: day.timeslots[0]?.id,
       periodId: day.periodId,
+      placeKind: can(store, 'open_days.signup') ? ('supervisor' as const) : ('trainee' as const),
     }));
 }
 
@@ -103,6 +104,12 @@ export function staffingOf(store: DemoStore): PersonalDashboardStaffing {
     staffed: 0,
     booked,
     staffedAsTrainee: 0,
+    days: comingUp(store).map((item) => ({
+      openDayId: item.id,
+      startsAt: item.startsAt,
+      ended: false,
+      asTrainee: kind === 'trainee',
+    })),
     status: booked >= minimum ? 'ready' : 'missing',
     missing: Math.max(0, minimum - booked),
     nextOpenPlace:
