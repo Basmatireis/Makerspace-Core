@@ -105,7 +105,8 @@ function mixedRequests() {
       status: 'completed',
       receivedAt: inDays(-20),
       dueAt: inDays(-1),
-      completedAt: inDays(-1),
+      // Today: yesterday is not "this year" on 1 January.
+      completedAt: inDays(0),
     }),
   ];
 }
