@@ -36,9 +36,8 @@ import { EmptyState } from '../../app/PageState';
 import { RunPanel } from '../machinelogbook/jobs/JobsPanels';
 import { runsQuery } from '../machinelogbook/queries';
 import { useServerTableState } from '../machinelogbook/shared/DirectoryTable';
-import { formatDuration } from '../machinelogbook/shared/format';
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
-import { isRunLive, runName } from '../machinelogbook/shared/status';
+import { isRunLive, runName, runtimeText } from '../machinelogbook/shared/status';
 import { useNow } from '../machinelogbook/shared/useNow';
 import '../machinelogbook/styles/jobs.scss';
 import '../machinelogbook/jobs/jobs.scss';
@@ -232,8 +231,7 @@ export function MachineRuns({ machineId }: { machineId: string }) {
                   <div className="mj-cell-stack">
                     <span>{formatDate(run.startedAt)}</span>
                     <span className="mj-secondary">
-                      {formatTime(run.startedAt)} · {formatDuration(run.durationSeconds)}
-                      {isRunLive(run, now) && ' so far'}
+                      {formatTime(run.startedAt)} · {runtimeText([run], now)}
                     </span>
                   </div>
                 </TableCell>

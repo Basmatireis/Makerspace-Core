@@ -128,30 +128,6 @@ test.describe('jobs', () => {
     await expect(page.getByText('Record the outcome', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Failed', { exact: true }).first()).toBeVisible();
   });
-
-  test('charges nothing for a job and shows calculated, waived and final', async ({ page, world }) => {
-    await page.goto(`${base}/jobs/${ids.jobSuccess}`);
-    await expect(page.getByRole('heading', { name: 'Gearbox housing' })).toBeVisible();
-    await page.getByRole('button', { name: 'Charge nothing' }).click();
-    const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Charge nothing' }) });
-    await expect(dialog.getByText(/For a discount, change the price on the order/)).toBeVisible();
-    await dialog.getByLabel('Reason').fill('Our own sign');
-    await dialog.getByRole('button', { name: 'Charge nothing' }).click();
-
-    await expect(page.getByText('Nothing is charged', { exact: true })).toBeVisible();
-    expect(world.bodyOf('PUT', `/api/v1/machine-jobs/${ids.jobSuccess}/price-adjustment`)).toEqual({
-      kind: 'fixed',
-      value: '0',
-      reason: 'Our own sign',
-      expectedVersion: 3,
-    });
-    const prices = page.locator('.mj-price-details').first();
-    await expect(prices).toContainText('Calculated');
-    await expect(prices).toContainText('−€12.50');
-    await expect(prices).toContainText('Final');
-    await expect(prices).toContainText('€0.00');
-    await expect(prices).toContainText('Our own sign');
-  });
 });
 
 test.describe('runs', () => {

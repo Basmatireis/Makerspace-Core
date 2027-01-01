@@ -4,7 +4,7 @@ Every job has a recipient, and the recipient pays for it. This article shows whe
 
 The price is worked out when the job is created. It adds the machine time and the material used, at the prices the recipient pays. The **Price & billing** card on the job page shows the result. If a rate is missing, the price is marked **Incomplete**, and the job is flagged as needing attention.
 
-You can recalculate the price after a correction. Discounts are given on the order, not on the job. People with the right permission can use **Charge nothing** for a job, or enter a price when a rate is missing.
+You can recalculate the price after a correction. Discounts are given on the order, not on the job. People with the right permission can enter a price when a rate is missing.
 
 ## Billing status
 

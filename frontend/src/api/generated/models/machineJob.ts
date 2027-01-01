@@ -70,7 +70,7 @@ export interface MachineJob {
   measures: RunMeasures;
   customer?: BillingParty | null;
   operator?: Operator | null;
-  /** The staff override, otherwise derived from the runs (all successful, cancelled or failed gives that outcome; a mix gives partial_failure; unknown while a run has no outcome). */
+  /** The staff override, otherwise derived from the runs (unknown while a run has no outcome; successful as soon as one run is, for example the reprint after a failed print; all cancelled or failed gives that outcome; any other mix gives partial_failure). */
   outcome: MachineJobOutcome;
   outcomeOverridden: boolean;
   status: MachineJobStatus;

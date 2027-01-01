@@ -22,10 +22,10 @@ import { useCurrentUser } from '../../auth/auth';
 import { JobPartyFields, SignageCheckbox } from '../dialogs/JobFormModal';
 import { saveError, signedInOperator, type PartyValues } from '../dialogs/jobFormHelpers';
 import { jobQuery, machineLogbookKeys, runQuery, workItemsQuery } from '../queries';
-import { formatDuration, formatRelative } from '../shared/format';
+import { formatRelative } from '../shared/format';
 import { machineLogbookPaths } from '../shared/paths';
 import { ReplaceComparison } from '../shared/ReplaceComparison';
-import { manualRuns, nameFromFile, runConsumptionText, runName, workItemName } from '../shared/status';
+import { manualRuns, nameFromFile, runConsumptionText, runName, runtimeText, workItemName } from '../shared/status';
 import { useNotify } from '../shared/toasts';
 import { jobStatuses, useAttachRunToJob } from './jobsQueries';
 import '../styles/jobs.scss';
@@ -147,8 +147,7 @@ function ClaimForm({ onClose, run, canCreate, canAttach }: ClaimProps & { run: M
               <div>
                 <dt>Run</dt>
                 <dd>
-                  {runName(run)} · {formatRelative(run.startedAt)} · {formatDuration(run.durationSeconds)}
-                  {run.state === 'running' ? ' so far' : ''}
+                  {runName(run)} · {formatRelative(run.startedAt)} · {runtimeText([run])}
                 </dd>
               </div>
               <div>
