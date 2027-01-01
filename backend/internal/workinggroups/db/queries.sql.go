@@ -3221,6 +3221,52 @@ func (q *Queries) ListWorkingGroupFormInvoices(ctx context.Context, formIds []st
 	return items, nil
 }
 
+const listWorkingGroupFormOfferFiles = `-- name: ListWorkingGroupFormOfferFiles :many
+SELECT DISTINCT inv.form_id, i.position, o.created_at, o.id, o.shop, o.file_id
+FROM working_group_form_invoices inv
+JOIN working_group_purchases p ON p.invoice_id = inv.id
+JOIN working_group_project_items i ON i.id = p.project_item_id
+JOIN working_group_project_offers o ON o.item_id = i.id
+WHERE inv.form_id = ANY(($1::text[])::uuid[]) AND o.file_id IS NOT NULL
+ORDER BY inv.form_id, i.position, o.created_at, o.id
+`
+
+type ListWorkingGroupFormOfferFilesRow struct {
+	FormID    uuid.UUID
+	Position  int32
+	CreatedAt time.Time
+	ID        uuid.UUID
+	Shop      string
+	FileID    *uuid.UUID
+}
+
+func (q *Queries) ListWorkingGroupFormOfferFiles(ctx context.Context, formIds []string) ([]ListWorkingGroupFormOfferFilesRow, error) {
+	rows, err := q.db.Query(ctx, listWorkingGroupFormOfferFiles, formIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkingGroupFormOfferFilesRow{}
+	for rows.Next() {
+		var i ListWorkingGroupFormOfferFilesRow
+		if err := rows.Scan(
+			&i.FormID,
+			&i.Position,
+			&i.CreatedAt,
+			&i.ID,
+			&i.Shop,
+			&i.FileID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkingGroupFormPurchaseIDs = `-- name: ListWorkingGroupFormPurchaseIDs :many
 SELECT p.id, p.invoice_id::uuid AS invoice_id FROM working_group_purchases p JOIN working_group_form_invoices inv ON inv.id = p.invoice_id
 WHERE inv.form_id = ANY(($1::text[])::uuid[]) ORDER BY p.created_at, p.id

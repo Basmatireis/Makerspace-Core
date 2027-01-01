@@ -114,12 +114,21 @@ func queryForms(ctx context.Context, q *workinggroupsdb.Queries, p authorization
 	if err != nil {
 		return nil, err
 	}
+	offers, err := q.ListWorkingGroupFormOfferFiles(ctx, uuidTexts(found))
+	if err != nil {
+		return nil, err
+	}
+	offerFiles := map[uuid.UUID]int{}
+	for _, offer := range offers {
+		offerFiles[offer.FormID]++
+	}
 	forms := make([]Form, 0, len(rows))
 	for _, row := range rows {
 		form, err := formFromRow(p, row, invoices[row.ID])
 		if err != nil {
 			return nil, err
 		}
+		form.OfferFiles = offerFiles[row.ID]
 		forms = append(forms, form)
 	}
 	return forms, nil

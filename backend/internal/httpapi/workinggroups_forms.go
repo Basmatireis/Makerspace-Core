@@ -34,7 +34,7 @@ func formDTO(v workinggroups.Form) openapi.WorkingGroupForm {
 		Signatures: make([]openapi.WorkingGroupFormSignature, 0, len(v.Signatures)), OnPaper: v.OnPaper,
 		SentAt: nullableText(v.SentAt), SentBy: personNullable(v.SentBy), DoneAt: nullableText(v.DoneAt),
 		CanEdit: v.CanEdit, CanWithdraw: v.CanWithdraw, CanDownload: v.CanDownload, CanSign: v.CanSign, CanSend: v.CanSend,
-		CanAnswer: v.CanAnswer, WithRequest: v.WithRequest, Version: v.Version,
+		CanAnswer: v.CanAnswer, WithRequest: v.WithRequest, OfferFiles: v.OfferFiles, Version: v.Version,
 	}
 	if v.Pay != "" {
 		out.Pay = nullable.NewNullableWithValue(openapi.WorkingGroupFormPay(v.Pay))

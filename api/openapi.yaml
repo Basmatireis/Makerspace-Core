@@ -25772,7 +25772,7 @@ components:
     WorkingGroupForm:
       type: object
       additionalProperties: false
-      required: [id, kind, status, title, projectNumber, payeeName, amount, invoices, hasSignedFile, signatures, onPaper, withRequest, createdAt, canEdit, canWithdraw, canDownload, canSign, canSend, canAnswer, version]
+      required: [id, kind, status, title, projectNumber, payeeName, amount, invoices, offerFiles, hasSignedFile, signatures, onPaper, withRequest, createdAt, canEdit, canWithdraw, canDownload, canSign, canSend, canAnswer, version]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         kind: {$ref: "#/components/schemas/WorkingGroupFormKind"}
@@ -25789,6 +25789,7 @@ components:
         createdBy: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], nullable: true}
         createdAt: {type: string, format: date-time}
         invoices: {type: array, items: {$ref: "#/components/schemas/WorkingGroupFormInvoice"}}
+        offerFiles: {type: integer, minimum: 0, description: "How many files of offers go to HTU with an Eingangsrechnung: those of the cost plan items its purchases belong to."}
         hasSignedFile: {type: boolean}
         signatures: {type: array, items: {$ref: "#/components/schemas/WorkingGroupFormSignature"}}
         onPaper: {type: boolean}

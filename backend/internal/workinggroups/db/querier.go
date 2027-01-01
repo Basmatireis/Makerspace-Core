@@ -181,6 +181,7 @@ type Querier interface {
 	// Every stored file of the purchases, projects and forms of a group, collected before the group is deleted.
 	ListWorkingGroupFileIDs(ctx context.Context, targetGroup uuid.UUID) ([]uuid.UUID, error)
 	ListWorkingGroupFormInvoices(ctx context.Context, formIds []string) ([]ListWorkingGroupFormInvoicesRow, error)
+	ListWorkingGroupFormOfferFiles(ctx context.Context, formIds []string) ([]ListWorkingGroupFormOfferFilesRow, error)
 	ListWorkingGroupFormPurchaseIDs(ctx context.Context, formIds []string) ([]ListWorkingGroupFormPurchaseIDsRow, error)
 	ListWorkingGroupFormTemplates(ctx context.Context) ([]ListWorkingGroupFormTemplatesRow, error)
 	// Forms by their ids, and the forms of projects.

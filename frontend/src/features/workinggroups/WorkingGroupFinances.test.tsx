@@ -551,6 +551,23 @@ describe('working group purchases', () => {
       form: form(n + 40, { title: `Item ${n}`, canSign: true, canSend: true }),
     });
 
+  it('says that the offers go along with the invoice', async () => {
+    const user = userEvent.setup();
+    const withOffers = purchase(1, {
+      status: 'bought',
+      form: { ...signedForm(40), invoices: [invoice], offerFiles: 3 },
+    });
+    serve(financeManager, { purchases: [withOffers] });
+    renderRoute(<App />, '/working-groups/spending?group=all');
+
+    await rowOf(/Item 1/);
+    await user.click(screen.getAllByRole('button', { name: /^Send.*Item 1/ })[0]);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/the files of the invoices and the offers/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: 'On paper' }));
+    expect(within(dialog).getByText(/and the offers\. You find the offers in the cost plan/)).toBeInTheDocument();
+  });
+
   it('signs a form outside of the app and sends it only after the upload', async () => {
     const user = userEvent.setup();
     URL.createObjectURL = vi.fn(() => 'blob:form');

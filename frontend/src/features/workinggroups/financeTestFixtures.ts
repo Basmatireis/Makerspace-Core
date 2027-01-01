@@ -104,6 +104,7 @@ export const form = (n: number, over: Partial<WorkingGroupForm> = {}): WorkingGr
   hasSignedFile: false,
   signatures: [],
   onPaper: false,
+  offerFiles: 0,
   withRequest: false,
   waitingFor: 'management',
   canEdit: false,

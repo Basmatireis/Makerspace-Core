@@ -1613,6 +1613,15 @@ DELETE FROM working_group_form_invoices WHERE id = sqlc.arg(id);
 SELECT p.id, p.invoice_id::uuid AS invoice_id FROM working_group_purchases p JOIN working_group_form_invoices inv ON inv.id = p.invoice_id
 WHERE inv.form_id = ANY((sqlc.arg(form_ids)::text[])::uuid[]) ORDER BY p.created_at, p.id;
 
+-- name: ListWorkingGroupFormOfferFiles :many
+SELECT DISTINCT inv.form_id, i.position, o.created_at, o.id, o.shop, o.file_id
+FROM working_group_form_invoices inv
+JOIN working_group_purchases p ON p.invoice_id = inv.id
+JOIN working_group_project_items i ON i.id = p.project_item_id
+JOIN working_group_project_offers o ON o.item_id = i.id
+WHERE inv.form_id = ANY((sqlc.arg(form_ids)::text[])::uuid[]) AND o.file_id IS NOT NULL
+ORDER BY inv.form_id, i.position, o.created_at, o.id;
+
 -- name: GetWorkingGroupFormScope :one
 SELECT group_id, project_id, signed_file_id FROM working_group_forms WHERE id = sqlc.arg(id);
 
