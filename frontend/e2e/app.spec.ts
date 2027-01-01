@@ -1370,6 +1370,7 @@ test('keeps the sign-up button of a free open day inside the dashboard tile on a
         staffed: 0,
         booked: 0,
         staffedAsTrainee: 0,
+        days: [],
         status: 'missing',
         missing: 2,
         nextOpenDay: null,
@@ -1398,6 +1399,9 @@ test('keeps the sign-up button of a free open day inside the dashboard tile on a
           eventId: '0192f6f8-743e-7c77-a349-cd07c3e8b00a',
           publicId: 'maker-faire',
           title: 'Maker Faire – Setup',
+          eventTitle: 'Maker Faire',
+          shiftName: 'Setup',
+          positionName: 'Helper',
           startsAt: inHours(70),
           endsAt: inHours(74),
         },
@@ -1409,12 +1413,12 @@ test('keeps the sign-up button of a free open day inside the dashboard tile on a
   const tile = page.locator('[data-guide="dashboard-next-up"]');
   const [box, text, button] = await Promise.all([
     visibleBoundingBox(tile, 'Next up'),
-    visibleBoundingBox(tile.getByText('Open day ·'), 'free open day'),
+    visibleBoundingBox(tile.getByText('2 places free'), 'free open day'),
     visibleBoundingBox(page.getByRole('button', { name: 'Sign up as supervisor' }), 'sign-up action'),
   ]);
   expect(button.x).toBeGreaterThanOrEqual(text.x + text.width);
   expect(button.x + button.width).toBeLessThanOrEqual(box.x + box.width + 1);
-  const accessibility = await new AxeBuilder({ page }).include('[data-guide="dashboard-next-up"]').analyze();
+  const accessibility = await new AxeBuilder({ page }).include('.db-side').analyze();
   expect(accessibility.violations).toEqual([]);
   await expectNoHorizontalPageOverflow(page);
 });

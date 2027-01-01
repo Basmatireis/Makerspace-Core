@@ -51,13 +51,15 @@ type Staffing struct {
 	// WarningWindowDays is how far ahead NextOpenPlace looks.
 	WarningWindowDays int
 	Counts            staffing.Counts
-	Standing          staffing.Standing
-	NextOpenPlace     *opendays.OpenPlace
-	NextOpenDay       *NextOpenDay
+	// Days are the open days or timeslots behind Counts, in the order they start.
+	Days          []staffing.CountedDay
+	Standing      staffing.Standing
+	NextOpenPlace *opendays.OpenPlace
+	NextOpenDay   *NextOpenDay
 }
 
-// ComingUpItem is one upcoming commitment. OpenDayID, PeriodID and ShortStaffed are set for open days, EventID,
-// PublicID and AssignmentVersion for event shifts; the version only while the shift can be left.
+// ComingUpItem is one upcoming commitment. OpenDayID, PeriodID PlaceKind and ShortStaffed are set for open days, EventID,
+// EventTitle, ShiftName, PositionName, PublicID and AssignmentVersion for event shifts; the version only while the shift can be left.
 type ComingUpItem struct {
 	Kind             ItemKind
 	ID               uuid.UUID
@@ -68,7 +70,12 @@ type ComingUpItem struct {
 	PeriodID         *uuid.UUID
 	ShortStaffed     *bool
 	EventID          *uuid.UUID
-	PublicID         *string
+	EventTitle       *string
+	ShiftName        *string
+	PositionName     *string
+	// PlaceKind is the place the person holds on an open day.
+	PlaceKind *opendays.RequirementKind
+	PublicID  *string
 	// AssignmentVersion is what leaving the event shift expects.
 	AssignmentVersion *int64
 	// openSupervisorPlaces feeds NextOpenDay; it is not part of the item itself.
@@ -170,6 +177,7 @@ func (s *Service) Get(ctx context.Context, principal authorization.Principal) (D
 				Kind: ItemOpenDay, ID: day.AssignmentID, Title: day.PeriodName,
 				StartsAt: day.StartsAt, EndsAt: day.EndsAt, OpenDayID: &day.OpenDayID, TimeslotID: &day.TimeslotID,
 				PeriodID:             &day.PeriodID,
+				PlaceKind:            &day.Kind,
 				ShortStaffed:         &shortStaffed,
 				openSupervisorPlaces: day.OpenSupervisorPlaces,
 			})
@@ -182,7 +190,9 @@ func (s *Service) Get(ctx context.Context, principal authorization.Principal) (D
 	for _, shift := range shifts {
 		item := ComingUpItem{
 			Kind: ItemEventShift, ID: shift.AssignmentID, Title: shift.EventTitle + " – " + shift.ShiftName,
-			StartsAt: shift.StartsAt, EndsAt: shift.EndsAt, EventID: &shift.EventID, AssignmentVersion: shift.Version,
+			StartsAt: shift.StartsAt, EndsAt: shift.EndsAt, EventID: &shift.EventID,
+			EventTitle: &shift.EventTitle, ShiftName: &shift.ShiftName, PositionName: &shift.PositionName,
+			AssignmentVersion: shift.Version,
 		}
 		if shift.PublicID != "" {
 			item.PublicID = &shift.PublicID
@@ -303,6 +313,10 @@ func (s *Service) staffingSection(
 	if err != nil {
 		return nil, err
 	}
+	days, err := s.staffing.CountedDays(ctx, rules, semester, now, principal.PersonID)
+	if err != nil {
+		return nil, err
+	}
 	minimums, err := s.staffing.Minimums(ctx, rules, semester, &principal.PersonID)
 	if err != nil {
 		return nil, err
@@ -320,6 +334,7 @@ func (s *Service) staffingSection(
 		TraineeThreshold:  rules.TraineeReadyAfter,
 		WarningWindowDays: rules.WarningWindowDays,
 		Counts:            personCounts,
+		Days:              days,
 		Standing:          staffing.StatusFor(kind, personCounts, rules, minimum),
 		NextOpenPlace:     place,
 	}

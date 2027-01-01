@@ -296,6 +296,17 @@ func (s *Service) Counts(
 	return NewReader(s.pool, s.location).Counts(ctx, rules, semester, now, onlyPerson)
 }
 
+// CountedDays returns what Counts counts for one person in the semester, in the order they start.
+func (s *Service) CountedDays(
+	ctx context.Context,
+	rules Rules,
+	semester *Semester,
+	now time.Time,
+	personID uuid.UUID,
+) ([]CountedDay, error) {
+	return NewReader(s.pool, s.location).CountedDays(ctx, rules, semester, now, personID)
+}
+
 // Minimums loads the exceptions and the excusals of the semester so each person's minimum can be resolved;
 // onlyPerson narrows it to one person. A nil semester has no excusals.
 func (s *Service) Minimums(

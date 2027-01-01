@@ -606,6 +606,18 @@ func TestStaffingCountsFollowTheCountByRule(t *testing.T) {
 		if counts[person.PersonID] != want {
 			t.Fatalf("%s counts = %#v, want %#v", countBy, counts[person.PersonID], want)
 		}
+		days, err := e.staffing.CountedDays(ctx, rules, semester, e.now, person.PersonID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(days) != want.Staffed+want.Booked {
+			t.Fatalf("%s days = %+v, want one per counted unit", countBy, days)
+		}
+		for i, day := range days {
+			if day.Ended != (i < want.Staffed) || i > 0 && day.StartsAt.Before(days[i-1].StartsAt) {
+				t.Fatalf("%s days = %+v, want the ended ones first, in order", countBy, days)
+			}
+		}
 	}
 
 	staffedOnDashboard := func() int {

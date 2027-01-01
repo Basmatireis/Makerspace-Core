@@ -147,6 +147,15 @@ type Counts struct {
 	StaffedAsTrainee int
 }
 
+// CountedDay is one timeslot or open day (as the rules count) behind a person's Counts.
+type CountedDay struct {
+	OpenDayID uuid.UUID
+	StartsAt  time.Time
+	// Ended tells staffed from booked.
+	Ended     bool
+	AsTrainee bool
+}
+
 // Standing is the evaluated status with the number of open days still missing.
 type Standing struct {
 	Status  Status

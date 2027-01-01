@@ -43,6 +43,10 @@ func (s *Server) GetPersonalDashboard(
 			ShortStaffed:      item.ShortStaffed,
 			EventId:           item.EventID,
 			PublicId:          item.PublicID,
+			EventTitle:        item.EventTitle,
+			ShiftName:         item.ShiftName,
+			PositionName:      item.PositionName,
+			PlaceKind:         (*openapi.StaffingKind)(item.PlaceKind),
 			AssignmentVersion: item.AssignmentVersion,
 		})
 	}
@@ -231,10 +235,16 @@ func staffingDTO(section *dashboard.Staffing) *openapi.PersonalDashboardStaffing
 		Staffed:           section.Counts.Staffed,
 		Booked:            section.Counts.Booked,
 		StaffedAsTrainee:  section.Counts.StaffedAsTrainee,
+		Days:              make([]openapi.StaffingDay, 0, len(section.Days)),
 		Status:            openapi.StaffingStatus(section.Standing.Status),
 		Missing:           section.Standing.Missing,
 		NextOpenPlace:     nullable.NewNullNullable[openapi.OpenPlace](),
 		NextOpenDay:       nullable.NewNullNullable[openapi.NextOpenDayStaffing](),
+	}
+	for _, day := range section.Days {
+		response.Days = append(response.Days, openapi.StaffingDay{
+			OpenDayId: day.OpenDayID, StartsAt: day.StartsAt, Ended: day.Ended, AsTrainee: day.AsTrainee,
+		})
 	}
 	if place := section.NextOpenPlace; place != nil {
 		response.NextOpenPlace = nullable.NewNullableWithValue(openapi.OpenPlace{
