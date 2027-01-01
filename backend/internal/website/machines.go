@@ -2,6 +2,7 @@ package website
 
 import (
 	"context"
+	"math"
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
@@ -36,6 +37,8 @@ type LiveMachine struct {
 	Status        MachineStatus
 	Limited       bool
 	AvailableFrom *time.Time
+	// ProgressPercent and RemainingMinutes come from the planned time of a run entered by hand; nil without one.
+	ProgressPercent, RemainingMinutes *int
 }
 
 // PublicLiveMachines lists the machines whose state the website may show, in the order of their devices.
@@ -51,14 +54,14 @@ func (s *Service) PublicLiveMachines(ctx context.Context) ([]LiveMachine, error)
 	today := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, time.UTC)
 	machines := make([]LiveMachine, 0, len(rows))
 	for _, row := range rows {
-		machines = append(machines, liveMachineFrom(row, today))
+		machines = append(machines, liveMachineFrom(row, now, today))
 	}
 	return machines, nil
 }
 
 // liveMachineFrom derives what a visitor sees from the machine's status and its runs. today is the date in the makerspace
 // as midnight UTC, like the dates of the database.
-func liveMachineFrom(row websitedb.ListWebsiteLiveMachinesRow, today time.Time) LiveMachine {
+func liveMachineFrom(row websitedb.ListWebsiteLiveMachinesRow, now, today time.Time) LiveMachine {
 	machine := LiveMachine{
 		MachineID: row.MachineID, Name: row.Name, Device: row.DeviceSlug, Status: MachineAvailable,
 		Limited: row.Condition == "limited",
@@ -72,8 +75,23 @@ func liveMachineFrom(row websitedb.ListWebsiteLiveMachinesRow, today time.Time) 
 		}
 	case row.Running:
 		machine.Status = MachineInUse
+		if row.ManualStartedAt.Valid && row.ManualEndsAt.Valid {
+			percent, minutes := plannedProgress(row.ManualStartedAt.Time, row.ManualEndsAt.Time, now)
+			machine.ProgressPercent, machine.RemainingMinutes = &percent, &minutes
+		}
 	}
 	return machine
+}
+
+// plannedProgress is the elapsed share of a planned time in percent and the minutes left, rounded up.
+func plannedProgress(start, end, now time.Time) (percent, minutes int) {
+	left := max(end.Sub(now), 0)
+	minutes = int(math.Ceil(left.Minutes()))
+	total := end.Sub(start)
+	if total <= 0 {
+		return 100, minutes
+	}
+	return int(math.Round(100 * min(1, max(0, 1-left.Seconds()/total.Seconds())))), minutes
 }
 
 // WhilePrinting is the status given that the printer itself reports a print, which the logbook may not know about.
