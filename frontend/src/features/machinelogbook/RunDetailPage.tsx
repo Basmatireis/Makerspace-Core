@@ -279,6 +279,7 @@ export function RunDetailPage() {
             )}
             {silent && (
               <ActionableNotification
+                role="status"
                 kind="warning"
                 inline
                 lowContrast
