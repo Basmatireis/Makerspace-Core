@@ -176,15 +176,16 @@ func (s *Server) GetPublicWebsiteMachines(
 	return openapi.GetPublicWebsiteMachines200JSONResponse{
 		Items: convertAll(states, func(state signage.LiveMachine) openapi.PublicWebsiteMachine {
 			machine := machines[state.MachineID]
-			status := machine.Status
+			status, percent, minutes := machine.Status, machine.ProgressPercent, machine.RemainingMinutes
 			if state.Printing() {
-				status = machine.WhilePrinting()
+				// What the printer reports wins over the planned time of a run entered by hand.
+				status, percent, minutes = machine.WhilePrinting(), state.ProgressPercent, state.RemainingMinutes
 			}
 			return openapi.PublicWebsiteMachine{
 				Name: state.Name, Device: machine.Device,
 				Status: openapi.PublicWebsiteMachineStatus(status), Limited: machine.Limited,
 				AvailableFrom: dateNullable(machine.AvailableFrom), State: openapi.SignagePlayerMachineState(state.State),
-				ProgressPercent: nullableValue(state.ProgressPercent), RemainingMinutes: nullableValue(state.RemainingMinutes),
+				ProgressPercent: nullableValue(percent), RemainingMinutes: nullableValue(minutes),
 			}
 		}),
 	}, nil
