@@ -806,6 +806,7 @@ function presentRun(run: MachineRun): MachineRun {
 
 const derivedOutcome = (runs: MachineRun[]): MachineJob['outcome'] => {
   if (runs.some((run) => !run.outcome)) return 'unknown';
+  if (runs.some((run) => run.outcome === 'successful')) return 'successful';
   const set = new Set(runs.map((run) => run.outcome));
   return set.size === 1 ? (runs[0].outcome as MachineJob['outcome']) : 'partial_failure';
 };

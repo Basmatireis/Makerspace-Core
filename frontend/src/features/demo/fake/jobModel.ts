@@ -89,7 +89,7 @@ export function plainRun(run: MachineRunDetail): MachineRun {
 const outcomeOf = (runs: MachineRun[]): MachineJobOutcome => {
   const finished = runs.filter((run) => run.outcome);
   if (finished.length === 0) return 'unknown';
-  if (finished.every((run) => run.outcome === 'successful')) return 'successful';
+  if (finished.some((run) => run.outcome === 'successful')) return 'successful';
   if (finished.every((run) => run.outcome === 'failed')) return 'failed';
   if (finished.every((run) => run.outcome === 'cancelled')) return 'cancelled';
   return 'partial_failure';
