@@ -50,6 +50,11 @@ export interface WorkingGroupForm {
   createdBy?: WorkingGroupPerson | null;
   createdAt: string;
   invoices: WorkingGroupFormInvoice[];
+  /**
+     * How many files of offers go to HTU with an Eingangsrechnung: those of the cost plan items its purchases belong to.
+     * @minimum 0
+     */
+  offerFiles: number;
   hasSignedFile: boolean;
   signatures: WorkingGroupFormSignature[];
   onPaper: boolean;

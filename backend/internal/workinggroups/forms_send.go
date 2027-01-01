@@ -290,6 +290,19 @@ func (s *Service) mailForm(ctx context.Context, p authorization.Principal, form 
 				return Form{}, err
 			}
 		}
+		// Gebarungsordnung 5.9: the offers go along with the invoice of what they were for.
+		offers, err := q.ListWorkingGroupFormOfferFiles(ctx, uuidTexts([]uuid.UUID{form.ID}))
+		if err != nil {
+			return Form{}, err
+		}
+		for _, o := range offers {
+			if err := mail.addFile(ctx, o.FileID, "Angebot "+o.Shop); err != nil {
+				return Form{}, err
+			}
+		}
+		if len(offers) > 0 {
+			paragraphs[0] = "Im Anhang ist die unterschriebene Eingangsrechnung mit ihren Rechnungen und den Angeboten dazu."
+		}
 		if paper {
 			paragraphs = append(paragraphs, "Rechnungen, die wir auf Papier bekommen haben, geben wir im Original ab.")
 		}

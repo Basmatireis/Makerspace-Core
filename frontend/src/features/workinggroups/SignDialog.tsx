@@ -81,6 +81,7 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
   const recipient = forms.some((form) => form.waitingFor === 'recipient');
   const again = initial.some((before, index) => before.waitingFor !== forms[index].waitingFor) && !signed && !passedOn;
   const paperInvoice = forms.some((form) => form.invoices.some((invoice) => invoice.original === 'paper'));
+  const offers = forms.some((form) => form.offerFiles > 0);
   const rules = useQuery(financeRulesOptions).data;
   // Without the cost centre manager the form has an empty field, and HTU does not take it.
   const unnamed = !signed && !passedOn && rules?.request && !rules.request.responsiblePerson ? rules.request : null;
@@ -230,7 +231,10 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
             <div>
               <strong>Sign by hand</strong>
               {forms.some((form) => form.invoices.length > 0) && (
-                <p>{paperInvoice ? 'Attach the paper invoices.' : 'Add a printout of the invoices.'}</p>
+                <p>
+                  {paperInvoice ? 'Attach the paper invoices' : 'Add a printout of the invoices'}
+                  {offers ? ' and the offers. You find the offers in the cost plan of the project.' : '.'}
+                </p>
               )}
             </div>
           </li>
@@ -337,7 +341,9 @@ export function SignDialog({ forms: initial, onClose }: { forms: readonly Workin
           “Send to HTU” mails {many ? 'the forms' : 'the form'} to HTU, together with{' '}
           {forms.some((form) => form.kind === 'project_request')
             ? 'the cost plan, the offers and the awareness concept if there is one'
-            : 'the files of the invoices'}
+            : offers
+              ? 'the files of the invoices and the offers'
+              : 'the files of the invoices'}
           .
         </p>
       )}

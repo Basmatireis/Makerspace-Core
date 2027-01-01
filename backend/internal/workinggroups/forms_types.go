@@ -43,12 +43,14 @@ type Form struct {
 	Payee         *Person
 	PayeeName     string
 	// IBAN is only set for whoever may see it, and only until the form is done.
-	IBAN          string
-	Amount        string
-	TransferOn    *time.Time
-	CreatedBy     *Person
-	CreatedAt     time.Time
-	Invoices      []FormInvoice
+	IBAN       string
+	Amount     string
+	TransferOn *time.Time
+	CreatedBy  *Person
+	CreatedAt  time.Time
+	Invoices   []FormInvoice
+	// OfferFiles counts the files of the offers that go to HTU with an Eingangsrechnung.
+	OfferFiles    int
 	HasSignedFile bool
 	Signatures    []FormSignature
 	OnPaper       bool

@@ -930,6 +930,57 @@ func TestWorkingGroupProjectMailSurvivesQuotesInNamesAndRefusesControlCharacters
 	}
 }
 
+// The offers HTU chose from go along with the invoice of what was bought, and only with that one.
+func TestWorkingGroupInvoiceMailCarriesTheOffersOfItsItems(t *testing.T) {
+	f := newProjectFixture(t, "wgp-invoffer")
+	ctx := testContext(t)
+	p, offers := f.withOffers(t, "Scope")
+	if _, err := f.service.SetProjectOfferFile(ctx, f.lead, p.ID, offers[2], pdfUpload("offer-c.pdf"), nil); err != nil {
+		t.Fatal(err)
+	}
+	p = f.approve(t, f.submit(t, f.get(t, p.ID)), workinggroups.BudgetExternal)
+	p = f.handInRequest(t, p)
+	p, err := f.service.RecordWiRefDecision(ctx, f.finance, p.ID, workinggroups.WiRefDecisionInput{
+		ExpectedVersion: p.Version, Number: "PA-7", ChosenOffers: []workinggroups.ChosenOffer{{ItemID: p.Items[0].ID, OfferID: offers[1]}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invoice := func(item string, price string, itemID *uuid.UUID) workinggroups.Form {
+		t.Helper()
+		bought, err := f.service.CreatePurchases(ctx, f.lead, workinggroups.CreatePurchasesInput{
+			GroupID: &f.group.ID, How: workinggroups.HowSelf, ProjectID: &p.ID, ProjectItemID: itemID,
+			Items: []workinggroups.PurchaseItemInput{{Item: item, Quantity: 1, UnitPrice: price}},
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bought[0].Status == workinggroups.PurchaseWanted {
+			f.financeFixture.approve(t, bought[0].ID)
+		}
+		form, err := f.handIn(t, f.lead, bought[0].ID, price)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return form
+	}
+	form := invoice("Part", "840", &p.Items[0].ID)
+	if form.OfferFiles != 2 {
+		t.Fatalf("offer files = %d", form.OfferFiles)
+	}
+	form = f.sign(t, f.finance, form)
+	if _, err = f.service.SendForm(ctx, f.finance, form.ID, form.Version, false, nil); err != nil || f.mail.count() != 1 {
+		t.Fatalf("send: %v, mails %d", err, f.mail.count())
+	}
+	names := strings.Join(f.mail.sent[0].names(), "|")
+	if !strings.HasSuffix(names, "|Angebot B - offer-b.pdf|Angebot C - offer-c.pdf") || !strings.Contains(f.mail.sent[0].paragraphs[0], "Angeboten") {
+		t.Fatalf("mail %q %q", names, f.mail.sent[0].paragraphs)
+	}
+	if other := invoice("Screws", "5", nil); other.OfferFiles != 0 {
+		t.Fatalf("a purchase outside the plan carries %d offers", other.OfferFiles)
+	}
+}
+
 func TestWorkingGroupProjectIdsOfAnotherProjectAreRefused(t *testing.T) {
 	f := newProjectFixture(t, "wgp-cross")
 	ctx := testContext(t)
