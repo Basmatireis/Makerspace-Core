@@ -16,11 +16,7 @@ import {
 import { Add } from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import {
-  detachMachineRun,
-  endMachineRun,
-  setMachineRunSignageVisibility,
-} from '../../api/generated/machine-runs/machine-runs';
+import { detachMachineRun, setMachineRunSignageVisibility } from '../../api/generated/machine-runs/machine-runs';
 import type {
   MachineJob,
   MachineRunArtifactUploadResult,
@@ -33,6 +29,7 @@ import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { PermissionId } from '../auth/permissions';
+import { EndRunModal } from './dialogs/EndRunModal';
 import { DeleteJobModal, DeleteRunModal } from './dialogs/DeleteDialogs';
 import { UsageFormModal } from './dialogs/UsageFormModal';
 import { ClaimRunModal } from './jobs/ClaimRunModal';
@@ -96,7 +93,7 @@ export function RunDetailPage() {
     refetchInterval: (query) => (query.state.data?.commands.some(isCommandOpen) ? COMMAND_REFRESH_MS : false),
   });
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<'claim' | 'detach' | 'delete' | 'delete-job' | 'usage' | null>(null);
+  const [dialog, setDialog] = useState<'claim' | 'detach' | 'delete' | 'delete-job' | 'usage' | 'end' | null>(null);
   const [uploaded, setUploaded] = useState<{ result: MachineRunArtifactUploadResult; fileName: string } | null>(null);
   const [resolutionLine, setResolutionLine] = useState<number | null>(null);
   const [resolutionSegment, setResolutionSegment] = useState<MachineRunReportedUsageItem | null>(null);
@@ -126,20 +123,6 @@ export function RunDetailPage() {
       });
       close();
     },
-  });
-
-  const endRun = useMutation({
-    mutationFn: () => endMachineRun(runId, { expectedVersion: run!.version }),
-    onSuccess: async () => {
-      await client.invalidateQueries({ queryKey: machineLogbookKeys.all });
-      notify({ kind: 'success', title: 'Run ended', subtitle: 'Its result is unknown.' });
-    },
-    onError: () =>
-      notify({
-        kind: 'error',
-        title: 'Run not ended',
-        subtitle: 'The printer may be reporting again. Reload the page and try again.',
-      }),
   });
 
   const unassigned = run !== undefined && run.job == null;
@@ -286,14 +269,10 @@ export function RunDetailPage() {
                 hideCloseButton
                 title="The printer no longer reports this run"
                 subtitle={`${end ? `It should have ended on ${formatDateTime(end)}. ` : ''}${
-                  canEdit
-                    ? 'If the print is over, end the run here. Its result stays unknown.'
-                    : 'Staff who edit jobs can end it.'
+                  canEdit ? 'If the print is over, end the run here.' : 'Staff who edit jobs can end it.'
                 }`}
                 actionButtonLabel={canEdit ? 'End run' : undefined}
-                onActionButtonClick={() => {
-                  if (!endRun.isPending) endRun.mutate();
-                }}
+                onActionButtonClick={() => setDialog('end')}
               />
             )}
             {unassigned && live && !silent && (
@@ -624,6 +603,9 @@ export function RunDetailPage() {
       )}
       {job && canDeleteJob && <DeleteJobModal open={dialog === 'delete-job'} onClose={close} job={job} />}
 
+      {run && dialog === 'end' && !artifact.isLoading && (
+        <EndRunModal run={run} planned={plannedFilaments} onClose={close} />
+      )}
       {run && canEdit && <UsageFormModal open={dialog === 'usage'} onClose={close} run={run} />}
       {run && resolutionSegment && (
         <ResolveReportedUsageModal open onClose={() => setResolutionSegment(null)} run={run} item={resolutionSegment} />

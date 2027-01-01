@@ -117,6 +117,10 @@ describe('a run the printer no longer reports', () => {
     );
     renderRun();
     await userEvent.click(await screen.findByRole('button', { name: 'End run' }));
+    // Outcome and material may both stay open.
+    const dialog = await screen.findByRole('dialog', { name: 'End run' });
+    expect(body).toBeUndefined();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'End run' }));
     await waitFor(() => expect(body).toEqual({ expectedVersion: 6 }));
     expect(await screen.findByText('Run ended')).toBeInTheDocument();
     expect(screen.queryByText('Run in progress')).not.toBeInTheDocument();
