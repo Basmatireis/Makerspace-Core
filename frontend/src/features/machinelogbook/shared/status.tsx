@@ -24,7 +24,7 @@ import type {
   WorkItemStatus,
 } from '../../../api/generated/models';
 import { consumptionSummary, sumUsages } from '../processConfig';
-import { formatMoney, formatQuantity } from './format';
+import { formatDuration, formatMoney, formatQuantity } from './format';
 import { unitSymbol } from '../units';
 
 // ---------------------------------------------------------------------------
@@ -115,6 +115,22 @@ export function runStateNow(
 
 export const isRunLive = (run: Pick<MachineRun, 'source' | 'state' | 'estimatedEndAt'>, now: number) =>
   runStateNow(run, now) === 'running';
+
+/**
+ * Seconds a run has run. The API counts a running run up to its planned or estimated end, so while it runs the time
+ * since its start counts instead.
+ */
+export const runSeconds = (
+  run: Pick<MachineRun, 'source' | 'state' | 'startedAt' | 'estimatedEndAt' | 'durationSeconds'>,
+  now = Date.now(),
+) =>
+  isRunLive(run, now) ? Math.max(0, Math.round((now - new Date(run.startedAt).getTime()) / 1000)) : run.durationSeconds;
+
+/** Runtime of one or more runs added up; "so far" while one of them runs. */
+export function runtimeText(runs: Parameters<typeof runSeconds>[0][], now = Date.now()) {
+  const text = formatDuration(runs.reduce((sum, run) => sum + runSeconds(run, now), 0));
+  return runs.some((run) => isRunLive(run, now)) ? `${text} so far` : text;
+}
 
 /** 0-100 progress: the machine's figure, else the elapsed share of a planned runtime. */
 export function runProgress(

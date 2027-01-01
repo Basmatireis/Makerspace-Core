@@ -18,8 +18,8 @@ import { Add } from '@carbon/icons-react';
 import type { MachineJob, MachineRun } from '../../../api/generated/models';
 import { AttentionFlag, attentionColumnClassName } from '../../../app/components/AttentionFlag';
 import { runAttention } from '../jobDetail/jobDetailShared';
-import { formatDateTime, formatDuration } from '../shared/format';
-import { JobRowStatusTag, OutcomeTag, RunStateTag, runStateNow } from '../shared/status';
+import { formatDateTime } from '../shared/format';
+import { JobRowStatusTag, OutcomeTag, RunStateTag, runStateNow, runtimeText } from '../shared/status';
 import '../styles/jobs.scss';
 
 const headers = [
@@ -121,7 +121,6 @@ export function JobRunsTable({ job, now, canEdit, selectedId, onSelect, onAdd }:
                   const run = visible.find((item) => item.id === row.id);
                   if (!run) return null;
                   const { key, ...props } = getRowProps({ row });
-                  const live = runStateNow(run, now) === 'running';
                   const selected = run.id === selectedId;
                   const className = ['mj-row-clickable', run.state === 'replaced' && 'mj-run-row--replaced']
                     .filter(Boolean)
@@ -151,10 +150,7 @@ export function JobRunsTable({ job, now, canEdit, selectedId, onSelect, onAdd }:
                         <RunStatus run={run} now={now} tooltip />
                       </TableCell>
                       <TableCell className="mj-hide-narrow">{formatDateTime(run.startedAt)}</TableCell>
-                      <TableCell className="mj-hide-narrow">
-                        {formatDuration(run.durationSeconds)}
-                        {live ? ' so far' : ''}
-                      </TableCell>
+                      <TableCell className="mj-hide-narrow">{runtimeText([run], now)}</TableCell>
                       <TableCell className={attentionColumnClassName}>
                         <AttentionFlag attention={runAttention(run, now)} />
                       </TableCell>

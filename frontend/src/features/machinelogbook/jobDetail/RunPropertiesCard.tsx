@@ -8,9 +8,16 @@ import { Fact, FactsGrid } from '../../../app/components/Facts';
 import { formatDate, formatTime } from '../../../app/dateTime';
 import { MediaSlides, PrintPageActions, SignageToggle } from '../jobs/MediaCard';
 import { consumptionNotice } from '../recording/recordingText';
-import { formatDuration } from '../shared/format';
 import { machineLogbookPaths } from '../shared/paths';
-import { isRunLive, outcomeLabel, runConsumptionText, runEnd, runName, runProgress } from '../shared/status';
+import {
+  isRunLive,
+  outcomeLabel,
+  runConsumptionText,
+  runEnd,
+  runName,
+  runProgress,
+  runtimeText,
+} from '../shared/status';
 import { runActions, runAttention, type RunAction } from './jobDetailShared';
 import '../jobs/jobs.scss';
 
@@ -111,10 +118,7 @@ export function RunPropertiesCard({
         <FactsGrid columns={2}>
           <Fact label="Started">{dateTime(run.startedAt)}</Fact>
           <Fact label={run.endedAt ? 'Ended' : 'Expected end'}>{end ? dateTime(end) : '—'}</Fact>
-          <Fact label="Runtime">
-            {formatDuration(run.durationSeconds)}
-            {live ? ' so far' : ''}
-          </Fact>
+          <Fact label="Runtime">{runtimeText([run], now)}</Fact>
           <Fact label="Outcome" helper={run.outcomeFromMachine ? 'from machine' : undefined}>
             {live || replaced ? '—' : run.outcome ? outcomeLabel(run.outcome) : 'Not recorded'}
           </Fact>
