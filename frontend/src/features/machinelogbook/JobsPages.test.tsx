@@ -278,7 +278,7 @@ describe('Job detail page', () => {
     expect(within(properties).getAllByText('from machine')).toHaveLength(2);
     // A click on the row, or Enter on the focused row, selects it.
     await user.click(manualRow);
-    expect(within(properties).getByText('Manual')).toBeInTheDocument();
+    expect(within(properties).getByText('Manual run')).toBeInTheDocument();
     expect(within(properties).getByText('183 g PLA Black')).toBeInTheDocument();
     // A manual run keeps the preview stage, saying why it stays empty.
     expect(within(properties).getByText('A manual run has no print file or timelapse.')).toBeInTheDocument();
@@ -882,34 +882,17 @@ describe('Job detail page', () => {
     await waitFor(() => expect(updated).toMatchObject({ outcomeOverride: 'failed', machineId, expectedVersion: 3 }));
   });
 
-  it('charges nothing for a job, with a reason, and leaves discounts to the order', async () => {
-    let adjusted: SetMachineJobPriceAdjustmentRequest | undefined;
+  it('leaves price changes of a priced job to the order', async () => {
     server.use(
       as(PermissionId.machine_jobsread, PermissionId.machine_jobsoverride_price, PermissionId.ordersread),
       http.get(`*/api/v1/machine-jobs/${jobId}`, () => HttpResponse.json(jobFixture())),
       orderAssociation(),
-      http.put(`*/api/v1/machine-jobs/${jobId}/price-adjustment`, async ({ request }) => {
-        adjusted = (await request.json()) as SetMachineJobPriceAdjustmentRequest;
-        return HttpResponse.json(jobFixture({ effectivePrice: '0.00' }));
-      }),
     );
-    const user = userEvent.setup();
     renderRoute(<App />, `/workshop/jobs/${jobId}`);
     expect(await screen.findByText('Not on an order')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit job' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Charge nothing' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/For a discount, change the price on the order/)).toBeInTheDocument();
-    expect(within(dialog).queryByLabelText('Price (EUR)')).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Charge nothing' }));
-    expect(await within(dialog).findByText('Give a reason.')).toBeInTheDocument();
-    expect(adjusted).toBeUndefined();
-    await user.type(within(dialog).getByLabelText('Reason'), 'Our own sign');
-    await user.click(within(dialog).getByRole('button', { name: 'Charge nothing' }));
-    await waitFor(() =>
-      expect(adjusted).toEqual({ kind: 'fixed', value: '0', reason: 'Our own sign', expectedVersion: 3 }),
-    );
-    expect(await screen.findByText('Nothing is charged')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Charge nothing' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Set price' })).not.toBeInTheDocument();
   });
 
   it('gives a job without complete rates a price by hand', async () => {

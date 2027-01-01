@@ -186,15 +186,6 @@ test.describe('dialogs pass axe and fit a 375px phone', () => {
     await checkDialog(page, page.getByRole('dialog', { name: 'Edit job' }));
   });
 
-  test('charge nothing', async ({ page }) => {
-    await page.goto(`${base}/jobs/${ids.jobSuccess}`);
-    await page.getByRole('button', { name: 'Charge nothing' }).click();
-    await checkDialog(
-      page,
-      page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Charge nothing' }) }),
-    );
-  });
-
   test('cancel run confirmation', async ({ page }) => {
     await page.goto(`${base}/jobs/${ids.jobRunning}`);
     await page.getByRole('region', { name: 'Run properties' }).locator('.cds--overflow-menu').click();
