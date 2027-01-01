@@ -24,6 +24,6 @@ You need the permission to view prices to see this and the permission to manage 
 
 A job shows what it costs by the price list. What the customer pays is decided on the **order**: change the price of one item or of the whole order there, as a percentage, an amount or a fixed price. Every change needs a reason. You can also choose there which price group the customer pays as.
 
-On a job you can only charge nothing, or enter a price when the price list has none.
+On a job you can only enter a price when the price list has none.
 
 After the order is finalized, its prices are frozen. Changing a price later never changes an order that is already final.

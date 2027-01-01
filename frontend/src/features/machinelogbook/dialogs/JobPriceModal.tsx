@@ -14,25 +14,24 @@ import { jobOrderQuery, saveError } from './jobFormHelpers';
 const priceIsValid = (text: string) => decimalValidator({ places: 4 })(text) === true;
 
 /**
- * The two prices a job itself can be given by hand: nothing, or a price while its rates are incomplete. Discounts and
- * other price changes belong to the order.
+ * The price a job is given by hand while its rates are incomplete. Discounts and other price changes belong to the
+ * order.
  */
 function JobPriceForm({ job, onClose }: { job: MachineJob; onClose: () => void }) {
   const client = useQueryClient();
   const notify = useNotify();
   const can = useCan();
   const association = useQuery({ ...jobOrderQuery(job.id), enabled: can('orders.read') });
-  const incomplete = job.pricingStatus === 'incomplete';
   const [price, setPrice] = useState('');
   const [reason, setReason] = useState('');
   const [checked, setChecked] = useState(false);
-  const badPrice = incomplete && !priceIsValid(price);
+  const badPrice = !priceIsValid(price);
   const badReason = !reason.trim();
   const mutation = useMutation({
     mutationFn: () =>
       setMachineJobPriceAdjustment(job.id, {
         kind: 'fixed',
-        value: incomplete ? (parseDecimalText(price, { places: 4 }) ?? price) : '0',
+        value: parseDecimalText(price, { places: 4 }) ?? price,
         reason: reason.trim(),
         expectedVersion: job.version,
       }),
@@ -40,7 +39,7 @@ function JobPriceForm({ job, onClose }: { job: MachineJob; onClose: () => void }
       await client.invalidateQueries({ queryKey: machineLogbookKeys.all });
       notify({
         kind: 'success',
-        title: incomplete ? 'Price set' : 'Nothing is charged',
+        title: 'Price set',
         subtitle: `${job.displayId} costs ${formatMoney(saved.effectivePrice)}.`,
       });
       onClose();
@@ -54,24 +53,20 @@ function JobPriceForm({ job, onClose }: { job: MachineJob; onClose: () => void }
     <Modal
       open
       size="sm"
-      modalHeading={incomplete ? 'Set price' : 'Charge nothing'}
+      modalHeading="Set price"
       modalLabel={job.displayId}
-      primaryButtonText={mutation.isPending ? 'Saving…' : incomplete ? 'Set price' : 'Charge nothing'}
+      primaryButtonText={mutation.isPending ? 'Saving…' : 'Set price'}
       secondaryButtonText="Cancel"
       primaryButtonDisabled={mutation.isPending}
       preventCloseOnClickOutside
-      selectorPrimaryFocus={incomplete ? '#job-price' : '#job-price-reason'}
+      selectorPrimaryFocus="#job-price"
       onRequestClose={() => {
         if (!mutation.isPending) onClose();
       }}
       onRequestSubmit={submit}
     >
       <Stack gap={6}>
-        <p>
-          {incomplete
-            ? 'Rates are missing for this job, so it needs a price by hand. Discounts are given on the order.'
-            : `The job costs nothing instead of ${formatMoney(job.calculatedPrice)} and needs no order. For a discount, change the price on the order.`}
-        </p>
+        <p>Rates are missing for this job, so it needs a price by hand. Discounts are given on the order.</p>
         {association.data?.orderId && (
           <InlineNotification
             kind="warning"
@@ -90,16 +85,14 @@ function JobPriceForm({ job, onClose }: { job: MachineJob; onClose: () => void }
             subtitle={saveError(mutation.error, 'The price could not be saved.').message}
           />
         )}
-        {incomplete && (
-          <DecimalField
-            id="job-price"
-            labelText="Price (EUR)"
-            value={price}
-            invalid={checked && badPrice}
-            invalidText="Enter a price of zero or more."
-            onChange={setPrice}
-          />
-        )}
+        <DecimalField
+          id="job-price"
+          labelText="Price (EUR)"
+          value={price}
+          invalid={checked && badPrice}
+          invalidText="Enter a price of zero or more."
+          onChange={setPrice}
+        />
         <TextArea
           id="job-price-reason"
           labelText="Reason"
