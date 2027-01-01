@@ -120,7 +120,7 @@ export const getGetPublicWebsiteMachinesUrl = () => {
 }
 
 /**
- * `status` is known for every listed machine, `state`, `progressPercent` and `remainingMinutes` only for printers with a connector. A machine whose current run is hidden from signage is left out. Never names jobs, files or people, and never contains the note of a status.
+ * `status` is known for every listed machine, `state` only for printers with a connector. `progressPercent` and `remainingMinutes` come from the printer, or from the planned time of a run entered by hand. A machine whose current run is hidden from signage is left out. Never names jobs, files or people, and never contains the note of a status.
  * @summary Live state of the machines the website may show
  */
 export const getPublicWebsiteMachines = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteMachines> => {
