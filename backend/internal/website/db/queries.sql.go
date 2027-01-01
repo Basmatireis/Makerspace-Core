@@ -775,6 +775,7 @@ func (q *Queries) ListWebsiteImages(ctx context.Context) ([]ListWebsiteImagesRow
 
 const listWebsiteLiveMachines = `-- name: ListWebsiteLiveMachines :many
 SELECT l.machine_id, m.name, l.device_slug, m.condition, m.condition_until,
+       manual.started_at AS manual_started_at, manual.ended_at AS manual_ends_at,
        EXISTS (SELECT 1 FROM machine_runs r WHERE r.machine_id = m.id AND r.deleted_at IS NULL
                AND ((r.source = 'manual' AND r.state IS NULL AND r.ended_at > $1::timestamptz)
                     OR (r.source = 'recorded' AND r.state = 'running'
@@ -786,6 +787,12 @@ SELECT l.machine_id, m.name, l.device_slug, m.condition, m.condition_until,
 FROM website_machines l
 JOIN machines m ON m.id = l.machine_id
 JOIN website_places p ON p.kind = 'device' AND p.slug = l.device_slug
+LEFT JOIN LATERAL (
+    SELECT r.started_at, r.ended_at FROM machine_runs r
+    WHERE r.machine_id = m.id AND r.deleted_at IS NULL AND r.source = 'manual' AND r.state IS NULL
+      AND r.ended_at > $1::timestamptz
+    ORDER BY r.ended_at DESC, r.id DESC LIMIT 1
+) manual ON true
 WHERE m.status <> 'retired'
 ORDER BY p.position, lower(m.name), m.id
 `
@@ -797,18 +804,21 @@ type ListWebsiteLiveMachinesParams struct {
 }
 
 type ListWebsiteLiveMachinesRow struct {
-	MachineID      uuid.UUID
-	Name           string
-	DeviceSlug     string
-	Condition      string
-	ConditionUntil pgtype.Date
-	Running        bool
+	MachineID       uuid.UUID
+	Name            string
+	DeviceSlug      string
+	Condition       string
+	ConditionUntil  pgtype.Date
+	ManualStartedAt pgtype.Timestamptz
+	ManualEndsAt    pgtype.Timestamptz
+	Running         bool
 }
 
 // Machines with a device of the website, with what decides whether a visitor can use them. The note of the machine's
 // status is internal and not selected. A manual run is running until its planned end. A recorded run ends when the
 // connector says so; one whose estimated end is before overdue_before no longer counts while no connector that was heard
-// from after online_since is connected to the printer, because nobody would report its end.
+// from after online_since is connected to the printer, because nobody would report its end. manual_started_at and
+// manual_ends_at are the planned time of the running manual run, the one that ends last if there are several.
 func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, arg ListWebsiteLiveMachinesParams) ([]ListWebsiteLiveMachinesRow, error) {
 	rows, err := q.db.Query(ctx, listWebsiteLiveMachines, arg.Now, arg.OverdueBefore, arg.OnlineSince)
 	if err != nil {
@@ -824,6 +834,8 @@ func (q *Queries) ListWebsiteLiveMachines(ctx context.Context, arg ListWebsiteLi
 			&i.DeviceSlug,
 			&i.Condition,
 			&i.ConditionUntil,
+			&i.ManualStartedAt,
+			&i.ManualEndsAt,
 			&i.Running,
 		); err != nil {
 			return nil, err

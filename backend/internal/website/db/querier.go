@@ -52,7 +52,8 @@ type Querier interface {
 	// Machines with a device of the website, with what decides whether a visitor can use them. The note of the machine's
 	// status is internal and not selected. A manual run is running until its planned end. A recorded run ends when the
 	// connector says so; one whose estimated end is before overdue_before no longer counts while no connector that was heard
-	// from after online_since is connected to the printer, because nobody would report its end.
+	// from after online_since is connected to the printer, because nobody would report its end. manual_started_at and
+	// manual_ends_at are the planned time of the running manual run, the one that ends last if there are several.
 	ListWebsiteLiveMachines(ctx context.Context, arg ListWebsiteLiveMachinesParams) ([]ListWebsiteLiveMachinesRow, error)
 	// Material ----------------------------------------------------------------------------------------------------
 	// Active material types and those on the website.

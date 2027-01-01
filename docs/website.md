@@ -45,7 +45,7 @@ The inventory is kept in English, so the app asks only for German names: of a ty
 | `GET /public/website/news`                      | The current notice and the published posts, newest first (`limit`, `offset`, `total`)                |
 | `GET /public/website/posts/{slug}`              | One published post                                                                                   |
 | `GET /public/website/material`                  | The groups with what is in them and whether it runs low; articles that look the same are one entry   |
-| `GET /public/website/machines`                  | Status, expected return and, for connected printers, state and progress of machines (see below)      |
+| `GET /public/website/machines`                  | Status, expected return, state of connected printers and progress of machines (see below)            |
 | `GET /public/website/calendar`                  | Breaks, public holidays, public events of up to 400 days and all competencies to show                |
 | `GET /public/website/events`                    | The published events, upcoming or past (`scope`, `limit`, `offset`, `hasMore`)                       |
 | `GET /public/website/images/{imageId}/{sha256}` | The bytes of an image that something public uses; the address changes with the content, so it caches |
