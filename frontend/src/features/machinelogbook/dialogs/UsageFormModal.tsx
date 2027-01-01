@@ -17,7 +17,7 @@ import { replaceMachineRunUsages } from '../../../api/generated/machine-runs/mac
 import type { MachineRun, MaterialUnit, Process } from '../../../api/generated/models';
 import { FuzzySelectField } from '../../../app/components/FuzzyComboBox';
 import { DecimalField } from '../../../app/DecimalField';
-import { decimalValidator } from '../../../app/decimalInput';
+import { decimalValidator, parseDecimalText } from '../../../app/decimalInput';
 import { evaluateExpression, isExpression, resolveQuantityText } from '../../../app/quantityExpression';
 import { UnsavedChangesDialog } from '../../../app/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../../../app/useUnsavedChanges';
@@ -26,6 +26,7 @@ import { isFdm, unitText } from '../processConfig';
 import { articleUnitLabel, unitSymbol } from '../units';
 import { machineLogbookKeys, machineQuery, materialsQuery, spoolsQuery } from '../queries';
 import { formatQuantity } from '../shared/format';
+import { spoolShortageText } from '../shared/spoolShortage';
 import { useCan } from '../shared/useCan';
 import { useNotify } from '../shared/toasts';
 import {
@@ -115,6 +116,16 @@ function UsageRowFields({
   }));
   if (row.spoolId && !spoolOptions.some((option) => option.id === row.spoolId))
     spoolOptions.unshift({ id: row.spoolId, label: row.spoolLabel ?? 'Current spool' });
+  const spool = spools.data?.items.find((item) => item.id === row.spoolId);
+  const shortage =
+    stockRow && spool
+      ? spoolShortageText(
+          parseDecimalText(resolveQuantityText(row.quantity)) ?? null,
+          spool.remainingQuantity,
+          unitText(spool.unit),
+          row.booked?.spoolId === spool.id ? row.booked.quantity : undefined,
+        )
+      : undefined;
   const chosen = hasMaterial(row);
   const spoolField = showSpools && (spoolRequired || spoolOptions.length > 0);
   return (
@@ -215,6 +226,8 @@ function UsageRowFields({
                 }
                 invalid={fieldState.invalid}
                 invalidText={fieldState.error?.message ?? 'Enter a quantity above zero.'}
+                warn={shortage !== undefined}
+                warnText={shortage}
                 onChange={quantity.onChange}
                 onBlur={() => {
                   // A finished calculation becomes its result, so the row shows the quantity that is booked.

@@ -618,7 +618,7 @@ LEFT JOIN LATERAL (
       AND NOT EXISTS (
           SELECT 1 FROM inventory_transactions t
           WHERE t.spool_id = s.id AND t.kind = 'adjustment' AND t.deleted_at IS NULL
-            AND t.adjustment_reason IS DISTINCT FROM 'job_corrected' AND t.created_at > n.started_at)
+            AND t.run_usage_id IS NULL AND t.created_at > n.started_at)
     ORDER BY n.started_at DESC, r.id
     LIMIT 1
 ) ro ON true
@@ -664,7 +664,7 @@ LEFT JOIN LATERAL (
       AND NOT EXISTS (
           SELECT 1 FROM inventory_transactions t
           WHERE t.spool_id = s.id AND t.kind = 'adjustment' AND t.deleted_at IS NULL
-            AND t.adjustment_reason IS DISTINCT FROM 'job_corrected' AND t.created_at > n.started_at)
+            AND t.run_usage_id IS NULL AND t.created_at > n.started_at)
     ORDER BY n.started_at DESC, r.id
     LIMIT 1
 ) ro ON true
@@ -1463,7 +1463,7 @@ WITH months AS (
 ), costs AS (
     SELECT date_trunc('month', occurred_at AT TIME ZONE 'UTC') AS month_start,
            -sum(inventory_value_delta) FILTER (WHERE kind IN ('machine_run_consumption', 'manual_consumption') OR (kind = 'adjustment' AND adjustment_reason = 'job_corrected')) AS material_cost,
-           -sum(inventory_value_delta) FILTER (WHERE (kind = 'disposal' OR (kind = 'adjustment' AND adjustment_reason <> 'job_corrected')) AND inventory_value_delta < 0) AS losses
+           -sum(inventory_value_delta) FILTER (WHERE (kind = 'disposal' OR (kind = 'adjustment' AND run_usage_id IS NULL)) AND inventory_value_delta < 0) AS losses
     FROM inventory_transactions WHERE occurred_at >= sqlc.arg(from_time) AND occurred_at < sqlc.arg(to_time) AND deleted_at IS NULL
     GROUP BY 1
 )
@@ -1617,6 +1617,13 @@ SELECT count(*) FROM machine_runs WHERE job_id = sqlc.arg(job_id) AND deleted_at
 -- The net quantity and value the ledger holds for a run usage.
 SELECT COALESCE(sum(quantity_delta), 0)::numeric AS quantity, COALESCE(sum(inventory_value_delta), 0)::numeric AS value
 FROM inventory_transactions WHERE run_usage_id = sqlc.arg(run_usage_id) AND deleted_at IS NULL;
+
+-- name: SumRunUsageTopUps :one
+-- What was added to a spool because the usage took more than it had on record, less what was taken back.
+SELECT COALESCE(sum(quantity_delta), 0)::numeric AS quantity, COALESCE(sum(inventory_value_delta), 0)::numeric AS value
+FROM inventory_transactions
+WHERE run_usage_id = sqlc.arg(run_usage_id) AND kind = 'adjustment' AND adjustment_reason <> 'job_corrected'
+  AND deleted_at IS NULL;
 
 -- name: CreateMaterialType :one
 -- A new type comes last in the order of the types.
@@ -2346,7 +2353,7 @@ LEFT JOIN machine_runs r ON r.id = u.run_id
 WHERE t.occurred_at >= sqlc.arg(from_time) AND t.occurred_at < sqlc.arg(to_time)
   AND (((t.kind = 'machine_run_consumption' OR (t.kind = 'adjustment' AND t.adjustment_reason = 'job_corrected'))
         AND r.outcome IN ('failed', 'cancelled'))
-       OR ((t.kind = 'disposal' OR (t.kind = 'adjustment' AND t.adjustment_reason <> 'job_corrected')) AND t.inventory_value_delta < 0))
+       OR ((t.kind = 'disposal' OR (t.kind = 'adjustment' AND t.run_usage_id IS NULL)) AND t.inventory_value_delta < 0))
 GROUP BY mt.id, mt.name
 HAVING sum(t.inventory_value_delta) < 0
 ORDER BY lower(mt.name), mt.id;
