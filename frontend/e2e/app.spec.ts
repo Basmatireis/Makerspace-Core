@@ -1028,6 +1028,45 @@ test('records room access for several people at once and undoes it', async ({ pa
     .toEqual([{ personIds: [managedPersonId, traineePersonId], hasAccess: true }, { entryIds: [roomAccessEntryId] }]);
 });
 
+test('keeps the actions for selected people in view while the list scrolls', async ({ page }) => {
+  const role = customRole();
+  await installApi(page, {
+    authenticated: true,
+    people: Array.from({ length: 40 }, (_, index) => ({
+      ...managedPerson(role),
+      id: `${managedPersonId.slice(0, -2)}${10 + index}`,
+      lastName: `Hopper ${10 + index}`,
+    })),
+    role,
+    user: currentUser(['people.read.all', 'people.roles.assign', 'people.create', 'accounts.read', 'roles.read']),
+  });
+  const row = page.getByRole('row').nth(15);
+  const bar = page.locator('.cds--batch-actions--active');
+  const head = page.getByRole('columnheader', { name: 'Name' });
+  const top = async (target: Locator) => Math.round((await target.boundingBox())!.y);
+
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto('/people');
+  await page
+    .getByRole('checkbox', { name: /^Select row/ })
+    .first()
+    .check({ force: true });
+  await row.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await expect.poll(() => top(bar)).toBe(48);
+  await expect.poll(() => top(head)).toBe(96);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click({ trial: true });
+
+  // On phones the toolbar has several rows, only the bar stays, below the row with the page title.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await row.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  const header = page.locator('.page-header-row');
+  await expect.poll(async () => (await top(bar)) - (await top(header)) - (await header.boundingBox())!.height).toBe(0);
+
+  // Without a selection the toolbar scrolls away again.
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect.poll(() => top(page.getByRole('searchbox', { name: 'Search people' }))).toBeLessThan(0);
+});
+
 test('shows the staffing rules read-only without open_days.manage', async ({ page }) => {
   await installApi(page, {
     authenticated: true,
