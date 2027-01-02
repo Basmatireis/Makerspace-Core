@@ -89,8 +89,8 @@ WHERE (
 -- The sort column is chosen by a whitelisted argument; the Lab Rules rank follows the alphabetical order of
 -- the labels the People table shows (Acknowledgement outdated, Current, No published version, Not required).
 ORDER BY
-  CASE WHEN sqlc.arg(sort)::text = 'contact' AND NOT sqlc.arg(descending)::boolean THEN lower(COALESCE(p.email, p.phone)) END ASC,
-  CASE WHEN sqlc.arg(sort)::text = 'contact' AND sqlc.arg(descending)::boolean THEN lower(COALESCE(p.email, p.phone)) END DESC,
+  CASE WHEN sqlc.arg(sort)::text = 'contact' AND NOT sqlc.arg(descending)::boolean THEN lower(COALESCE(p.phone, p.email)) END ASC,
+  CASE WHEN sqlc.arg(sort)::text = 'contact' AND sqlc.arg(descending)::boolean THEN lower(COALESCE(p.phone, p.email)) END DESC,
   CASE WHEN sqlc.arg(sort)::text = 'roles' AND NOT sqlc.arg(descending)::boolean THEN role_names.names END ASC NULLS FIRST,
   CASE WHEN sqlc.arg(sort)::text = 'roles' AND sqlc.arg(descending)::boolean THEN role_names.names END DESC NULLS LAST,
   CASE WHEN sqlc.arg(sort)::text = 'labRules' AND NOT sqlc.arg(descending)::boolean THEN

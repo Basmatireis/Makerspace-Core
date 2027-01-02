@@ -1507,8 +1507,8 @@ WHERE (
   AND (NOT $6::boolean
        OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
 ORDER BY
-  CASE WHEN $7::text = 'contact' AND NOT $8::boolean THEN lower(COALESCE(p.email, p.phone)) END ASC,
-  CASE WHEN $7::text = 'contact' AND $8::boolean THEN lower(COALESCE(p.email, p.phone)) END DESC,
+  CASE WHEN $7::text = 'contact' AND NOT $8::boolean THEN lower(COALESCE(p.phone, p.email)) END ASC,
+  CASE WHEN $7::text = 'contact' AND $8::boolean THEN lower(COALESCE(p.phone, p.email)) END DESC,
   CASE WHEN $7::text = 'roles' AND NOT $8::boolean THEN role_names.names END ASC NULLS FIRST,
   CASE WHEN $7::text = 'roles' AND $8::boolean THEN role_names.names END DESC NULLS LAST,
   CASE WHEN $7::text = 'labRules' AND NOT $8::boolean THEN
