@@ -27,6 +27,7 @@ import type { OrderCurrency } from './orderCurrency';
 import type { OrderCustomer } from './orderCustomer';
 import type { OrderCustomerKind } from './orderCustomerKind';
 import type { OrderItem } from './orderItem';
+import type { OrderPriceChange } from './orderPriceChange';
 import type { OrderSettlementState } from './orderSettlementState';
 import type { OrderStatus } from './orderStatus';
 import type { UUIDv7 } from './uUIDv7';
@@ -40,7 +41,23 @@ export interface Order {
   customerKind: OrderCustomerKind;
   customer: OrderCustomer | null;
   customerName: string | null;
+  /** True when the customer is a person and somebody else has exactly the same first and last name. Set in lists and a single order, not in the answers of changes. */
+  customerSharesName?: boolean;
+  /** In lists and a single order, with the right to read that person, or when they share their name. */
+  customerEmail?: string;
+  /** In lists and a single order, for a person with a picture and with the right to read that person. */
+  customerProfileImageUrl?: string;
   totalAmount: Money;
+  /** The pricing group staff chose for this order; null when it pays as its customer. */
+  pricingGroupId: UUIDv7 | null;
+  /**
+     * The group the customer of a draft pays as when none is chosen. Null on lists and once the order is finalized.
+     * @nullable
+     */
+  automaticPricingGroupName: string | null;
+  /** The sum of the items after their own changes, before the change of the total. */
+  itemsAmount: Money;
+  change: OrderPriceChange | null;
   netCharge: Money;
   settledAmount: Money;
   outstandingAmount: Money;

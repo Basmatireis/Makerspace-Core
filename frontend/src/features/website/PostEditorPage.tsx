@@ -1,5 +1,5 @@
 import './styles.scss';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   Button,
   ContentSwitcher,
@@ -9,27 +9,31 @@ import {
   RadioButtonGroup,
   Stack,
   Switch,
-  TextInput,
 } from '@carbon/react';
+import { Link as LinkIcon, ListBulleted, TextBold, TextScale } from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
 import ReactMarkdown from 'react-markdown';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { WebsiteColor, WebsitePost } from '../../api/generated/models';
-import {
-  createWebsitePost,
-  deleteWebsitePost,
-  setWebsitePostPublication,
-  updateWebsitePost,
-} from '../../api/generated/website/website';
+import type { MediaItem, WebsiteColor, WebsitePost, WebsitePostPattern } from '../../api/generated/models';
+import { updateMedia } from '../../api/generated/media/media';
+import { createWebsitePost, setWebsitePostPublication, updateWebsitePost } from '../../api/generated/website/website';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DateTimeInput } from '../../app/DateInput';
-import { instantToZonedDateTimeValue, isZonedDateTimeValue, zonedDateTimeValueToISO } from '../../app/dateTime';
+import {
+  APP_TIME_ZONE,
+  formatDateTime,
+  instantToZonedDateTimeValue,
+  isZonedDateTimeValue,
+  zonedDateTimeValueToISO,
+} from '../../app/dateTime';
 import { PageShell } from '../../app/PageShell';
-import { InlineLoadingState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
+import { useReturnFocus } from '../../app/useReturnFocus';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
-import { imageUrl } from './imageUpload';
+import { textOn } from '../events/edit/artwork';
+import { mediaKeys, mediaQuery, useMediaUrl } from '../media/library';
 import {
   errorMessage,
   optionalLine,
@@ -37,60 +41,74 @@ import {
   postStatus,
   textDraft,
   textRequest,
-  useReturnFocus,
   useWebsiteRights,
   type TextDraft,
 } from './model';
-import {
-  ButtonFields,
-  ColorSelect,
-  DeleteDialog,
-  ImagePicker,
-  Panel,
-  PublishRightNote,
-  QueryBoundary,
-  SaveError,
-  StatusTag,
-  TextPair,
-} from './parts';
+import { DeletePostDialog } from './DeletePostDialog';
+import { Panel, PublishRightNote, QueryBoundary, SaveError } from './parts';
+import { ButtonPanel, ColorSwatches, CoverField, PictureField } from './PostPanels';
+import { PatternField } from './PatternField';
+import { PatternView } from './PatternView';
 import { websitePaths } from './paths';
 import { colorsQuery, postQuery, websiteKeys } from './queries';
 
-type Values = {
+export type Lang = 'de' | 'en';
+export type CoverMode = 'same' | 'pattern' | 'image';
+export type PostValues = {
   title: TextDraft;
   summary: TextDraft;
   body: TextDraft;
   linkLabel: TextDraft;
   linkUrl: string;
-  slug: string;
-  colorId: string | null;
-  bannerImageId: string | null;
-  coverImageId: string | null;
+  colorId: string;
+  imageId: string | null;
+  imageAlt: TextDraft;
+  imageCredit: string;
+  /** What the overview shows: the picture of the post, its pattern, or the picture `coverId`. */
+  coverMode: CoverMode;
+  coverId: string | null;
+  pattern: WebsitePostPattern | null;
 };
 
-const valuesOf = (post?: WebsitePost): Values => ({
-  title: textDraft(post?.title),
-  summary: textDraft(post?.summary),
-  body: textDraft(post?.body),
-  linkLabel: textDraft(post?.linkLabel),
-  linkUrl: post?.linkUrl ?? '',
-  slug: post?.slug ?? '',
-  colorId: post?.colorId ?? null,
-  bannerImageId: post?.bannerImageId ?? null,
-  coverImageId: post?.coverImageId ?? null,
-});
+const coverModeOf = (post?: WebsitePost): CoverMode =>
+  !post || post.coverImageId === post.bannerImageId ? 'same' : post.coverImageId ? 'image' : 'pattern';
 
-const requestOf = (values: Values) => ({
+function valuesOf(
+  post: WebsitePost | undefined,
+  colors: readonly WebsiteColor[],
+  images: readonly MediaItem[],
+): PostValues {
+  const image = images.find((item) => item.id === post?.bannerImageId);
+  return {
+    title: textDraft(post?.title),
+    summary: textDraft(post?.summary),
+    body: textDraft(post?.body),
+    linkLabel: textDraft(post?.linkLabel),
+    linkUrl: post?.linkUrl ?? '',
+    // A new post starts with any colour, so that they do not all look the same.
+    colorId: post?.colorId ?? colors[Math.floor(Math.random() * colors.length)]?.id ?? '',
+    imageId: post?.bannerImageId ?? null,
+    imageAlt: textDraft(image?.alt),
+    imageCredit: image?.credit ?? '',
+    coverMode: coverModeOf(post),
+    coverId: coverModeOf(post) === 'image' ? (post?.coverImageId ?? null) : null,
+    pattern: post?.pattern ?? null,
+  };
+}
+
+const coverIdOf = ({ coverMode, coverId, imageId }: PostValues) =>
+  ({ same: imageId, pattern: null, image: coverId })[coverMode];
+
+const requestOf = (values: PostValues) => ({
   title: textRequest(values.title),
   summary: textRequest(values.summary),
   body: textRequest(values.body),
   linkLabel: optionalTextRequest(values.linkLabel),
   linkUrl: optionalLine(values.linkUrl),
-  bannerImageId: values.bannerImageId,
-  coverImageId: values.coverImageId,
-  // Left out, the server chooses both for a new post and keeps them for an existing one.
-  ...(values.slug.trim() ? { slug: values.slug.trim() } : {}),
-  ...(values.colorId ? { colorId: values.colorId } : {}),
+  colorId: values.colorId,
+  bannerImageId: values.imageId,
+  coverImageId: coverIdOf(values),
+  pattern: values.pattern,
 });
 
 /** `/website/posts/new` and `/website/posts/:postId`. */
@@ -99,23 +117,29 @@ export function PostEditorPage() {
   // The form starts from fresh data, not from what an earlier visit left in the cache.
   const post = useQuery({ ...postQuery(postId ?? ''), enabled: postId !== undefined, refetchOnMount: 'always' });
   const colors = useQuery(colorsQuery());
+  const images = useQuery(mediaQuery());
   // Loading the current version after a conflict starts the editor again.
   const [round, setRound] = useState(0);
   const page = (
     <QueryBoundary query={colors} label="colours">
-      <PostEditor
-        key={`${postId ?? 'new'}-${round}`}
-        loaded={post.data}
-        colors={colors.data?.items ?? []}
-        onReload={() => void post.refetch().then(() => setRound((current) => current + 1))}
-      />
+      <QueryBoundary query={images} label="pictures">
+        <PostEditor
+          key={`${postId ?? 'new'}-${round}`}
+          loaded={post.data}
+          colors={colors.data?.items ?? []}
+          images={images.data?.items ?? []}
+          onReload={() =>
+            void Promise.all([post.refetch(), images.refetch()]).then(() => setRound((current) => current + 1))
+          }
+        />
+      </QueryBoundary>
     </QueryBoundary>
   );
   if (postId === undefined || (post.data && post.isFetchedAfterMount)) return page;
   return (
-    <PageShell title="Post" breadcrumbs={[{ label: 'Website' }, { label: 'Posts', to: websitePaths.posts }]}>
-      <QueryBoundary query={post} label="post">
-        <InlineLoadingState label="Loading post" />
+    <PageShell title="Post" breadcrumbs={[{ label: 'Website', to: websitePaths.posts }]}>
+      <QueryBoundary query={post} label="article">
+        <LoadingSkeleton kind="page" label="Loading article" />
       </QueryBoundary>
     </PageShell>
   );
@@ -124,24 +148,31 @@ export function PostEditorPage() {
 function PostEditor({
   loaded,
   colors,
+  images,
   onReload,
 }: {
   loaded?: WebsitePost;
   colors: readonly WebsiteColor[];
+  images: readonly MediaItem[];
   onReload: () => void;
 }) {
   const navigate = useNavigate();
   const notify = useNotify();
   const queryClient = useQueryClient();
+  const imageUrl = useMediaUrl();
   const { canManage, canPublish } = useWebsiteRights();
   // The version these edits started from; a refetch in the background must not replace it.
   const [post, setPost] = useState(loaded);
-  const [preview, setPreview] = useState(false);
+  const [lang, setLang] = useState<Lang>('de');
+  const [writing, setWriting] = useState(false);
   const [dialog, setDialog] = useState<'publish' | 'delete' | null>(null);
-  const form = useForm<Values>({ defaultValues: valuesOf(post) });
+  const [initial] = useState(() => valuesOf(post, colors, images));
+  const form = useForm<PostValues>({ defaultValues: initial });
+  const { control } = form;
   const { isDirty } = form.formState;
-  const watched = useWatch({ control: form.control });
-  const readOnly = post?.publishedAt ? !canPublish : !canManage;
+  const watched = useWatch({ control }) as PostValues;
+  const online = Boolean(post?.publishedAt);
+  const readOnly = online ? !canPublish : !canManage;
   const guard = useUnsavedChanges({ isDirty });
 
   const stored = async (saved: WebsitePost) => {
@@ -149,67 +180,103 @@ function PostEditor({
     queryClient.setQueryData(websiteKeys.post(saved.id), saved);
     await queryClient.invalidateQueries({ queryKey: websiteKeys.posts() });
   };
+  /** Stores what is on screen; a post without changes stays as it is. */
+  const store = async (values: PostValues) => {
+    if (post && !form.formState.isDirty) return post;
+    const image = queryClient.getQueryData(mediaQuery().queryKey)?.items.find((item) => item.id === values.imageId);
+    const alt = optionalTextRequest(values.imageAlt);
+    const credit = optionalLine(values.imageCredit);
+    if (image && (alt?.de !== image.alt?.de || alt?.en !== image.alt?.en || credit !== image.credit)) {
+      const { name, caption, creditUrl, license, licenseUrl, version } = image;
+      await updateMedia(image.id, {
+        ...{ name, caption, creditUrl, license, licenseUrl, alt, credit },
+        expectedVersion: version,
+      });
+      await queryClient.invalidateQueries({ queryKey: mediaKeys.all });
+    }
+    const request = requestOf(values);
+    const saved = post
+      ? await updateWebsitePost(post.id, { expectedVersion: post.version, ...request })
+      : await createWebsitePost(request);
+    await stored(saved);
+    form.reset(values);
+    // Media shows where a picture is used.
+    void queryClient.invalidateQueries({ queryKey: mediaKeys.all });
+    return saved;
+  };
+  /** A new post has its own address once it exists. */
+  const settle = (saved: WebsitePost) => {
+    if (!loaded) guard.bypassAfterSubmit(() => void navigate(websitePaths.post(saved.id), { replace: true }));
+  };
   const save = useMutation({
-    mutationFn: (values: Values) =>
-      post
-        ? updateWebsitePost(post.id, { expectedVersion: post.version, ...requestOf(values) })
-        : createWebsitePost(requestOf(values)),
-    onSuccess: async (saved) => {
-      await stored(saved);
-      form.reset(valuesOf(saved));
-      notify({ kind: 'success', title: post ? 'Post saved' : 'Draft created' });
-      if (!post) guard.bypassAfterSubmit(() => void navigate(websitePaths.post(saved.id), { replace: true }));
+    mutationFn: store,
+    onSuccess: (saved) => {
+      notify({ kind: 'success', title: online ? 'Article saved' : 'Draft saved' });
+      settle(saved);
     },
   });
   const publication = useMutation({
-    mutationFn: (publishedAt: string | null) =>
-      setWebsitePostPublication(post?.id ?? '', { expectedVersion: post?.version ?? 0, publishedAt }),
+    mutationFn: async (publishedAt: string | null) => {
+      const current = publishedAt === null && post ? post : await store(form.getValues());
+      return setWebsitePostPublication(current.id, { expectedVersion: current.version, publishedAt });
+    },
     onSuccess: async (saved, publishedAt) => {
       await stored(saved);
       setDialog(null);
+      const planned = postStatus(saved, Date.now()).label === 'Planned';
       notify({
         kind: 'success',
-        title:
-          publishedAt === null
-            ? 'Post withdrawn'
-            : postStatus(saved, Date.now()).label === 'Planned'
-              ? 'Post planned'
-              : 'Post published',
+        title: publishedAt === null ? 'Article is offline' : planned ? 'Article planned' : 'Article is online',
       });
+      settle(saved);
     },
   });
-  const remove = useMutation({
-    mutationFn: () => deleteWebsitePost(post?.id ?? '', { expectedVersion: post?.version ?? 0 }),
-    onSuccess: () => {
-      form.reset(form.getValues());
-      queryClient.removeQueries({ queryKey: websiteKeys.post(post?.id ?? '') });
-      void queryClient.invalidateQueries({ queryKey: websiteKeys.posts() });
-      guard.bypassAfterSubmit(() => void navigate(websitePaths.posts));
-    },
-  });
+  /** Runs with valid texts; otherwise the page shows the German side, where the missing one is. */
+  const withValid = (run: (values: PostValues) => void) =>
+    void form.handleSubmit(run, (errors) => {
+      setLang('de');
+      if (errors.body && !errors.title && !errors.summary) setWriting(true);
+    })();
 
   const color = colors.find((entry) => entry.id === watched.colorId);
-  const cover = watched.coverImageId ?? color?.defaultImageId ?? null;
+  const hex = color?.hex ?? '#ffffff';
+  // Without a picture of its own the overview shows the default picture of the colour, if that has one.
+  const cover = coverIdOf(watched) ?? color?.defaultImageId ?? null;
+  const pending = save.isPending || publication.isPending;
+  const texts = [watched.title, watched.summary, watched.body];
+  const englishMissing = watched.title.de.trim() !== '' && texts.some((text) => !text.en.trim());
+  const publicationDay = new Intl.DateTimeFormat('de-AT', { dateStyle: 'long', timeZone: APP_TIME_ZONE }).format(
+    post?.publishedAt ? new Date(post.publishedAt) : undefined,
+  );
+  const patternField = (
+    <Controller
+      control={control}
+      name="pattern"
+      render={({ field }) => (
+        <PatternField value={field.value} hex={hex} readOnly={readOnly} onChange={field.onChange} />
+      )}
+    />
+  );
+
   const actions = (
     <div className="ws-editor__bar">
-      {post && canManage && (canPublish || !post.publishedAt) && (
+      {post && canManage && (canPublish || !online) && (
         <Button kind="danger--ghost" onClick={() => setDialog('delete')}>
-          Delete
+          Delete article
         </Button>
       )}
       {!readOnly && (
         <Button
-          kind="primary"
-          disabled={save.isPending || (Boolean(post) && !isDirty)}
-          onClick={() =>
-            void form.handleSubmit(
-              (values) => save.mutate(values),
-              // The message stands at the field, which the preview hides.
-              () => setPreview(false),
-            )()
-          }
+          kind={online || !canPublish ? 'primary' : 'tertiary'}
+          disabled={pending || (Boolean(post) && !isDirty)}
+          onClick={() => withValid((values) => save.mutate(values))}
         >
-          {save.isPending ? 'Saving…' : post ? 'Save' : 'Create draft'}
+          {save.isPending ? 'Saving…' : online ? 'Save' : 'Save draft'}
+        </Button>
+      )}
+      {!online && canPublish && (
+        <Button disabled={pending} onClick={() => withValid(() => setDialog('publish'))}>
+          Publish
         </Button>
       )}
     </div>
@@ -217,161 +284,145 @@ function PostEditor({
 
   return (
     <PageShell
-      title={post?.title.de ?? 'New post'}
+      title={post?.title.de ?? 'New article'}
       width="wide"
-      breadcrumbs={[{ label: 'Website' }, { label: 'Posts', to: websitePaths.posts }]}
+      breadcrumbs={[{ label: 'Website', to: websitePaths.posts }]}
       actions={actions}
     >
       <div className="ws-stack">
         {post && readOnly && canManage && <PublishRightNote />}
         <SaveError error={save.error} onReload={onReload} />
+        {dialog !== 'publish' && <SaveError error={publication.error} onReload={onReload} />}
         <div className="ws-editor">
-          <Panel>
-            <TextPair
-              control={form.control}
-              name="title"
-              id="post-title"
-              label="Title"
-              maxLength={150}
-              required
-              readOnly={readOnly}
-            />
-            <TextPair
-              control={form.control}
-              name="summary"
-              id="post-summary"
-              label="Short text"
-              maxLength={500}
-              rows={3}
-              required
-              readOnly={readOnly}
-              helperText="Shown in the overview"
-            />
-            <BodyField form={form} readOnly={readOnly} preview={preview} onPreview={setPreview} />
-            <section>
-              <h2 className="ws-section-title">Button</h2>
-              <ButtonFields
-                control={form.control}
-                id="post-link"
-                label="linkLabel"
-                target="linkUrl"
-                readOnly={readOnly}
-              />
-            </section>
-          </Panel>
+          <figure className="ws-site" aria-label="Article as the website shows it">
+            <div className="ws-site__bar">
+              <span className="ws-site__path">/aktuelles/{post?.slug ?? '…'}</span>
+              {lang === 'de' && englishMissing && <span className="ws-secondary">English missing</span>}
+              <ContentSwitcher
+                size="sm"
+                aria-label="Language"
+                selectedIndex={lang === 'de' ? 0 : 1}
+                onChange={({ name }) => setLang(name as Lang)}
+              >
+                <Switch name="de" text="Deutsch" />
+                <Switch name="en" text="English" />
+              </ContentSwitcher>
+            </div>
+            <div className="ws-site__page" lang={lang}>
+              <div className="ws-site__head" style={{ background: hex, color: textOn(hex) } as CSSProperties}>
+                <div>
+                  <p className="ws-site__mono">{publicationDay}</p>
+                  <InlineText
+                    control={control}
+                    name="title"
+                    lang={lang}
+                    label="Title"
+                    missing="Enter the German title"
+                    placeholder="Titel"
+                    maxLength={150}
+                    readOnly={readOnly}
+                    className="ws-site__title"
+                  />
+                </div>
+                {watched.imageId ? (
+                  <img src={imageUrl(watched.imageId)} alt="" />
+                ) : (
+                  <PatternView pattern={watched.pattern} hex={hex} />
+                )}
+              </div>
+              <div className="ws-site__text">
+                <BodyField
+                  key={lang}
+                  control={control}
+                  lang={lang}
+                  readOnly={readOnly}
+                  writing={writing}
+                  onWriting={setWriting}
+                />
+                {watched.linkLabel.de && (
+                  <span className="ws-site__button">
+                    {(lang === 'en' && watched.linkLabel.en) || watched.linkLabel.de}
+                  </span>
+                )}
+              </div>
+            </div>
+          </figure>
           <Stack gap={6}>
             <Panel>
-              <Stack gap={5}>
-                <h2 className="ws-section-title">Publication</h2>
-                <StatusTag status={postStatus({ publishedAt: post?.publishedAt ?? null }, Date.now())} />
-                {!post && <p className="ws-secondary">Create the draft first, then publish or plan it.</p>}
-                {post && !canPublish && (
-                  <p className="ws-secondary">Publishing needs the permission to publish on the website.</p>
+              <h2 className="ws-section-title">Picture</h2>
+              <PictureField postId={post?.id} form={form} lang={lang} readOnly={readOnly} />
+              <Controller
+                control={control}
+                name="colorId"
+                render={({ field }) => (
+                  <ColorSwatches colors={colors} value={field.value} readOnly={readOnly} onChange={field.onChange} />
                 )}
-                {post && canPublish && (
-                  <>
-                    {isDirty && <p className="ws-secondary">Save your changes first.</p>}
-                    <div className="ws-editor__bar">
-                      <Button size="md" kind="tertiary" disabled={isDirty} onClick={() => setDialog('publish')}>
-                        {post.publishedAt ? 'Change date' : 'Publish'}
-                      </Button>
-                      {post.publishedAt && (
-                        <Button
-                          size="md"
-                          kind="ghost"
-                          disabled={isDirty || publication.isPending}
-                          onClick={() => publication.mutate(null)}
-                        >
-                          Withdraw
-                        </Button>
-                      )}
-                    </div>
-                    {publication.isError && dialog !== 'publish' && (
-                      <SaveError error={publication.error} onReload={onReload} />
-                    )}
-                  </>
-                )}
-              </Stack>
+              />
+              {!watched.imageId && patternField}
             </Panel>
             <Panel>
-              <Stack gap={5}>
-                <h2 className="ws-section-title">Look</h2>
-                <Controller
-                  control={form.control}
-                  name="colorId"
-                  render={({ field }) => (
-                    <ColorSelect
-                      id="post-color"
-                      colors={colors}
-                      value={field.value}
-                      random={!post}
-                      readOnly={readOnly}
-                      onChange={field.onChange}
-                    />
-                  )}
+              <h2 className="ws-section-title">In the overview</h2>
+              <div className="ws-card" lang={lang}>
+                {cover ? (
+                  <img className="ws-card__cover" src={imageUrl(cover)} alt="" />
+                ) : (
+                  <PatternView className="ws-card__cover" pattern={watched.pattern} hex={hex} />
+                )}
+                <p className="ws-site__mono">{publicationDay}</p>
+                <p className="ws-card__title">{(lang === 'en' && watched.title.en) || watched.title.de || 'Titel'}</p>
+                <InlineText
+                  control={control}
+                  name="summary"
+                  lang={lang}
+                  label="Short text for the overview"
+                  missing="Enter the German short text"
+                  placeholder="Ein, zwei Sätze"
+                  maxLength={500}
+                  readOnly={readOnly}
                 />
-                <Controller
-                  control={form.control}
-                  name="bannerImageId"
-                  render={({ field }) => (
-                    <ImagePicker
-                      id="post-banner"
-                      label="Banner image"
-                      helperText="Takes the place of the colour"
-                      value={field.value}
-                      readOnly={readOnly}
-                      onChange={field.onChange}
-                    />
-                  )}
-                />
-                <Controller
-                  control={form.control}
-                  name="coverImageId"
-                  render={({ field }) => (
-                    <ImagePicker
-                      id="post-cover"
-                      label="Cover image"
-                      helperText="Without one the website shows the default image of the colour"
-                      value={field.value}
-                      readOnly={readOnly}
-                      onChange={field.onChange}
-                    />
-                  )}
-                />
-                {!watched.coverImageId && color && (
-                  <div className="ws-look">
-                    <p className="ws-secondary">
-                      {cover ? 'Default image of this colour:' : 'This colour has no default image yet.'}
-                    </p>
-                    {cover && <img className="ws-image-picker__preview" src={imageUrl(cover)} alt="" loading="lazy" />}
+              </div>
+              <CoverField form={form} readOnly={readOnly} />
+              {watched.imageId && watched.coverMode === 'pattern' && patternField}
+            </Panel>
+            <Panel>
+              <h2 className="ws-section-title">Button</h2>
+              <ButtonPanel form={form} lang={lang} readOnly={readOnly} />
+            </Panel>
+            {post?.publishedAt && (
+              <Panel>
+                <h2 className="ws-section-title">Online</h2>
+                <p>
+                  {postStatus(post, Date.now()).label === 'Planned' ? 'Appears on' : 'Since'}{' '}
+                  {formatDateTime(post.publishedAt)}
+                </p>
+                {canPublish && (
+                  <div className="ws-editor__bar">
+                    <Button
+                      size="md"
+                      kind="tertiary"
+                      disabled={pending}
+                      onClick={() => withValid(() => setDialog('publish'))}
+                    >
+                      Change date
+                    </Button>
+                    <Button
+                      size="md"
+                      kind="tertiary"
+                      disabled={pending || isDirty}
+                      onClick={() => publication.mutate(null)}
+                    >
+                      Take offline
+                    </Button>
                   </div>
                 )}
-              </Stack>
-            </Panel>
-            <Panel>
-              <TextInput
-                id="post-slug"
-                labelText="Address"
-                helperText={
-                  post
-                    ? 'The last part of the page address. Changing it breaks links to the old one.'
-                    : 'The last part of the page address. Empty makes it from the title.'
-                }
-                maxLength={100}
-                readOnly={readOnly}
-                invalid={Boolean(form.formState.errors.slug)}
-                invalidText="Use lowercase letters, digits and single hyphens"
-                {...form.register('slug', {
-                  validate: (value) => value.trim() === '' || /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value.trim()),
-                })}
-              />
-            </Panel>
+              </Panel>
+            )}
           </Stack>
         </div>
       </div>
-      {dialog === 'publish' && post && (
+      {dialog === 'publish' && (
         <PublishDialog
-          current={post.publishedAt}
+          current={post?.publishedAt ?? null}
           pending={publication.isPending}
           error={publication.error}
           onClose={() => {
@@ -382,70 +433,194 @@ function PostEditor({
         />
       )}
       {dialog === 'delete' && post && (
-        <DeleteDialog
-          title="Delete post"
-          mutation={remove}
-          onClose={() => {
-            remove.reset();
-            setDialog(null);
+        <DeletePostDialog
+          post={post}
+          onClose={() => setDialog(null)}
+          onDeleted={() => {
+            form.reset(form.getValues());
+            guard.bypassAfterSubmit(() => void navigate(websitePaths.posts));
           }}
-        >
-          <p>“{post.title.de}” disappears from the website and from this list.</p>
-        </DeleteDialog>
+        />
       )}
       <UnsavedChangesDialog guard={guard} />
     </PageShell>
   );
 }
 
-function BodyField({
-  form,
+const germanRequired = (message: string) => ({
+  validate: (value: TextDraft) => value.de.trim() !== '' || message,
+});
+
+/** A text written right where the website shows it: a textarea as tall as its text. */
+function InlineText({
+  control,
+  name,
+  lang,
+  label,
+  missing,
+  placeholder,
+  maxLength,
   readOnly,
-  preview,
-  onPreview,
+  className = '',
 }: {
-  form: ReturnType<typeof useForm<Values>>;
+  control: Control<PostValues>;
+  name: 'title' | 'summary';
+  lang: Lang;
+  label: string;
+  missing: string;
+  placeholder: string;
+  maxLength: number;
   readOnly: boolean;
-  preview: boolean;
-  onPreview: (preview: boolean) => void;
+  className?: string;
 }) {
-  const body = useWatch({ control: form.control, name: 'body' });
   return (
-    <div className="ws-stack ws-stack--tight">
-      <ContentSwitcher
-        size="sm"
-        aria-label="Text view"
-        selectedIndex={preview ? 1 : 0}
-        onChange={({ name }) => onPreview(name === 'preview')}
-      >
-        <Switch name="write" text="Write" />
-        <Switch name="preview" text="Preview" />
-      </ContentSwitcher>
-      {/* Hidden instead of unmounted, so that the fields keep their registration and undo history. */}
-      <div className="ws-body-fields" hidden={preview}>
-        <TextPair
-          control={form.control}
-          name="body"
-          id="post-body"
-          label="Text"
-          maxLength={20000}
-          rows={16}
-          required
-          readOnly={readOnly}
-          helperText="Markdown: ## heading, **bold**, - list, [text](https://…)"
-        />
-      </div>
-      {preview && (
-        <div className="ws-form-row ws-body-fields">
-          <div className="markdown-content" lang="de">
-            <ReactMarkdown>{body.de || '_Kein Text_'}</ReactMarkdown>
+    <Controller
+      control={control}
+      name={name}
+      rules={germanRequired(missing)}
+      render={({ field, fieldState }) => {
+        const hint = (lang === 'en' && field.value.de) || placeholder;
+        const error = lang === 'de' ? fieldState.error?.message : undefined;
+        return (
+          <div className={className}>
+            <div className="ws-inline-text" data-value={field.value[lang] || hint}>
+              <textarea
+                ref={field.ref}
+                rows={1}
+                aria-label={`${label} (${lang === 'de' ? 'German' : 'English'})`}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? `post-${name}-error` : undefined}
+                maxLength={maxLength}
+                readOnly={readOnly}
+                placeholder={hint}
+                value={field.value[lang]}
+                onBlur={field.onBlur}
+                // One paragraph: a pasted line break becomes a space.
+                onChange={(event) =>
+                  field.onChange({ ...field.value, [lang]: event.target.value.replace(/\s*\n\s*/g, ' ') })
+                }
+              />
+            </div>
+            {error && (
+              <p id={`post-${name}-error`} className="ws-site__error">
+                {error}
+              </p>
+            )}
           </div>
-          <div className="markdown-content" lang="en">
-            <ReactMarkdown>{body.en || '_No English text; the website shows the German one._'}</ReactMarkdown>
+        );
+      }}
+    />
+  );
+}
+
+const TOOLS = [
+  { label: 'Heading', icon: TextScale, before: '## ', after: '' },
+  { label: 'Bold', icon: TextBold, before: '**', after: '**' },
+  { label: 'List', icon: ListBulleted, before: '- ', after: '' },
+  { label: 'Link', icon: LinkIcon, before: '[', after: '](https://)' },
+];
+
+/** The text of the post: rendered like on the website, and as Markdown with a small toolbar while it is written. */
+function BodyField({
+  control,
+  lang,
+  readOnly,
+  writing,
+  onWriting,
+}: {
+  control: Control<PostValues>;
+  lang: Lang;
+  readOnly: boolean;
+  writing: boolean;
+  onWriting: (writing: boolean) => void;
+}) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (writing && opened.current) area.current?.focus();
+    opened.current = true;
+  }, [writing]);
+  return (
+    <Controller
+      control={control}
+      name="body"
+      rules={germanRequired('Enter the German text')}
+      render={({ field, fieldState }) => {
+        const value = field.value[lang];
+        const change = (text: string) => field.onChange({ ...field.value, [lang]: text });
+        const wrap = (before: string, after: string) => {
+          const element = area.current;
+          if (!element) return;
+          const { selectionStart: start, selectionEnd: end } = element;
+          change(`${value.slice(0, start)}${before}${value.slice(start, end)}${after}${value.slice(end)}`);
+          requestAnimationFrame(() => {
+            element.focus();
+            element.setSelectionRange(start + before.length, end + before.length);
+          });
+        };
+        const error = lang === 'de' ? fieldState.error?.message : undefined;
+        const shown = value || (lang === 'en' ? field.value.de : '');
+        const name = `Text (${lang === 'de' ? 'German' : 'English'})`;
+        return (
+          <div>
+            {writing && !readOnly ? (
+              <div className="ws-site__write">
+                <div className="ws-site__tools">
+                  {TOOLS.map((tool) => (
+                    <Button
+                      key={tool.label}
+                      hasIconOnly
+                      size="sm"
+                      kind="ghost"
+                      iconDescription={tool.label}
+                      renderIcon={tool.icon}
+                      onClick={() => wrap(tool.before, tool.after)}
+                    />
+                  ))}
+                  <Button size="sm" kind="ghost" onClick={() => onWriting(false)}>
+                    Done
+                  </Button>
+                </div>
+                <textarea
+                  ref={area}
+                  rows={14}
+                  aria-label={name}
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? 'post-body-error' : undefined}
+                  maxLength={20000}
+                  placeholder={(lang === 'en' && field.value.de) || 'Text'}
+                  value={value}
+                  onBlur={field.onBlur}
+                  onChange={(event) => change(event.target.value)}
+                />
+              </div>
+            ) : (
+              <div className="ws-site__body">
+                {shown ? (
+                  // Links are only shown: a click on the text is meant to edit it.
+                  <ReactMarkdown components={{ a: ({ children }) => <u>{children}</u> }}>{shown}</ReactMarkdown>
+                ) : (
+                  <p className="ws-site__empty">Hier steht der Text.</p>
+                )}
+                {/* Covers the text, so that a click anywhere on it starts writing. */}
+                {!readOnly && (
+                  <button
+                    type="button"
+                    aria-label={`Edit text (${lang === 'de' ? 'German' : 'English'})`}
+                    onClick={() => onWriting(true)}
+                  />
+                )}
+              </div>
+            )}
+            {error && (
+              <p id="post-body-error" className="ws-site__error">
+                {error}
+              </p>
+            )}
           </div>
-        </div>
-      )}
-    </div>
+        );
+      }}
+    />
   );
 }
 
@@ -481,7 +656,7 @@ function PublishDialog({
     <Modal
       open
       size="sm"
-      modalHeading={current ? 'Change the publication date' : 'Publish post'}
+      modalHeading={current ? 'Change the publication date' : 'Publish article'}
       primaryButtonText={pending ? 'Saving…' : mode === 'now' ? 'Publish now' : 'Set date'}
       secondaryButtonText="Cancel"
       primaryButtonDisabled={pending}
@@ -506,7 +681,7 @@ function PublishDialog({
           <>
             <DateTimeInput id="publish-at-value" labelText="Publication" value={at} onChange={setAt} required />
             <p className="ws-secondary">
-              In the future, the post appears by itself then. The website sorts posts by this date.
+              In the future, the article appears by itself then. The website sorts articles by this date.
             </p>
           </>
         )}

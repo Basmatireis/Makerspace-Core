@@ -79,8 +79,28 @@ WHERE v.status = 'checked_in'
 ORDER BY lower(p.first_name), lower(p.last_name), v.checked_in_at, v.id;
 
 -- name: ListVisits :many
--- Only open visits exist: check-out deletes the visit.
-SELECT v.*, p.first_name, p.last_name
+-- Only open visits exist: check-out deletes the visit. lab_rules_open says whether the person still has to confirm the
+-- current Lab Rules, which they can do at any time during the visit.
+WITH current_version AS (
+    SELECT id FROM laborordnung_versions
+    WHERE status = 'published' AND effective_at <= now()
+    ORDER BY effective_at DESC, id DESC LIMIT 1
+)
+SELECT v.*, p.first_name, p.last_name,
+    COALESCE((
+        SELECT r.system_key FROM person_roles pr JOIN roles r ON r.id = pr.role_id
+        WHERE pr.person_id = v.person_id AND r.system_key IN ('supervisor', 'trainee', 'visitor')
+        ORDER BY CASE r.system_key WHEN 'supervisor' THEN 0 WHEN 'trainee' THEN 1 ELSE 2 END LIMIT 1
+    ), '')::text AS membership,
+    (EXISTS (
+        SELECT 1 FROM person_roles pr JOIN roles r ON r.id = pr.role_id
+        WHERE pr.person_id = v.person_id AND r.laborordnung_mode IN ('warning', 'blocking')
+    ) AND EXISTS (
+        SELECT 1 FROM current_version cv
+        WHERE NOT EXISTS (
+            SELECT 1 FROM laborordnung_confirmations c WHERE c.person_id = v.person_id AND c.version_id = cv.id
+        )
+    ))::boolean AS lab_rules_open
 FROM visits v JOIN people p ON p.id = v.person_id
 WHERE v.status = 'checked_in'
 ORDER BY v.checked_in_at DESC, v.id DESC

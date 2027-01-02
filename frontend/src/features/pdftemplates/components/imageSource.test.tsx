@@ -86,8 +86,8 @@ describe('image block source', () => {
 });
 
 describe('exports', () => {
-  it('offers the Projektantrag in the document selector', () => {
+  it('offers the cost plan in the document selector', () => {
     expect(EXPORT_KINDS).toContain('projektantrag');
-    expect(EXPORT_LABELS.projektantrag).toBe('Projektantrag (working-group project)');
+    expect(EXPORT_LABELS.projektantrag).toBe('Cost plan (attached to a Projektantrag)');
   });
 });

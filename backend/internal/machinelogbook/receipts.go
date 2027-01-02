@@ -203,6 +203,10 @@ func (s *Service) ReceiveStock(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := machinelogbookdb.New(tx)
+	earlier, err := s.lockEarlierPrints(ctx, tx, v.identifier)
+	if err != nil {
+		return ReceiptResult{}, err
+	}
 
 	var materialID uuid.UUID
 	if in.MaterialID != nil {
@@ -260,6 +264,11 @@ func (s *Service) ReceiveStock(
 		return ReceiptResult{}, err
 	}
 	result := b.result
+	if len(result.Spools) == 1 {
+		if err = s.bookEarlierPrints(ctx, tx, p, earlier, result.Spools[0].ID, requestID); err != nil {
+			return ReceiptResult{}, err
+		}
+	}
 	for i := range result.Spools {
 		spool, loadErr := s.loadSpool(ctx, q, result.Spools[i].ID)
 		if loadErr != nil {

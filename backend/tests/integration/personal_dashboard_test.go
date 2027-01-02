@@ -8,6 +8,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/dashboard"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/opendays"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/roles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/staffing"
@@ -181,6 +182,9 @@ func TestPersonalDashboardStaffingNumbersAndNextOpenPlace(t *testing.T) {
 	if again.Staffing.NextOpenPlace != nil {
 		t.Fatalf("next open place after joining = %+v, want none (only full or joined days left)", again.Staffing.NextOpenPlace)
 	}
+	if days := again.Staffing.Days; len(days) != 1 || days[0].OpenDayID != free.id || days[0].Ended || days[0].AsTrainee {
+		t.Fatalf("days after joining = %+v, want the booked one", days)
+	}
 	if again.Staffing.Counts.Booked != 1 || again.Staffing.NextOpenDay == nil || again.Staffing.NextOpenDay.OpenDayID != free.id ||
 		again.Staffing.NextOpenDay.ShortStaffed {
 		t.Fatalf("after joining: %+v", again.Staffing)
@@ -222,16 +226,36 @@ func TestPersonalDashboardComingUpMergesOpenDaysAndShiftsChronologically(t *test
 		early.PublicID == nil || len(*early.PublicID) != 43 {
 		t.Fatalf("early shift = %+v", early)
 	}
+	if early.EventTitle == nil || *early.EventTitle != "Early event" || early.ShiftName == nil || *early.ShiftName != "Door" ||
+		early.PositionName == nil || early.PlaceKind != nil {
+		t.Fatalf("early shift names = %+v", early)
+	}
 	if view.ComingUp[2].PublicID != nil || early.PeriodID != nil {
 		t.Fatal("an internal event leaked its public id")
 	}
+	if early.AssignmentVersion == nil || *early.AssignmentVersion != 1 || view.ComingUp[1].AssignmentVersion != nil {
+		t.Fatalf("assignment versions = %v, %v; want 1 for the shift and none for the open day",
+			early.AssignmentVersion, view.ComingUp[1].AssignmentVersion)
+	}
 	openDay := view.ComingUp[1]
+	if openDay.PlaceKind == nil || *openDay.PlaceKind != opendays.RequirementSupervisor || openDay.EventTitle != nil {
+		t.Fatalf("open day place = %+v, want supervisor", openDay)
+	}
 	if openDay.Title != "Current semester" || openDay.OpenDayID == nil || *openDay.OpenDayID != day.id ||
 		openDay.PeriodID == nil || *openDay.PeriodID != e.period || openDay.ShortStaffed == nil || !*openDay.ShortStaffed {
 		t.Fatalf("open day item = %+v, want short-staffed open day", openDay)
 	}
 	if view.Staffing.NextOpenDay == nil || !view.Staffing.NextOpenDay.ShortStaffed || view.Staffing.NextOpenDay.OpenSupervisorPlaces != 1 {
 		t.Fatalf("next open day = %+v", view.Staffing.NextOpenDay)
+	}
+
+	// A shift of a completed event stays listed until it ends but can no longer be left.
+	e.exec(`UPDATE events SET status = 'completed', closed_at = now() WHERE id = $1`, earlyEvent)
+	if view, err = e.dashboard.Get(ctx, person); err != nil {
+		t.Fatal(err)
+	}
+	if shift := view.ComingUp[0]; shift.EventID == nil || *shift.EventID != earlyEvent || shift.AssignmentVersion != nil {
+		t.Fatalf("shift of a completed event = %+v, want no assignment version", shift)
 	}
 }
 
@@ -414,5 +438,91 @@ func TestPersonalDashboardFinanceSectionsFollowPermissions(t *testing.T) {
 	}
 	if view.Balance != nil || view.RecentOrders != nil || view.RecentJobs != nil || view.Statistics != nil {
 		t.Fatalf("guest view = %+v", view)
+	}
+}
+
+// attend creates an event with one programme item per start and registers the person, for the whole event or, with
+// onItem, for its first item. It returns the event, the programme items and the registration of the person.
+func (e *staffingEnv) attend(
+	eventName string, p authorization.Principal, onItem bool, starts ...time.Time,
+) (eventID uuid.UUID, items []uuid.UUID, attendeeID uuid.UUID) {
+	e.t.Helper()
+	eventID, attendeeID = ids.New(), ids.New()
+	attendanceID := ids.New()
+	publicID := strings.ReplaceAll(strings.Repeat("a", 43-len(eventID.String()))+eventID.String(), "-", "_")
+	e.exec(`INSERT INTO events(id,name,public_id,is_public,status) VALUES($1,$2,$3,true,'confirmed')`,
+		eventID, eventName, publicID)
+	for _, start := range starts {
+		id := ids.New()
+		e.exec(`INSERT INTO event_sessions(id,event_id,name,starts_at,ends_at) VALUES($1,$2,'Meeting',$3,$4)`,
+			id, eventID, start, start.Add(90*time.Minute))
+		items = append(items, id)
+	}
+	var target *uuid.UUID
+	if onItem {
+		target = &items[0]
+	}
+	e.exec(`INSERT INTO event_attendance(id,event_id,session_id) VALUES($1,$2,$3)`, attendanceID, eventID, target)
+	e.exec(`INSERT INTO event_attendees(id,event_id,attendance_id,person_id,first_name_snapshot,last_name_snapshot,
+			email_snapshot,email_normalized,source)
+		VALUES($1,$2,$3,$4,'Test','Person','a@example.test','a@example.test','member')`,
+		attendeeID, eventID, attendanceID, p.PersonID)
+	return eventID, items, attendeeID
+}
+
+func TestPersonalDashboardListsEventsThePersonAttends(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	supervisorRole := e.role("Supervisors", level(roles.MembershipSupervisor), authorization.OpenDaysRead)
+	alice := e.person("attends", supervisorRole.ID)
+	bob := e.person("attends-not", supervisorRole.ID)
+	in := func(days int) time.Time { return e.now.AddDate(0, 0, days) }
+
+	day := e.openDay(in(5), 4*time.Hour, 1, 0, supervisorRole.ID)
+	e.join(day, day.supervisorRequirement, alice)
+	// For the whole event: once, with the next date. The past and the cancelled one do not count.
+	monthly, dates, monthlyAttendee := e.attend("Monthly", alice, false, in(-20), in(1), in(3), in(30))
+	e.exec(`UPDATE event_sessions SET status='cancelled' WHERE id=$1`, dates[1])
+	// For one programme item: its own times and name, not those of the earlier item.
+	workshop, _, _ := e.attend("Workshop", alice, true, in(8), in(2))
+	e.attend("Over", alice, true, in(-2), in(4))
+	_, _, left := e.attend("Left", alice, false, in(4))
+	e.exec(`UPDATE event_attendees SET status='cancelled', cancelled_at=now() WHERE id=$1`, left)
+	draft, _, _ := e.attend("Draft", alice, false, in(4))
+	e.exec(`UPDATE events SET status='draft' WHERE id=$1`, draft)
+	e.attend("Bob's event", bob, false, in(1))
+	// An invitation without an answer is no commitment.
+	invited, _, _ := e.attend("Invited", bob, false, in(1))
+	e.exec(`INSERT INTO event_invitations(id,event_id,attendance_id,person_id)
+		SELECT $1, event_id, id, $2 FROM event_attendance WHERE event_id=$3`, ids.New(), alice.PersonID, invited)
+
+	view, err := e.dashboard.Get(ctx, alice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.ComingUp) != 3 {
+		t.Fatalf("coming up = %+v, want the monthly event, the open day and the workshop", view.ComingUp)
+	}
+	first, second, third := view.ComingUp[0], view.ComingUp[1], view.ComingUp[2]
+	if first.Kind != dashboard.ItemEventRegistration || first.ID != monthlyAttendee || *first.EventID != monthly ||
+		first.Title != "Monthly" || first.RegistrationName != nil || !first.StartsAt.Equal(in(3).Truncate(time.Microsecond)) ||
+		first.CanCancel == nil || !*first.CanCancel || first.PublicID == nil {
+		t.Errorf("first = %+v, want the next date of the monthly event", first)
+	}
+	if second.Kind != dashboard.ItemOpenDay || view.Staffing.NextOpenDay == nil {
+		t.Errorf("second = %+v, want the open day", second)
+	}
+	if *third.EventID != workshop || third.Title != "Workshop – Meeting" || third.RegistrationName == nil ||
+		*third.RegistrationName != "Meeting" || !third.StartsAt.Equal(in(8).Truncate(time.Microsecond)) {
+		t.Errorf("third = %+v, want the programme item of the workshop", third)
+	}
+
+	// A completed event stays until its date is over but the registration can no longer be cancelled.
+	e.exec(`UPDATE events SET status='completed', closed_at=now() WHERE id=$1`, monthly)
+	if view, err = e.dashboard.Get(ctx, alice); err != nil {
+		t.Fatal(err)
+	}
+	if first = view.ComingUp[0]; *first.EventID != monthly || first.CanCancel == nil || *first.CanCancel {
+		t.Errorf("registration of a completed event = %+v, want it without cancelling", first)
 	}
 }

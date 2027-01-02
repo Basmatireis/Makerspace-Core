@@ -224,7 +224,8 @@ func TestDispatchOnlyReachesConsentingPeopleInConsentCategories(t *testing.T) {
 func TestDispatchHonoursChannelChoicesAndMandatoryRules(t *testing.T) {
 	e := newDispatchEnv(t)
 	e.exec(`UPDATE mail_configuration SET enabled=true`)
-	muted, mailOnly, plain := e.person("muted"), e.person("mailonly"), e.person("plain")
+	supervisor := e.membershipRole("supervisor").ID
+	muted, mailOnly, plain := e.person("muted", supervisor), e.person("mailonly", supervisor), e.person("plain", supervisor)
 	optional := e.newRule(e.service, nil, inAppAction("operator"))
 	mandatory := e.newRule(e.service, func(in *notifyrules.RuleInput) { in.Mandatory = true }, inAppAction("operator"))
 	ctx := testContext(t)

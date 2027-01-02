@@ -78,14 +78,14 @@ export const sectionDefinitions: SectionDefinition[] = [
   {
     key: 'pricing',
     label: 'Pricing',
-    description: 'Pricing groups, rates and role pricing groups.',
+    description: 'Price groups, who belongs to them, and prices.',
     read: [PermissionId.pricingread],
     manage: [PermissionId.pricingmanage],
   },
   {
     key: 'staffingRules',
     label: 'Staffing rules',
-    description: 'Open-day minimums, trainee readiness, deadlines and role exceptions.',
+    description: 'Open-day minimums, trainee readiness, deadlines, room access and role exceptions.',
     read: [PermissionId.open_daysmanage],
     manage: [PermissionId.open_daysmanage],
   },

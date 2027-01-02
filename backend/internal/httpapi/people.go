@@ -162,6 +162,7 @@ func (s *Server) ListPeople(
 	}
 	page, err := s.people.List(ctx, principal, pageNumber, pageSize, people.ListFilters{
 		Search: search, RoleIDs: roleIDs, AccountStatuses: accountStatuses, LaborordnungStatuses: laborordnungStatuses,
+		CheckedIn:  request.Params.CheckedIn != nil && *request.Params.CheckedIn,
 		Sort:       sort,
 		Descending: request.Params.Order != nil && *request.Params.Order == openapi.ListPeopleParamsOrderDesc,
 	})
@@ -190,10 +191,12 @@ func (s *Server) ListPeople(
 			copy := value
 			account = &copy
 		}
-		items = append(
-			items,
-			personDTOWithRelated(principal, person, true, true, profileImageRequirements[person.ID], account),
-		)
+		dto := personDTOWithRelated(principal, person, true, true, profileImageRequirements[person.ID], account)
+		dto.CheckedInAt = person.CheckedInAt
+		if person.SharesName {
+			dto.SharesName = &person.SharesName
+		}
+		items = append(items, dto)
 	}
 	return openapi.ListPeople200JSONResponse(
 		openapi.PersonPage{Items: items, Page: page.Page, PageSize: page.PageSize, Total: page.Total},
@@ -235,6 +238,32 @@ func (s *Server) GetPersonMakerspaceStatus(
 		}
 		value := laborordnungStatusDTO(status)
 		response.LaborordnungStatus = &value
+	}
+	affiliations, err := s.people.Affiliations(ctx, principal, request.PersonId)
+	if err != nil {
+		return nil, err
+	}
+	if affiliations.VisitsVisible {
+		response.LastVisitOn = nullable.NewNullNullable[openapi_types.Date]()
+		if affiliations.LastVisitOn != nil {
+			response.LastVisitOn = nullable.NewNullableWithValue(openapi_types.Date{Time: *affiliations.LastVisitOn})
+		}
+	}
+	if affiliations.WorkingGroups != nil {
+		response.WorkingGroups = &affiliations.WorkingGroups
+	}
+	if affiliations.Organizations != nil {
+		response.Organizations = &affiliations.Organizations
+	}
+	if principal.PersonID == request.PersonId || principal.Has(authorization.SupervisorDashboardRead) {
+		standing, err := s.supervisors.Standing(ctx, principal, request.PersonId)
+		if err != nil {
+			return nil, err
+		}
+		response.Staffing = nullable.NewNullNullable[openapi.SupervisorRow]()
+		if standing != nil {
+			response.Staffing = nullable.NewNullableWithValue(supervisorRowDTO(*standing))
+		}
 	}
 	return openapi.GetPersonMakerspaceStatus200JSONResponse(response), nil
 }
@@ -512,7 +541,7 @@ func personDTOWithRelated(
 func profileImageDTO(person people.Person) openapi.ProfileImage {
 	return openapi.ProfileImage{
 		FileId: *person.ProfileImageFileID, Source: openapi.ProfileImageSource(*person.ProfileImageSource),
-		DownloadUrl: apiBasePath + "/people/" + person.ID.String() + "/profile-image",
+		DownloadUrl: profileImageURL(person.ID),
 	}
 }
 

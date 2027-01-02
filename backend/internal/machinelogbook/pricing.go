@@ -7,7 +7,6 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
 
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	machinelogbookdb "github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
@@ -51,6 +50,7 @@ func (s *Service) pricingGroupFromRow(
 		Description: row.Description,
 		Active:      row.Active,
 		IsDefault:   row.IsDefault,
+		Position:    row.Position,
 		Version:     row.Version,
 		CreatedAt:   row.CreatedAt,
 		UpdatedAt:   row.UpdatedAt,
@@ -94,6 +94,10 @@ func (s *Service) ListPricingGroups(ctx context.Context, p authorization.Princip
 	if err := require(p, authorization.PricingRead); err != nil {
 		return nil, err
 	}
+	return s.listPricingGroups(ctx)
+}
+
+func (s *Service) listPricingGroups(ctx context.Context) ([]PricingGroup, error) {
 	q := machinelogbookdb.New(s.pool)
 	rows, err := q.ListPricingGroups(ctx)
 	if err != nil {
@@ -325,12 +329,6 @@ func resolveRuleTarget(
 		materialType, err := resolveMaterialType(ctx, q, *materialTypeID, requireActiveType)
 		if err != nil {
 			return ruleTarget{}, err
-		}
-		if MaterialKind(materialType.Kind) == KindPart || !materialType.MachineUse {
-			return ruleTarget{}, unprocessable(
-				"material_type_not_priced",
-				"Only material types used in machine runs have material rates; price the articles with stock_article rules",
-			)
 		}
 		unit, name := materialType.Unit, materialType.Name
 		target := ruleTarget{MaterialUnit: &unit, MaterialTypeName: &name}
@@ -711,7 +709,7 @@ func (s *Service) updatePricingRuleTx(
 }
 
 // SetPartyPricingGroup sets or clears the pricing group of an organization. People have no group of their own;
-// they are priced through the role mapping (see SetRolePricingGroups).
+// they are priced through their roles (see SetPricingMember). An organization without one pays what its kind pays.
 func (s *Service) SetPartyPricingGroup(
 	ctx context.Context,
 	p authorization.Principal,
@@ -803,156 +801,6 @@ func (s *Service) SetPartyPricingGroup(
 		return BillingParty{}, err
 	}
 	return item, nil
-}
-
-// RolePricingGroup maps an account role to a pricing group. A larger priority wins when a person holds several mapped roles.
-type RolePricingGroup struct {
-	RoleID           uuid.UUID
-	RoleName         string
-	PricingGroupID   uuid.UUID
-	PricingGroupName string
-	Priority         int32
-}
-
-type RolePricingGroupInput struct {
-	RoleID         uuid.UUID
-	PricingGroupID uuid.UUID
-	Priority       int32
-}
-
-const maxRolePriority = 1_000_000
-
-func (s *Service) ListRolePricingGroups(ctx context.Context, p authorization.Principal) ([]RolePricingGroup, error) {
-	if err := require(p, authorization.PricingRead); err != nil {
-		return nil, err
-	}
-	return listRolePricingGroups(ctx, machinelogbookdb.New(s.pool))
-}
-
-func listRolePricingGroups(ctx context.Context, q *machinelogbookdb.Queries) ([]RolePricingGroup, error) {
-	rows, err := q.ListRolePricingGroups(ctx)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]RolePricingGroup, 0, len(rows))
-	for _, row := range rows {
-		items = append(
-			items,
-			RolePricingGroup{
-				RoleID:           row.RoleID,
-				RoleName:         row.RoleName,
-				PricingGroupID:   row.PricingGroupID,
-				PricingGroupName: row.PricingGroupName,
-				Priority:         row.Priority,
-			},
-		)
-	}
-	return items, nil
-}
-
-// SetRolePricingGroups replaces the whole role mapping atomically. Every role appears at most once, priorities are
-// unique, and every group must exist and be active.
-func (s *Service) SetRolePricingGroups(
-	ctx context.Context,
-	p authorization.Principal,
-	input []RolePricingGroupInput,
-	requestID *uuid.UUID,
-) ([]RolePricingGroup, error) {
-	if err := require(p, authorization.PricingManage); err != nil {
-		return nil, err
-	}
-	var result []RolePricingGroup
-	err := database.InTx(ctx, s.pool, func(tx pgx.Tx) (err error) {
-		result, err = s.SetRolePricingGroupsTx(ctx, tx, p, input, requestID)
-		return err
-	})
-	return result, err
-}
-
-// SetRolePricingGroupsTx is SetRolePricingGroups inside the caller's transaction; the configuration import uses it.
-func (s *Service) SetRolePricingGroupsTx(
-	ctx context.Context,
-	tx pgx.Tx,
-	p authorization.Principal,
-	input []RolePricingGroupInput,
-	requestID *uuid.UUID,
-) ([]RolePricingGroup, error) {
-	if err := require(p, authorization.PricingManage); err != nil {
-		return nil, err
-	}
-	if len(input) > 200 {
-		return nil, apperror.Invalid("at most 200 role mappings")
-	}
-	roles := map[uuid.UUID]bool{}
-	priorities := map[int32]bool{}
-	for _, item := range input {
-		if item.Priority < 1 || item.Priority > maxRolePriority {
-			return nil, apperror.Invalid("priority must be between 1 and 1000000")
-		}
-		if roles[item.RoleID] {
-			return nil, apperror.Invalid("each role can be mapped once")
-		}
-		if priorities[item.Priority] {
-			return nil, apperror.Invalid("priorities must be unique")
-		}
-		roles[item.RoleID], priorities[item.Priority] = true, true
-	}
-	q := machinelogbookdb.New(tx)
-	var err error
-	if err = q.LockRolePricingGroups(ctx); err != nil {
-		return nil, err
-	}
-	for _, item := range input {
-		ok, err := q.RoleExists(ctx, item.RoleID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, apperror.NotFound
-		}
-		group, err := q.GetPricingGroup(ctx, item.PricingGroupID)
-		if err != nil {
-			return nil, noRows(err)
-		}
-		if !group.Active {
-			return nil, apperror.Conflicting("pricing_group_inactive", "Pricing group is inactive")
-		}
-	}
-	if err = q.DeleteRolePricingGroups(ctx); err != nil {
-		return nil, err
-	}
-	actor := p.AccountID
-	for _, item := range input {
-		if err = q.InsertRolePricingGroup(
-			ctx,
-			machinelogbookdb.InsertRolePricingGroupParams{
-				RoleID:             item.RoleID,
-				PricingGroupID:     item.PricingGroupID,
-				Priority:           item.Priority,
-				UpdatedByAccountID: &actor,
-			},
-		); err != nil {
-			return nil, databaseError(err)
-		}
-	}
-	if err = audit.Write(
-		ctx,
-		tx,
-		audit.Event{
-			ActorAccountID: accountPointer(p),
-			Action:         "pricing.role_groups_updated",
-			ResourceType:   "pricing_role_groups",
-			RequestID:      requestID,
-			ChangedFields:  []string{"roleMapping"},
-		},
-	); err != nil {
-		return nil, err
-	}
-	items, err := listRolePricingGroups(ctx, q)
-	if err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 // DeletePricingRule removes a rule for good, whatever its state. Pricing snapshots keep their copied rate; only

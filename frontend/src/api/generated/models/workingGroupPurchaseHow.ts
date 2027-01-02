@@ -20,12 +20,13 @@
  */
 
 /**
- * `self`: the requester buys it and gets the money back. `central`: it goes into a collective order.
+ * `self`: the requester buys it and gets the money back. `direct`: HTU pays the invoice of the shop. `central`: it goes into a collective order.
  */
 export type WorkingGroupPurchaseHow = typeof WorkingGroupPurchaseHow[keyof typeof WorkingGroupPurchaseHow];
 
 
 export const WorkingGroupPurchaseHow = {
   self: 'self',
+  direct: 'direct',
   central: 'central',
 } as const;

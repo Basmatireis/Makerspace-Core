@@ -39,7 +39,10 @@ Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/
 The signage poster uses one font file of each family through
 @fontsource/sofia-sans-extra-condensed and @fontsource/jetbrains-mono. The font
 software is licensed under the SIL Open Font License, Version 1.1, published at
-frontend/public/THIRD_PARTY_NOTICES.txt.
+frontend/public/THIRD_PARTY_NOTICES.txt. The e-mails embed the same file of Sofia Sans
+Extra Condensed (backend/internal/notifications/assets, with its license). The
+price list PDF embeds Latin subsets of Sofia Sans and Sofia Sans Extra Condensed
+(backend/internal/pricelist/fonts, with their license).
 
 SecLists common-password data
 Copyright (c) 2012-2025 Daniel Miessler and SecLists contributors
@@ -52,5 +55,5 @@ backend/internal/security/COMMON_PASSWORDS_LICENSE.md.
 go-pdf/fpdf
 Copyright (c) 2021 The Go-PDF authors
 
-The backend generates the invoice PDF for wiRef with github.com/go-pdf/fpdf, licensed under the MIT License.
-It uses only the built-in core fonts; no font files are bundled.
+The backend generates the invoice PDF for wiRef and the price list with github.com/go-pdf/fpdf, licensed under the
+MIT License. No font files of it are bundled.

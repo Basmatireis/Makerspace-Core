@@ -15,12 +15,21 @@ import type {
   WorkItem,
 } from '../src/api/generated/models';
 import { defaultPublicBrandingConfiguration } from './branding-fixtures';
+import { careMock, emptyCare } from './machine-care-mock';
 import { welcomeTourSeen } from './guide-progress';
 
 /**
  * Stateful mock of the Machines & Jobs API for the mocked-API specs. Every request that is not a GET is recorded in
  * `world.requests`, requests the mock does not know answer 500 and are recorded in `world.unhandled`.
  */
+
+// A one-page PDF (pdf.js tolerates the missing xref).
+const priceListPdf = Buffer.from(
+  '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
+    '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R>>endobj\n' +
+    '4 0 obj<</Length 36>>stream\n0 0 0 rg 20 20 160 160 re f\nendstream\nendobj\n' +
+    'trailer<</Root 1 0 R/Size 5>>\n%%EOF\n',
+);
 
 export const id = (n: number) => `0192f6f8-743e-7c77-a349-cd07c3e8${String(n).padStart(4, '0')}`;
 export const ids = {
@@ -325,6 +334,7 @@ export function manualRunFixture(overrides: RunInit): MachineRun {
     usagesFromMachine: false,
     hiddenFromSignage: false,
     jobHiddenFromSignage: false,
+    silent: false,
     reportedUsage: null,
     reportedUsageItems: [],
     materialChangedDuringRun: false,
@@ -585,6 +595,7 @@ export function createWorld(permissions: string[] = staffPermissions) {
         fileName: 'enclosure_lid.gcode',
         startedAt: minutes(-30),
         endsAt: minutes(60),
+        silent: false,
       },
     },
     { machineId: ids.laser, availability: 'available', lastJobStartedAt: minutes(-180) },
@@ -769,6 +780,8 @@ export function createWorld(permissions: string[] = staffPermissions) {
     runs,
     activity,
     printerProfile,
+    /** Hours, history, maintenance and the working group of the machines; see machine-care-mock.ts. */
+    care: emptyCare(),
     statistics,
     statisticsRequests,
     requests,
@@ -803,6 +816,7 @@ function presentRun(run: MachineRun): MachineRun {
 
 const derivedOutcome = (runs: MachineRun[]): MachineJob['outcome'] => {
   if (runs.some((run) => !run.outcome)) return 'unknown';
+  if (runs.some((run) => run.outcome === 'successful')) return 'successful';
   const set = new Set(runs.map((run) => run.outcome));
   return set.size === 1 ? (runs[0].outcome as MachineJob['outcome']) : 'partial_failure';
 };
@@ -953,6 +967,8 @@ function notificationSettings() {
     key: null,
     name,
     description: `${name} messages.`,
+    nameDe: '',
+    descriptionDe: '',
     basis,
     textVersion: 1,
     granted,
@@ -1174,6 +1190,7 @@ export async function installMachinesJobsApi(page: Page, world: World = createWo
         : (request.postDataJSON() as Record<string, unknown>);
     let match: RegExpMatchArray | null;
 
+    if (path === '/api/v1/auth/devices') return ok(route, { items: [] });
     if (path === '/api/v1/auth/activity' && method === 'POST')
       return ok(route, currentUser(world.permissions, world.restriction).session);
     // The header bell polls the unread count on every page.
@@ -1213,7 +1230,8 @@ export async function installMachinesJobsApi(page: Page, world: World = createWo
     if (path === '/api/v1/billing-parties') return ok(route, { items: [customer] });
     if (path === '/api/v1/machine-job-operators') return ok(route, { items: [operator] });
     if (path === '/api/v1/organizations') return ok(route, pageOf([organization]));
-    if (path === '/api/v1/pricing-role-groups') return ok(route, { items: [] });
+    if (path === '/api/v1/pricing-members') return ok(route, { roles: [], organizationKinds: [], organizations: [] });
+    if (path === '/api/v1/price-list.pdf') return route.fulfill({ contentType: 'application/pdf', body: priceListPdf });
     if (path === '/api/v1/pricing-groups') return ok(route, { items: [pricingGroup] });
 
     // Machines
@@ -1236,6 +1254,7 @@ export async function installMachinesJobsApi(page: Page, world: World = createWo
     if (path.match(/^\/api\/v1\/machines\/([^/]+)\/printer\/live-status$/)) return notFound(route);
     // No printer reports live status in this world, so no slot reads a spool tag either.
     if (path === '/api/v1/printers/detected-spool-tags' && method === 'GET') return ok(route, { items: [] });
+    if (path === '/api/v1/filament-spools/unregistered' && method === 'GET') return ok(route, { items: [] });
     if (path === '/api/v1/invoicing/wiref-settings' && method === 'GET')
       return ok(route, {
         enabled: false,
@@ -1726,6 +1745,14 @@ export async function installMachinesJobsApi(page: Page, world: World = createWo
       return notFound(route);
 
     // Machines › Printers and the printer setup page (see printerMock below).
+    const careResponse = careMock(world.care, world.machines, method, path, params);
+    if (careResponse) {
+      return route.fulfill({
+        status: careResponse.status ?? 200,
+        contentType: 'application/json',
+        body: careResponse.body === undefined ? undefined : JSON.stringify(careResponse.body),
+      });
+    }
     const printerResponse = printerMock(world, method, path, params, body);
     if (printerResponse) return ok(route, printerResponse.body, printerResponse.status);
 

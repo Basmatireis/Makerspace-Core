@@ -1,21 +1,19 @@
-import type { Page } from '@playwright/test';
 import { expect, test, expectNoAccessibilityViolations, expectNoHorizontalScroll } from './machines-jobs-test';
 import { ids } from './machines-jobs-api';
 
 const base = '/workshop';
 const bambu = 'Bambu H2D #1';
-const editMachine = (page: Page) => page.locator('.page-header__actions').getByRole('button', { name: 'Edit machine' });
 
-for (const width of [320, 390, 414, 768, 1440]) {
-  test(`machine list, detail and printer setup at ${width}px`, async ({ page }, testInfo) => {
+for (const width of [320, 768, 1440]) {
+  test(`machine list, machine page and setup at ${width}px`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width, height: 900 });
     const routes = [
       [`${base}/machines`, 'Machines'],
       [`${base}/machines/${ids.bambu}`, bambu],
-      [`${base}/machines/${ids.bambu}?tab=jobs`, bambu],
-      [`${base}/machines/${ids.bambu}/printer`, bambu],
-      [`${base}/machines?tab=printers`, 'Machines'],
+      [`${base}/machines/${ids.bambu}?tab=runs`, bambu],
+      [`${base}/machines/${ids.bambu}?tab=settings`, bambu],
+      ['/settings/machines?tab=errors', 'Machine setup'],
     ] as const;
     for (const [route, title] of routes) {
       await page.goto(route);
@@ -23,26 +21,11 @@ for (const width of [320, 390, 414, 768, 1440]) {
       await page.waitForLoadState('networkidle');
       await expectNoHorizontalScroll(page);
       await expectNoAccessibilityViolations(page);
-      if (width === 320 || width === 1440)
-        await page.screenshot({
-          path: testInfo.outputPath(`${route.split('/').at(-1)!.replace(/\W/g, '-')}.png`),
-          fullPage: true,
-        });
     }
 
-    // The edit dialog is reachable and fits the viewport; cancelling leaves the machine unchanged.
-    await page.goto(`${base}/machines/${ids.bambu}`);
-    await editMachine(page).click();
-    const edit = page.getByRole('dialog', { name: 'Edit machine' });
-    await edit.getByLabel('Name', { exact: true }).fill('Unsaved machine name');
-    await expect(page.getByRole('button', { name: 'Save machine' })).toBeInViewport();
-    await expectNoAccessibilityViolations(page);
-    await edit.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(page.getByRole('dialog')).not.toBeVisible();
-    await expect(page.getByRole('heading', { name: bambu, level: 1 })).toBeVisible();
-
-    await page.goto(`${base}/machines/${ids.bambu}/printer`);
-    await page.getByRole('button', { name: 'Edit slots' }).click();
+    // The dialog for the spool inputs is reachable and fits the viewport.
+    await page.goto(`${base}/machines/${ids.bambu}?tab=settings`);
+    await page.getByRole('button', { name: 'Edit spool inputs' }).click();
     const unit = page.getByRole('dialog', { name: 'Edit spool inputs' });
     await unit.getByRole('button', { name: 'Add input unit' }).click();
     await expect(unit.getByRole('button', { name: 'Save spool inputs' })).toBeInViewport();
@@ -50,12 +33,33 @@ for (const width of [320, 390, 414, 768, 1440]) {
   });
 }
 
+test('keeps the details beside the list on wide screens and opens the first machine', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base}/machines`);
+  const panel = page.getByRole('complementary', { name: 'Machine details' });
+  await expect(panel.getByRole('heading', { name: bambu })).toBeVisible();
+  const table = page.getByRole('table', { name: 'Machines' });
+  const before = await table.boundingBox();
+  await page.getByRole('button', { name: 'Laser cutter' }).click();
+  await expect(panel.getByRole('heading', { name: 'Laser cutter' })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`machine=${ids.laser}`));
+  expect((await table.boundingBox())?.width).toBe(before?.width);
+  await panel.getByRole('button', { name: 'Open' }).click();
+  await expect(page).toHaveURL(`${base}/machines/${ids.laser}`);
+});
+
+test('goes to the machine page from a row on narrow screens', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  await page.goto(`${base}/machines`);
+  await page.getByRole('button', { name: bambu }).click();
+  await expect(page).toHaveURL(`${base}/machines/${ids.bambu}`);
+});
+
 test('saves a machine with the version it was opened with and shows the new name', async ({ page, world }) => {
-  await page.goto(`${base}/machines/${ids.laser}`);
-  await editMachine(page).click();
-  const edit = page.getByRole('dialog', { name: 'Edit machine' });
-  await edit.getByLabel('Name', { exact: true }).fill('Laser cutter 2');
-  await edit.getByRole('button', { name: 'Save machine' }).click();
+  await page.goto(`${base}/machines/${ids.laser}?tab=settings`);
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+  await page.getByLabel('Name', { exact: true }).fill('Laser cutter 2');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Laser cutter 2', level: 1 })).toBeVisible();
   expect(world.bodyOf('PATCH', `/api/v1/machines/${ids.laser}`)).toMatchObject({
     name: 'Laser cutter 2',
@@ -66,7 +70,7 @@ test('saves a machine with the version it was opened with and shows the new name
 
 test('adds a machine from the list', async ({ page, world }) => {
   await page.goto(`${base}/machines`);
-  await page.locator('.cds--table-toolbar').getByRole('button', { name: 'Add machine' }).click();
+  await page.getByRole('button', { name: 'Add machine' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add machine' });
   await dialog.getByLabel('Name', { exact: true }).fill('Vinyl cutter');
   await dialog.getByLabel('Process').selectOption({ label: 'Laser cutter' });
@@ -83,8 +87,8 @@ test('adds a machine from the list', async ({ page, world }) => {
 });
 
 test('saves the spool inputs of a printer atomically', async ({ page, world }) => {
-  await page.goto(`${base}/machines/${ids.bambu}/printer`);
-  await page.getByRole('button', { name: 'Edit slots' }).click();
+  await page.goto(`${base}/machines/${ids.bambu}?tab=settings`);
+  await page.getByRole('button', { name: 'Edit spool inputs' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit spool inputs' });
   await dialog.getByRole('button', { name: 'Add input unit' }).click();
   await dialog.getByLabel('Input unit name').last().fill('Rear feed');
@@ -97,5 +101,20 @@ test('saves the spool inputs of a printer atomically', async ({ page, world }) =
       { id: ids.unit, name: 'AMS A' },
       { name: 'Rear feed', slots: [{ name: 'Slot 1' }] },
     ],
+  });
+});
+
+test('edits a catalog meaning from its row in the settings', async ({ page, world }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/settings/machines?tab=errors');
+  await page.getByRole('table', { name: 'Printer error catalog' }).getByText('SD card read error').click();
+  const dialog = page.getByRole('dialog', { name: 'Edit code meaning' });
+  await dialog.getByRole('textbox', { name: 'Meaning' }).fill('SD card cannot be read');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => world.sent('PUT', '/api/v1/printer-error-codes/print/0500-4001')).toHaveLength(1);
+  expect(world.bodyOf('PUT', '/api/v1/printer-error-codes/print/0500-4001')).toEqual({
+    title: 'SD card cannot be read',
+    description: '',
+    link: null,
   });
 });

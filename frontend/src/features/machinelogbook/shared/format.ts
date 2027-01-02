@@ -20,9 +20,6 @@ export const formatDuration = (seconds: number) => {
   return h ? `${h} h ${m} min` : `${m} min`;
 };
 
-export const formatHours = (seconds: number) =>
-  `${new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 }).format(seconds / 3600)} h`;
-
 export function formatRelative(value: string) {
   const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60_000);
   if (minutes < 1) return 'just now';

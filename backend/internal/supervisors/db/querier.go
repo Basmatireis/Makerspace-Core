@@ -6,10 +6,15 @@ package supervisorsdb
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 type Querier interface {
-	// Everyone with the supervisor or trainee membership, with the names of their extra roles.
+	// A person ListStaffingPeople lists; no row for everyone else.
+	GetStaffingPerson(ctx context.Context, id uuid.UUID) (GetStaffingPersonRow, error)
+	// Everyone with the supervisor or trainee membership, and visitors whose latest room access entry says they still have
+	// access, with the names of their extra roles and working groups.
 	ListStaffingPeople(ctx context.Context) ([]ListStaffingPeopleRow, error)
 }
 

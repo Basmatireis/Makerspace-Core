@@ -2,7 +2,6 @@ import './organizations.scss';
 import { useState } from 'react';
 import {
   Button,
-  ComboBox,
   InlineNotification,
   Link as CarbonLink,
   Select,
@@ -18,10 +17,10 @@ import {
   Toggle,
 } from '@carbon/react';
 import { Add, TrashCan } from '@carbon/icons-react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useParams } from 'react-router-dom';
-import type { Organization, OrganizationKind } from '../../api/generated/models';
+import type { BillingParty, Organization, OrganizationKind, OrganizationMember } from '../../api/generated/models';
 import {
   addOrganizationMember,
   removeOrganizationMember,
@@ -35,13 +34,14 @@ import { PageShell } from '../../app/PageShell';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { machineLogbookKeys, pricingQuery } from '../machinelogbook/queries';
-import { matchesName } from '../machinelogbook/dialogs/jobFormHelpers';
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { DeleteOrganizationModal } from './DeleteOrganizationModal';
 import { organizationKindLabels, organizationKinds, organizationPaths } from './presentation';
+import { billingPartySource } from '../machinelogbook/queries';
+import { PersonLine } from '../users/PersonLine';
+import { PersonPicker } from '../users/PersonPicker';
 import {
-  memberCandidatesQuery,
   organizationKeys,
   organizationMembersQuery,
   organizationQuery,
@@ -348,35 +348,35 @@ function PricingGroupSection({
   );
   return (
     <DetailSection
-      title="Pricing group"
-      description="Jobs for this organization are priced from this group unless a job overrides it."
+      title="Price group"
+      description="Which group a kind of organization pays is set under Inventory, Price groups. Choose a group only for an exception."
     >
       {canRead && pricing.data ? (
         <Select
           id="organization-pricing-group"
-          labelText="Pricing group"
+          labelText="Price group"
           value={organization.pricingGroup?.id ?? ''}
           disabled={!canManage || mutation.isPending}
           onChange={(event) => mutation.mutate(event.target.value)}
         >
-          <SelectItem value="" text="Use global default" />
+          <SelectItem value="" text="As its kind of organization" />
           {groups.map((group) => (
             <SelectItem key={group.id} value={group.id} text={group.name} />
           ))}
         </Select>
       ) : (
-        <p>{organization.pricingGroup?.name ?? 'Global default'}</p>
+        <p>{organization.pricingGroup?.name ?? 'As its kind of organization'}</p>
       )}
       {canRead && pricing.isError && (
         <InlineNotification
           kind="warning"
           lowContrast
           hideCloseButton
-          title="Pricing groups unavailable"
+          title="Price groups unavailable"
           subtitle="The current group is shown but cannot be changed right now."
         />
       )}
-      {mutation.isError && saveFailed('Pricing group not saved')}
+      {mutation.isError && saveFailed('Price group not saved')}
     </DetailSection>
   );
 }
@@ -392,24 +392,16 @@ function MembersSection({
 }) {
   const refresh = useRefreshOrganization();
   const members = useQuery(organizationMembersQuery(organization.id));
-  const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<{ id: string; displayName: string } | null>(null);
-  const candidates = useQuery({
-    ...memberCandidatesQuery(search),
-    enabled: canManage,
-    placeholderData: keepPreviousData,
-  });
+  const [selected, setSelected] = useState<BillingParty | null>(null);
   const memberIds = new Set((members.data?.items ?? []).map((member) => member.personId));
-  const people = (candidates.data?.items ?? []).filter((party) => party.kind === 'person' && !memberIds.has(party.id));
   const add = useMutation({
     mutationFn: (personId: string) => addOrganizationMember(organization.id, { personId }),
     onSuccess: async () => {
       setSelected(null);
-      setSearch('');
       await refresh();
     },
   });
-  const [removing, setRemoving] = useState<{ id: string; displayName: string } | null>(null);
+  const [removing, setRemoving] = useState<OrganizationMember | null>(null);
   const remove = useMutation({
     mutationFn: (personId: string) => removeOrganizationMember(organization.id, personId),
     onSuccess: () => setRemoving(null),
@@ -458,7 +450,7 @@ function MembersSection({
                           iconDescription={`Remove ${member.displayName}`}
                           tooltipPosition="left"
                           disabled={remove.isPending}
-                          onClick={() => setRemoving({ id: member.personId, displayName: member.displayName })}
+                          onClick={() => setRemoving(member)}
                         />
                       </StructuredListCell>
                     )}
@@ -471,18 +463,14 @@ function MembersSection({
       </QueryBoundary>
       {canManage && (
         <div className="organization-member-add">
-          <ComboBox
+          <PersonPicker<BillingParty>
             id="organization-member-search"
             titleText="Add person"
-            placeholder="Search people"
-            items={people}
-            itemToString={(item) => item?.displayName ?? ''}
-            shouldFilterItem={matchesName}
-            selectedItem={selected}
-            onInputChange={setSearch}
-            onChange={({ selectedItem }) =>
-              setSelected(selectedItem ? { id: selectedItem.id, displayName: selectedItem.displayName } : null)
-            }
+            placeholder="Search by name or e-mail"
+            source={billingPartySource}
+            accepts={(party) => party.kind === 'person' && !memberIds.has(party.id)}
+            value={selected}
+            onChange={setSelected}
           />
           <Button
             renderIcon={Add}
@@ -492,15 +480,6 @@ function MembersSection({
             Add person
           </Button>
         </div>
-      )}
-      {candidates.isError && (
-        <InlineNotification
-          kind="warning"
-          lowContrast
-          hideCloseButton
-          title="People search unavailable"
-          subtitle="Try again in a moment."
-        />
       )}
       {add.isError && (
         <InlineNotification
@@ -522,8 +501,9 @@ function MembersSection({
           setRemoving(null);
           remove.reset();
         }}
-        onConfirm={() => removing && remove.mutate(removing.id)}
+        onConfirm={() => removing && remove.mutate(removing.personId)}
       >
+        {removing && <PersonLine person={removing} personId={removing.personId} />}
         <p>{removing?.displayName} is no longer listed as a person of this organization.</p>
       </DestructiveActionDialog>
     </DetailSection>
@@ -564,7 +544,7 @@ export function OrganizationDetailPage() {
           </Tag>
         )
       }
-      breadcrumbs={[{ label: 'Directory' }, { label: 'Organizations', to: organizationPaths.list() }]}
+      breadcrumbs={[{ label: 'Organizations', to: organizationPaths.list() }]}
     >
       <QueryBoundary query={query} errorMessage="The organization could not be loaded.">
         {(data) => (

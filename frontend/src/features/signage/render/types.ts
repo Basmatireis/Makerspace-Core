@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import type {
   SignagePlayerCalendar,
   SignagePlayerTimelapse,
+  SignagePlayerTodo,
+  SignagePosterText,
   SignageScene,
   SignageTone,
 } from '../../../api/generated/models';
@@ -30,6 +32,8 @@ export type RenderMachine = {
   remainingMinutes: number | null;
   /** True when the status is older than the live-data TTL; the widget then shows "Status unknown". */
   stale: boolean;
+  /** In maintenance or out of order; absent counts as usable. */
+  outOfService?: boolean;
 };
 
 /** A machine counts as printing while a job is prepared, running or paused. */
@@ -39,9 +43,15 @@ export const isPrinting = (machine: Pick<RenderMachine, 'state' | 'stale'>) =>
 /** An announcement already rendered to text (see engine/announcements.ts or the live response). */
 export type RenderAnnouncement = {
   id: string;
-  templateId: string;
+  /** Null for an announcement without a template (docs/announcements.md); it matches every filter. */
+  templateId: string | null;
+  /** How it lies over a scene that has no place for it; absent for one from a template, which needs its widget. */
+  showAs?: 'banner' | 'card' | 'full' | null;
   tone: SignageTone;
   title: string;
+  /** The English texts, for a screen that does not alternate; `title` and `body` are in the language on turn. */
+  titleEn?: string | null;
+  bodyEn?: string | null;
   /** Placeholder values are already escaped for `bodyFormat`. */
   body: string;
   /** Absent means plain. */
@@ -65,6 +75,9 @@ export type RenderTimelapse = Pick<
   'runId' | 'machineId' | 'machineName' | 'endedAt' | 'printSeconds' | 'sha256' | 'url'
 >;
 
+/** A to-do of the whole makerspace; one just ticked off still comes along for a moment. */
+export type RenderTodo = SignagePlayerTodo;
+
 export type RenderData = {
   /** Epoch milliseconds; drives clocks, slideshows, rotation. */
   now: number;
@@ -80,10 +93,16 @@ export type RenderData = {
   calendar?: SignagePlayerCalendar | null;
   /** Clips for timelapse widgets; null or absent shows only the widget's style box. */
   timelapses?: readonly RenderTimelapse[] | null;
+  /** To-dos for the workshop screen, soonest first. */
+  todos?: readonly RenderTodo[] | null;
   /** The URL a clip plays from; null skips the clip (the player has not cached it yet). Absent plays nothing. */
   timelapseUrl?: (clip: RenderTimelapse) => string | null;
   /** Asset id to URL; null when the asset is unknown (it renders as a placeholder). */
   assetUrl: (assetId: string) => string | null;
+  /** The images of a media folder, for a slideshow or poster in a draft; a publication lists them itself. */
+  folderImages?: (folderId: string) => string[];
+  /** The caption of a folder's image, for a poster in a draft; a publication lists them itself. */
+  imageCaption?: (assetId: string) => SignagePosterText | null;
   /** Asset id to name; fonts are registered under their asset name, so CSS can use it as `font-family`. */
   assetName?: (assetId: string) => string | null;
   /** The live picture of a machine's camera (the player's camera source); null keeps the neutral frame. */

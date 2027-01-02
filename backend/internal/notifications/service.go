@@ -3,7 +3,6 @@ package notifications
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
@@ -18,6 +17,11 @@ type MailService interface {
 
 type ApplicationNameProvider interface {
 	ApplicationName(context.Context) string
+}
+
+// LogoProvider is optionally implemented by the ApplicationNameProvider. When present, mails carry the logo with them.
+type LogoProvider interface {
+	DocumentMark(context.Context) branding.DocumentMark
 }
 
 // EmailIdentityProvider is optionally implemented by the ApplicationNameProvider. When present, the
@@ -73,19 +77,7 @@ func (s *Service) Send(ctx context.Context, notification Notification) error {
 	}
 }
 
-func (s *Service) SendSurveyInvitation(ctx context.Context, to, title, token string, expiresAt time.Time) error {
-	name := s.applicationName(ctx)
-	return s.SendBranded(ctx, to, name+": "+title, Content{
-		Heading:    title,
-		Paragraphs: []string{"We would value your feedback."},
-		Action:     &Action{Label: "Open the survey", URL: s.mail.BaseURL(ctx) + "/survey/" + token},
-		Footnote: fmt.Sprintf(
-			"Please respond before %s. The response is stored separately from this delivery record when the survey is anonymous.",
-			formatDateTime(expiresAt),
-		),
-	})
-}
-
+// viennaLocation is the time zone mails write times in.
 var viennaLocation = func() *time.Location {
 	location, err := time.LoadLocation("Europe/Vienna")
 	if err != nil {
@@ -93,10 +85,6 @@ var viennaLocation = func() *time.Location {
 	}
 	return location
 }()
-
-func formatDateTime(value time.Time) string {
-	return value.In(viennaLocation).Format("02.01.2006 15:04")
-}
 
 // NewService returns the notification service. names may be nil; messages then use the
 // default application name.
@@ -145,7 +133,8 @@ func (s *Service) branding(ctx context.Context) Branding {
 		return link
 	}
 	result.OrganizationName = identity.OrganizationName
-	result.PrimaryColor = identity.PrimaryColor
+	result.PrimaryColor, result.SecondaryColor = identity.Colors.Primary, identity.Colors.Secondary
+	result.AccentColor, result.BackgroundColor = identity.Colors.Accent, identity.Colors.Background
 	if identity.LogoPath != "" {
 		result.LogoURL = absolute(identity.LogoPath, strings.HasPrefix(identity.LogoPath, "/"))
 	}
@@ -193,123 +182,6 @@ func (s *Service) SendBrandedCC(
 	)
 }
 
-// fragmentLink builds a landing-page link that carries the email address and one-time code in the
-// URL fragment. Fragments are not sent to servers, so the code stays out of access logs.
-func (s *Service) fragmentLink(ctx context.Context, path, email, code string) string {
-	return s.mail.BaseURL(ctx) + path + "#email=" + url.QueryEscape(email) + "&code=" + url.QueryEscape(code)
-}
-
-func (s *Service) SendPasswordReset(ctx context.Context, to, code string, expiresAt time.Time) error {
-	name := s.applicationName(ctx)
-	return s.SendBranded(ctx, to, name+" password reset code", Content{
-		Heading: "Reset your password",
-		Paragraphs: []string{
-			fmt.Sprintf("We received a request to reset the password of your %s account.", name),
-			"Select the button to choose a new password. If the button does not fill in the code for you, enter the code below on the reset page.",
-		},
-		Action: &Action{Label: "Choose a new password", URL: s.fragmentLink(ctx, "/reset-password", to, code)},
-		Code:   code,
-		Footnote: fmt.Sprintf(
-			"The code expires at %s. If you did not request this, ignore this message.",
-			formatDateTime(expiresAt),
-		),
-	})
-}
-
-func (s *Service) SendInvitation(ctx context.Context, to, code string, expiresAt time.Time) error {
-	name := s.applicationName(ctx)
-	return s.SendBranded(ctx, to, "Your "+name+" invitation", Content{
-		Heading: "You are invited to " + name,
-		Paragraphs: []string{
-			"Select the button to choose your password and finish setting up your account. If the code is not filled in for you, enter the code below.",
-		},
-		Action:   &Action{Label: "Accept invitation", URL: s.fragmentLink(ctx, "/complete-invitation", to, code)},
-		Code:     code,
-		Footnote: fmt.Sprintf("The invitation code expires at %s.", formatDateTime(expiresAt)),
-	})
-}
-
-func (s *Service) SendEmailVerification(ctx context.Context, to, code string, expiresAt time.Time) error {
-	name := s.applicationName(ctx)
-	return s.SendBranded(ctx, to, "Verify your "+name+" email", Content{
-		Heading:    "Verify your email address",
-		Paragraphs: []string{"Select the button to verify your login email. If the code is not filled in for you, enter the code below."},
-		Action:     &Action{Label: "Verify email", URL: s.fragmentLink(ctx, "/verify-email", to, code)},
-		Code:       code,
-		Footnote:   fmt.Sprintf("The code expires at %s.", formatDateTime(expiresAt)),
-	})
-}
-
-// SendEmailLoginCode mails a one-time sign-in code. It carries no link: the code is typed where it was requested,
-// on the sign-in page or at a kiosk.
-func (s *Service) SendEmailLoginCode(ctx context.Context, to, code string, expiresAt time.Time) error {
-	name := s.applicationName(ctx)
-	return s.SendBranded(ctx, to, "Your "+name+" sign-in code", Content{
-		Heading:    "Your sign-in code",
-		Paragraphs: []string{fmt.Sprintf("Enter this code to sign in to %s or to check in or out at the kiosk.", name)},
-		Code:       code,
-		Footnote: fmt.Sprintf(
-			"The code is valid until %s and works once. If you did not request it, ignore this message.",
-			formatDateTime(expiresAt),
-		),
-	})
-}
-
-// SendKioskEmailCode mails the one-time code that checks a person in or out at a kiosk; it does not sign in on the web.
-func (s *Service) SendKioskEmailCode(ctx context.Context, to, code string, expiresAt time.Time) error {
-	name := s.applicationName(ctx)
-	return s.SendBranded(ctx, to, "Your "+name+" kiosk code", Content{
-		Heading:    "Your kiosk code",
-		Paragraphs: []string{fmt.Sprintf("Enter this code at the %s kiosk to check in or out.", name)},
-		Code:       code,
-		Footnote: fmt.Sprintf(
-			"The code is valid until %s. If you are not at the kiosk right now, ignore this message.",
-			formatDateTime(expiresAt),
-		),
-	})
-}
-
-// SendWebsiteSignInLink mails the link that signs a visitor in on the public website.
-func (s *Service) SendWebsiteSignInLink(ctx context.Context, to, link string, expiresAt time.Time) error {
-	name := s.applicationName(ctx)
-	return s.SendBranded(ctx, to, "Sign in to your account at "+name, Content{
-		Heading:    "Sign in to your account",
-		Paragraphs: []string{"Open this link on the device where you want to be signed in."},
-		Action:     &Action{Label: "Sign in", URL: link},
-		Footnote: fmt.Sprintf(
-			"The link is valid until %s and works once. If you did not request it, ignore this message.",
-			formatDateTime(expiresAt),
-		),
-	})
-}
-
-// SendRegistrationEmailCode mails the code with which a person whose address is no account's login email registers as
-// a visitor at the kiosk where they typed it.
-func (s *Service) SendRegistrationEmailCode(ctx context.Context, to, code string, expiresAt time.Time) error {
-	name := s.applicationName(ctx)
-	return s.SendBranded(ctx, to, "Your registration code for "+name, Content{
-		Heading: "Your registration code",
-		Paragraphs: []string{
-			fmt.Sprintf("Welcome! Enter this code at the kiosk to register as a visitor at %s.", name),
-			"Afterwards you check in and sign in with a code that we send to this address.",
-		},
-		Code: code,
-		Footnote: fmt.Sprintf(
-			"The code is valid until %s and works only at the kiosk where you entered your address. "+
-				"If you are not registering right now, ignore this message.",
-			formatDateTime(expiresAt),
-		),
-	})
-}
-
-// SendSecurityNotice sends a security notification. Text paragraphs are separated by blank lines.
-func (s *Service) SendSecurityNotice(ctx context.Context, to, subject, text string) error {
-	name := s.applicationName(ctx)
-	subject = strings.ReplaceAll(subject, "Makerspace", name)
-	text = strings.ReplaceAll(text, "Makerspace", name)
-	return s.SendBranded(ctx, to, subject, Content{Heading: subject, Paragraphs: textParagraphs(text)})
-}
-
 func textParagraphs(text string) []string {
 	var paragraphs []string
 	for _, paragraph := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n\n") {
@@ -318,4 +190,21 @@ func textParagraphs(text string) []string {
 		}
 	}
 	return paragraphs
+}
+
+// SendMail sends a mail in the makerspace's design.
+func (s *Service) SendMail(ctx context.Context, to string, mail Mail) error {
+	message := s.RenderMail(ctx, mail)
+	message.To = to
+	return s.mail.Send(ctx, message)
+}
+
+// RenderMail renders a mail with the configured branding; the message has no recipient yet.
+func (s *Service) RenderMail(ctx context.Context, mail Mail) mailservice.Message {
+	brand := s.branding(ctx)
+	if provider, ok := s.names.(LogoProvider); ok {
+		brand.Logo = logoImage(provider.DocumentMark(ctx).Logo)
+	}
+	text, htmlBody, images := RenderMail(brand, mail)
+	return mailservice.Message{Subject: mail.Subject, Text: text, HTML: htmlBody, Inline: images}
 }

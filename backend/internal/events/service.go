@@ -31,6 +31,7 @@ type Service struct {
 	location *time.Location
 	limiter  *signupLimiter
 	mailer   Mailer
+	accounts Accounts
 	notifier InvitationNotifier
 }
 

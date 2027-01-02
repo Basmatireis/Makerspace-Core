@@ -1,16 +1,16 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { SideNavDivider, SideNavItems, SideNavLink, SideNavMenu, SideNavMenuItem } from '@carbon/react';
 import {
+  Bullhorn,
   Calendar,
   ChartBar,
+  Collaborate,
   Dashboard,
   DocumentSecurity,
-  Earth,
   Help,
   Information,
   Policy,
   Receipt,
-  Screen,
   Settings,
   Tools,
   UserMultiple,
@@ -18,8 +18,9 @@ import {
 import type { CurrentUser, PublicLegalLinks } from '../api/generated/models';
 import { Link, useLocation } from 'react-router-dom';
 import { canAccessOpenDays, canAccessSettings, hasAnyPermission, hasPermission } from '../features/auth/permissions';
+import { ANNOUNCEMENT_PERMISSIONS } from '../features/announcements/permissions';
 
-type NavigationGroupId = 'operations' | 'people' | 'workshop' | 'sales' | 'signage' | 'website' | 'working-groups';
+type NavigationGroupId = 'workshop' | 'sales' | 'open-days-events' | 'people' | 'working-groups' | 'communication';
 
 interface NavigationItem {
   label: string;
@@ -84,20 +85,14 @@ function NavigationGroup({ id, title, icon, items, active, pathname, onNavigate 
 
 function activeGroupForPath(pathname: string): NavigationGroupId | null {
   if (pathname.startsWith('/open-days') || pathname.startsWith('/events') || pathname.startsWith('/attendance'))
-    return 'operations';
-  if (pathname.startsWith('/people') || pathname.startsWith('/organizations') || pathname.startsWith('/notifications'))
-    return 'people';
+    return 'open-days-events';
+  if (pathname.startsWith('/people') || pathname.startsWith('/organizations')) return 'people';
   if (pathname.startsWith('/workshop')) return 'workshop';
-  if (
-    pathname.startsWith('/orders') ||
-    pathname.startsWith('/payments') ||
-    pathname.startsWith('/pricing') ||
-    pathname.startsWith('/external-invoicing')
-  )
+  if (pathname.startsWith('/orders') || pathname.startsWith('/payments') || pathname.startsWith('/external-invoicing'))
     return 'sales';
-  if (pathname.startsWith('/signage')) return 'signage';
-  if (pathname.startsWith('/website')) return 'website';
   if (pathname.startsWith('/working-groups')) return 'working-groups';
+  if (pathname.startsWith('/announcements') || pathname.startsWith('/website') || pathname.startsWith('/signage'))
+    return 'communication';
   return null;
 }
 
@@ -105,19 +100,19 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
   const { pathname } = useLocation();
   const activeGroup = activeGroupForPath(pathname);
 
-  const operations: NavigationItem[] = [];
+  const openDaysAndEvents: NavigationItem[] = [];
   if (canAccessOpenDays(currentUser)) {
-    operations.push({ label: 'Open Days', to: '/open-days', active: pathname.startsWith('/open-days') });
+    openDaysAndEvents.push({ label: 'Open Days', to: '/open-days', active: pathname.startsWith('/open-days') });
   }
   if (hasAnyPermission(currentUser, ['events.read', 'events.manage', 'events.staffing.manage', 'events.assign'])) {
-    operations.push({
+    openDaysAndEvents.push({
       label: 'Events',
       to: '/events',
       active: pathname === '/events' || pathname.startsWith('/events/'),
     });
   }
   if (hasAnyPermission(currentUser, ['attendance.read', 'attendance.assist', 'attendance.statistics.read'])) {
-    operations.push({ label: 'Attendance', to: '/attendance', active: pathname.startsWith('/attendance') });
+    openDaysAndEvents.push({ label: 'Attendance', to: '/attendance', active: pathname.startsWith('/attendance') });
   }
 
   const people: NavigationItem[] = [];
@@ -128,29 +123,21 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
       active: pathname === '/people' || (pathname.startsWith('/people/') && !pathname.startsWith('/people/staffing')),
     });
   }
-  if (hasPermission(currentUser, 'organizations.read')) {
-    people.push({ label: 'Organizations', to: '/organizations', active: pathname.startsWith('/organizations') });
-  }
   if (hasPermission(currentUser, 'supervisor_dashboard.read')) {
     people.push({ label: 'Staffing', to: '/people/staffing', active: pathname.startsWith('/people/staffing') });
   }
-
-  if (hasPermission(currentUser, 'notifications.send')) {
-    people.push({
-      label: 'Messages',
-      to: '/notifications/messages',
-      active: pathname.startsWith('/notifications'),
-    });
+  if (hasPermission(currentUser, 'organizations.read')) {
+    people.push({ label: 'Organizations', to: '/organizations', active: pathname.startsWith('/organizations') });
   }
 
   const workshop: NavigationItem[] = [];
   const workshopPages = [
-    ['Jobs', 'jobs', 'machine_jobs.read'],
-    ['Machines', 'machines', 'machines.read'],
-    ['Inventory', 'inventory', 'inventory.read'],
+    ['Jobs', 'jobs', ['machine_jobs.read']],
+    ['Machines', 'machines', ['machines.read']],
+    ['Inventory', 'inventory', ['inventory.read', 'pricing.read']],
   ] as const;
-  for (const [label, segment, permission] of workshopPages) {
-    if (hasPermission(currentUser, permission)) {
+  for (const [label, segment, permissions] of workshopPages) {
+    if (hasAnyPermission(currentUser, permissions)) {
       const to = `/workshop/${segment}`;
       workshop.push({ label, to, active: pathname.startsWith(to) });
     }
@@ -163,53 +150,24 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
   if (hasPermission(currentUser, 'payments.read')) {
     sales.push({ label: 'Payments', to: '/payments', active: pathname.startsWith('/payments') });
   }
-  if (hasPermission(currentUser, 'pricing.read')) {
-    sales.push({ label: 'Pricing', to: '/pricing', active: pathname.startsWith('/pricing') });
-  }
 
-  const signage: NavigationItem[] = [];
+  const communication: NavigationItem[] = [];
+  if (hasAnyPermission(currentUser, ANNOUNCEMENT_PERMISSIONS)) {
+    communication.push({ label: 'Announcements', to: '/announcements', active: pathname === '/announcements' });
+  }
+  if (hasPermission(currentUser, 'website.read')) {
+    communication.push({ label: 'Articles', to: '/website/posts', active: pathname.startsWith('/website') });
+  }
   const canReadSignage = hasPermission(currentUser, 'signage.read');
   if (canReadSignage) {
-    signage.push({
-      label: 'Displays',
+    communication.push({
+      label: 'Signage',
       to: '/signage',
-      active:
-        pathname === '/signage' || pathname.startsWith('/signage/displays') || pathname.startsWith('/signage/groups'),
+      active: pathname.startsWith('/signage') && !pathname.startsWith('/signage/media'),
     });
   }
-  if (canReadSignage || hasPermission(currentUser, 'signage.override')) {
-    signage.push({
-      label: 'Announcements',
-      to: '/signage/announcements',
-      active: pathname.startsWith('/signage/announcements'),
-    });
-  }
-  if (canReadSignage) {
-    signage.push({
-      label: 'Screens',
-      to: '/signage/content',
-      active: pathname.startsWith('/signage/content') || pathname.startsWith('/signage/scenes'),
-    });
-    signage.push({ label: 'Media', to: '/signage/media', active: pathname.startsWith('/signage/media') });
-  }
-
-  const website: NavigationItem[] = [];
-  if (hasPermission(currentUser, 'website.read')) {
-    const websitePages = [
-      ['Posts', 'posts'],
-      ['Notices', 'notices'],
-      ['Material', 'material'],
-      ['Devices', 'devices'],
-      ['Images & colours', 'images'],
-    ] as const;
-    for (const [label, segment] of websitePages) {
-      const to = `/website/${segment}`;
-      website.push({ label, to, active: pathname.startsWith(to) });
-    }
-  }
-  if (hasPermission(currentUser, 'website.connection.manage')) {
-    const to = '/website/connection';
-    website.push({ label: 'Connection', to, active: pathname.startsWith(to) });
+  if (canReadSignage || hasPermission(currentUser, 'website.read')) {
+    communication.push({ label: 'Media', to: '/signage/media', active: pathname.startsWith('/signage/media') });
   }
 
   const workingGroups: NavigationItem[] = [];
@@ -226,14 +184,9 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
     });
     const financeManager = hasPermission(currentUser, 'working_group_finances.manage');
     workingGroups.push({
-      label: 'Purchases',
-      to: '/working-groups/purchases',
-      active: pathname.startsWith('/working-groups/purchases'),
-    });
-    workingGroups.push({
-      label: 'Projects',
-      to: '/working-groups/projects',
-      active: pathname.startsWith('/working-groups/projects'),
+      label: 'Projects & purchases',
+      to: '/working-groups/spending',
+      active: pathname.startsWith('/working-groups/spending') || /^\/working-groups\/projects\/./.test(pathname),
     });
     if (financeManager) {
       workingGroups.push({
@@ -281,11 +234,10 @@ export function AppNavigation({ currentUser, legal, onNavigate }: AppNavigationP
         </SideNavLink>
         {renderGroup('workshop', 'Workshop', Tools, workshop)}
         {renderGroup('sales', 'Sales & payments', Receipt, sales)}
-        {renderGroup('operations', 'Operations', Calendar, operations)}
-        {renderGroup('working-groups', 'Working groups', UserMultiple, workingGroups)}
-        {renderGroup('signage', 'Signage', Screen, signage)}
-        {renderGroup('website', 'Website', Earth, website)}
-        {renderGroup('people', 'Directory', UserMultiple, people)}
+        {renderGroup('open-days-events', 'Open days & events', Calendar, openDaysAndEvents)}
+        {renderGroup('people', 'People', UserMultiple, people)}
+        {renderGroup('working-groups', 'Working groups', Collaborate, workingGroups)}
+        {renderGroup('communication', 'Communication', Bullhorn, communication)}
         {showAdministration && (
           <>
             <SideNavDivider />

@@ -27,11 +27,11 @@ describe('protected application routing', () => {
 
     renderRoute(<App />, '/dashboard');
 
-    const dashboardHeading = await screen.findByRole('heading', { name: 'Dashboard' });
-    expect(dashboardHeading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'wide');
+    await screen.findByRole('heading', { name: 'Dashboard' });
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'wide');
     expect(document.querySelector('.app-header__logo')).toHaveAttribute('src', '/brand/htumkr-symbol.png');
-    expect(document.querySelector('.header-account__name')).toHaveTextContent('Ada Lovelace');
-    expect(document.querySelector('.cds--header__action img.person-avatar')).toHaveAttribute(
+    expect(document.querySelector('.account-menu__name')).toHaveTextContent('Ada Lovelace');
+    expect(document.querySelector('[data-guide="header-profile"] img.person-avatar')).toHaveAttribute(
       'src',
       `/api/v1/people/${currentUser.person.id}/profile-image`,
     );
@@ -55,11 +55,11 @@ describe('protected application routing', () => {
   ])('allows settings navigation with only %s', async (permission, title) => {
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture([permission]))));
     renderRoute(<App />, '/settings');
-    const settingsHeading = await screen.findByRole('heading', { name: 'Settings' });
-    expect(settingsHeading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Directory' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'People' })).not.toBeInTheDocument();
   });
 
   it.each(['/settings/single-sign-on', '/settings/mail', '/settings/branding-legal'])(
@@ -98,6 +98,17 @@ describe('protected application routing', () => {
 
     expect(await screen.findByText('Some of your permissions need a second factor')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Confirm with second factor' })).toBeInTheDocument();
+  });
+
+  it('says that somebody without room access can only read and sign up', async () => {
+    server.use(
+      http.get('*/api/v1/auth/me', () => HttpResponse.json({ ...currentUserFixture(), roomAccessWithdrawn: true })),
+      http.get('*/api/v1/me/dashboard', () =>
+        HttpResponse.json({ person: { firstName: 'Ada', memberSince: '2025-01-01T00:00:00Z' } }),
+      ),
+    );
+    renderRoute(<App />, '/dashboard');
+    expect(await screen.findByText('You have no room access at the moment')).toBeInTheDocument();
   });
 
   it('redirects an anonymous visitor to sign in', async () => {
@@ -188,12 +199,12 @@ describe('protected application routing', () => {
     renderRoute(<App />, '/attendance');
 
     expect(await screen.findByRole('heading', { name: 'Attendance' })).toBeInTheDocument();
-    expect(await screen.findByText('12')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Currently here' })).not.toBeInTheDocument();
+    expect(await screen.findByText('checked in', { exact: false })).toHaveTextContent('1 checked in');
+    expect(screen.getByText('You can see how many people are here, not who they are.')).toBeInTheDocument();
     expect(visitRequests).toBe(0);
   });
 
-  it('promotes Directory without granting access to Settings', async () => {
+  it('shows People without granting access to Settings', async () => {
     server.use(
       http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture([PermissionId.peoplereadall]))),
       http.get('*/api/v1/people', () => HttpResponse.json({ items: [], page: 1, pageSize: 25, total: 0 })),
@@ -215,7 +226,7 @@ describe('protected application routing', () => {
 
     expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Directory' }));
+    await user.click(screen.getByRole('button', { name: 'People' }));
     expect(screen.getByRole('link', { name: 'Staffing' })).toHaveAttribute('href', '/people/staffing');
     expect(screen.queryByRole('link', { name: 'People' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument();
@@ -255,9 +266,11 @@ describe('protected application routing', () => {
       .getAllByRole('button')
       .map((button) => button.textContent?.trim());
     expect(
-      groupOrder.filter((name) => ['Workshop', 'Sales & payments', 'Operations', 'Directory'].includes(name ?? '')),
-    ).toEqual(['Workshop', 'Sales & payments', 'Operations', 'Directory']);
-    for (const group of ['Operations', 'Directory', 'Workshop', 'Sales & payments']) {
+      groupOrder.filter((name) =>
+        ['Workshop', 'Sales & payments', 'Open days & events', 'People'].includes(name ?? ''),
+      ),
+    ).toEqual(['Workshop', 'Sales & payments', 'Open days & events', 'People']);
+    for (const group of ['Open days & events', 'People', 'Workshop', 'Sales & payments']) {
       await user.click(within(navigation).getByRole('button', { name: group }));
     }
     for (const name of [
@@ -273,7 +286,6 @@ describe('protected application routing', () => {
       'Statistics',
       'Orders',
       'Payments',
-      'Pricing',
     ]) {
       expect(within(navigation).getByRole('link', { name })).toBeInTheDocument();
     }
@@ -283,7 +295,7 @@ describe('protected application routing', () => {
         .getAllByRole('link')
         .map((link) => link.getAttribute('href'))
         .filter((href) => ['/orders', '/payments', '/pricing', '/sales'].includes(href ?? '')),
-    ).toEqual(['/orders', '/payments', '/pricing']);
+    ).toEqual(['/orders', '/payments']);
     expect(within(navigation).queryByRole('link', { name: 'External invoicing' })).not.toBeInTheDocument();
     const workshop = within(navigation)
       .getAllByRole('link')
@@ -306,7 +318,7 @@ describe('protected application routing', () => {
     for (const name of ['Dashboard', 'Statistics', 'Settings', 'Audit Log', 'About', 'Imprint', 'Privacy policy']) {
       expect(within(navigation).getByRole('link', { name }).querySelector('svg')).toBeInTheDocument();
     }
-    for (const group of ['Operations', 'Directory', 'Workshop', 'Sales & payments']) {
+    for (const group of ['Open days & events', 'People', 'Workshop', 'Sales & payments']) {
       expect(within(navigation).getByRole('button', { name: group }).querySelectorAll('svg')).toHaveLength(2);
     }
   });
@@ -314,8 +326,8 @@ describe('protected application routing', () => {
   it('renders the About information page', async () => {
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture())));
     renderRoute(<App />, '/about');
-    expect(await screen.findByRole('heading', { name: 'About' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Software' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Software' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'About' })).toBeInTheDocument();
     expect(screen.getByText('Development build')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Apache License 2.0' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'third-party notices' })).toHaveAttribute(
@@ -353,7 +365,7 @@ describe('protected application routing', () => {
     renderRoute(<App />, '/settings');
     expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Devices & sessions' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Directory' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'People' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Roles' })).not.toBeInTheDocument();
   });
 
@@ -363,8 +375,8 @@ describe('protected application routing', () => {
       http.get('*/api/v1/open-day-periods', () => HttpResponse.json({ items: [] })),
     );
     renderRoute(<App />, '/open-days');
-    const openDaysHeading = await screen.findByRole('heading', { name: 'Open Days' });
-    expect(openDaysHeading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
+    await screen.findByText('No open days planned yet');
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(screen.getByRole('link', { name: 'Open Days' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New period' })).not.toBeInTheDocument();
   });
@@ -373,8 +385,8 @@ describe('protected application routing', () => {
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture())));
     renderRoute(<App />, '/missing-page');
 
-    const heading = await screen.findByRole('heading', { name: 'Page not found' });
-    expect(heading.closest('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
+    await screen.findByRole('heading', { name: 'Page not found' });
+    expect(document.querySelector('[data-page-shell]')).toHaveAttribute('data-page-width', 'standard');
     expect(document.querySelector('#main-content main')).not.toBeInTheDocument();
   });
 
@@ -397,6 +409,36 @@ describe('protected application routing', () => {
     expect(await screen.findByText('Sign out failed')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
     expect(queryClient.getQueryData(['private', 'sentinel'])).toEqual({ retained: true });
+  });
+});
+
+describe('account menu hints', () => {
+  function signedIn({ picture, labRules }: { picture: boolean; labRules: boolean }) {
+    const user = currentUserFixture();
+    user.person.profileImageRequired = picture;
+    user.person.profileImage = null;
+    user.laborordnungStatus = { ...user.laborordnungStatus, mode: 'warning', actionRequired: labRules };
+    server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(user)));
+    renderRoute(<App />, '/profile');
+  }
+
+  it.each([
+    { picture: true, labRules: false, hint: 'Picture missing' },
+    { picture: false, labRules: true, hint: 'Lab Rules not confirmed' },
+    { picture: true, labRules: true, hint: '2 things missing' },
+  ])('says on the closed menu and beside Profile: $hint', async ({ hint, ...missing }) => {
+    signedIn(missing);
+    const button = await screen.findByRole('button', { name: `Open profile menu for Ada Lovelace, ${hint}` });
+    expect(button.querySelector('.warning-icon')).toBeInTheDocument();
+
+    await userEvent.setup().click(button);
+    expect(within(screen.getByRole('navigation', { name: 'Your account' })).getByText(hint)).toBeInTheDocument();
+  });
+
+  it('shows no sign when nothing is missing', async () => {
+    signedIn({ picture: false, labRules: false });
+    const button = await screen.findByRole('button', { name: 'Open profile menu for Ada Lovelace' });
+    expect(button.querySelector('.warning-icon')).not.toBeInTheDocument();
   });
 });
 
@@ -465,7 +507,7 @@ describe('role protection UX', () => {
       [`/workshop/inventory/${id}`, `/workshop/inventory/materials/${id}`],
       ['/workshop/spools', '/workshop/inventory?tab=spools'],
       [`/workshop/spools/${id}`, `/workshop/inventory/spools/${id}`],
-      [`/workshop/machines/${id}?tab=printer`, `/workshop/machines/${id}/printer`],
+      [`/workshop/machines/${id}/printer`, `/workshop/machines/${id}`],
       ['/workshop/inventory/materials', '/workshop/inventory?tab=articles'],
       ['/workshop/inventory/spools', '/workshop/inventory?tab=spools'],
     ])('redirects the former URL %s to %s', async (from, to) => {
@@ -479,7 +521,7 @@ describe('role protection UX', () => {
       ['/machine-logbook/overview', '/workshop/jobs'],
       ['/machine-logbook/jobs?status=unassigned&q=bracket', '/workshop/jobs?status=unassigned&q=bracket'],
       [`/machine-logbook/jobs/runs/${id}`, `/workshop/jobs/runs/${id}`],
-      [`/machine-logbook/machines/${id}?tab=printer`, `/workshop/machines/${id}/printer`],
+      [`/machine-logbook/machines/${id}/printer`, `/workshop/machines/${id}`],
       ['/machine-logbook/inventory?tab=spools', '/workshop/inventory?tab=spools'],
       [`/machine-logbook/spools/${id}`, `/workshop/inventory/spools/${id}`],
       ['/machine-logbook/statistics?tab=money', '/statistics?tab=money'],

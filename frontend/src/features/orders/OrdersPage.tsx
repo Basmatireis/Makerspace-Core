@@ -1,23 +1,25 @@
+import { PagePlaceholder } from '../../app/PagePlaceholder';
+import { ErrorState } from '../../app/PageState';
 import { useMemo, useState } from 'react';
 import { Button } from '@carbon/react';
 import { Add, ArrowRight, ListChecked } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { ExternalInvoiceRequestState, Order } from '../../api/generated/models';
+import type { BillingParty, ExternalInvoiceRequestState, Order } from '../../api/generated/models';
 import { DetailPanel } from '../../app/components/DetailPanel';
-import { FuzzyComboBox } from '../../app/components/FuzzyComboBox';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
 import { DateInput } from '../../app/DateInput';
 import { PageShell } from '../../app/PageShell';
 import { RefLink } from '../../app/RefLink';
 import { RichNotification } from '../../app/RichNotification';
 import { PageSectionTabs } from '../machinelogbook/components/machineParts';
+import { billingPartySource } from '../machinelogbook/queries';
+import { PersonPicker } from '../users/PersonPicker';
 import { dateInAppTimeZone, formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import type { FilterCategory } from '../../app/BatchFilter';
 import { attentionDirectoryColumn, DirectoryTable, type Column } from '../machinelogbook/shared/DirectoryTable';
-import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { customerTypeOptions, requestStateLabel } from './labels';
 import {
   activeItems,
@@ -197,9 +199,12 @@ function OrdersTable({ orders }: { orders: Order[] }) {
         ...new Map(
           orders
             .filter((order) => order.customer)
-            .map((order) => [order.customer!.id, { id: order.customer!.id, label: customerLabel(order) }]),
+            .map((order): [string, BillingParty] => [
+              order.customer!.id,
+              { ...order.customer!, displayName: customerLabel(order), pricingGroupAssignmentVersion: 0 },
+            ]),
         ).values(),
-      ].sort((a, b) => a.label.localeCompare(b.label)),
+      ].sort((a, b) => a.displayName.localeCompare(b.displayName)),
     [orders],
   );
 
@@ -221,6 +226,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
     {
       key: 'order',
       header: 'Order',
+      className: 'list-main',
       sortValue: (order) => order.reference,
       render: (order) => (
         <div className="mj-cell-stack" data-guide="orders-row">
@@ -264,29 +270,6 @@ function OrdersTable({ orders }: { orders: Order[] }) {
       ),
     },
     {
-      key: 'payment',
-      header: 'Payment',
-      sortValue: (order) => toCents(order.outstandingAmount),
-      firstDirection: 'DESC',
-      render: (order) => {
-        if (order.status !== 'finalized') return <span className="mj-secondary">—</span>;
-        if (toCents(order.netCharge) === 0) return <span className="mj-secondary">No payment due</span>;
-        return isAwaitingPayment(order) ? (
-          <div className="mj-cell-stack">
-            <span className="sales-num--due">{formatCents(toCents(order.outstandingAmount))} outstanding</span>
-            <span className="mj-secondary">
-              {formatCents(toCents(order.settledAmount))} paid of {formatCents(toCents(order.netCharge))}
-            </span>
-          </div>
-        ) : (
-          <div className="mj-cell-stack">
-            <span>Paid in full</span>
-            <span className="mj-secondary">{formatCents(toCents(order.settledAmount))}</span>
-          </div>
-        );
-      },
-    },
-    {
       key: 'invoice',
       header: 'Invoice',
       narrow: true,
@@ -314,7 +297,14 @@ function OrdersTable({ orders }: { orders: Order[] }) {
       header: 'Total',
       sortValue: (order) => toCents(order.totalAmount),
       firstDirection: 'DESC',
-      render: (order) => <span className="sales-num">{formatCents(toCents(order.totalAmount))}</span>,
+      render: (order) => (
+        <div className="mj-cell-stack">
+          <span>{formatCents(toCents(order.totalAmount))}</span>
+          {isAwaitingPayment(order) && (
+            <span className="mj-secondary sales-num--due">{formatCents(toCents(order.outstandingAmount))} open</span>
+          )}
+        </div>
+      ),
     },
     {
       key: 'updated',
@@ -322,7 +312,12 @@ function OrdersTable({ orders }: { orders: Order[] }) {
       sortValue: (order) => order.updatedAt,
       firstDirection: 'DESC',
       narrow: true,
-      render: (order) => formatDateTime(order.updatedAt),
+      render: (order) => (
+        <div className="mj-cell-stack">
+          <span>{formatDateTime(order.updatedAt).split(', ')[0]}</span>
+          <span className="mj-secondary">{formatDateTime(order.updatedAt).split(', ')[1]}</span>
+        </div>
+      ),
     },
     attentionDirectoryColumn<Order>(reasonsOf),
     {
@@ -346,15 +341,15 @@ function OrdersTable({ orders }: { orders: Order[] }) {
       key: 'customer',
       label: 'Customer',
       render: ({ idPrefix, staged, set }) => (
-        <FuzzyComboBox<{ id: string; label: string }>
-          autoAlign
+        <PersonPicker<BillingParty>
           id={`${idPrefix}-customer`}
           titleText="Customer"
           placeholder="Any customer"
-          items={customers}
-          itemToString={(item) => item?.label ?? ''}
-          selectedItem={customers.find((item) => item.id === staged.customer?.[0]) ?? null}
-          onChange={({ selectedItem }) => set('customer', selectedItem ? [selectedItem.id] : [])}
+          source={billingPartySource}
+          known={customers}
+          accepts={(item) => customers.some((customer) => customer.id === item.id)}
+          value={customers.find((item) => item.id === staged.customer?.[0]) ?? null}
+          onChange={(item) => set('customer', item ? [item.id] : [])}
         />
       ),
     },
@@ -416,7 +411,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
     </div>
   );
   return (
-    <PageShell className="sales-page" title="Orders" width="wide" breadcrumbs={ORDERS_CRUMBS} tabs={tabs}>
+    <PageShell className="sales-page" title="Orders" width="wide" tabs={tabs}>
       <ListWithPanel
         panelLabel="Order details"
         panel={
@@ -451,7 +446,6 @@ function OrdersTable({ orders }: { orders: Order[] }) {
           notice={readyNotice}
           searchText={orderSearchText}
           defaultSort={{ key: 'updated', direction: 'DESC' }}
-          pageSizes={[10, 25, 50]}
           onRowClick={(order) =>
             panelFits ? select(order.id === selected?.id ? null : order.id) : void navigate(`/orders/${order.id}`)
           }
@@ -498,7 +492,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
                     {readySummary.customers === 1 ? 'customer' : 'customers'}
                   </span>
                   <Button
-                    kind="secondary"
+                    kind="ghost"
                     size="lg"
                     renderIcon={ListChecked}
                     className="sales-toolbar-action"
@@ -554,17 +548,14 @@ function OrdersTable({ orders }: { orders: Order[] }) {
   );
 }
 
-const ORDERS_CRUMBS = [{ label: 'Sales & payments', to: '/orders' }, { label: 'Orders' }];
-
 export function OrdersPage() {
   const query = useQuery(allOrdersQuery());
   // The table owns the page shell: its tabs under the title carry the counts of the loaded orders.
   if (query.data) return <OrdersTable orders={query.data} />;
+  if (query.isPending) return <PagePlaceholder label="Loading orders" />;
   return (
-    <PageShell className="sales-page" title="Orders" width="wide" breadcrumbs={ORDERS_CRUMBS}>
-      <QueryBoundary query={query} errorMessage="The orders could not be loaded.">
-        {() => null}
-      </QueryBoundary>
+    <PageShell className="sales-page" title="Orders" width="wide">
+      <ErrorState message="The orders could not be loaded." onRetry={() => void query.refetch()} />
     </PageShell>
   );
 }

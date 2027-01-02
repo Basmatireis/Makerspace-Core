@@ -136,7 +136,7 @@ UPDATE order_items SET description = CASE
     WHEN kind = 'machine_job' THEN coalesce(machine_job_snapshot ->> 'displayId', 'Machine job')
         || ' · ' || coalesce(machine_job_snapshot ->> 'machineName', 'Machine')
     ELSE 'Item ' || position
-END
+END, change_reason = CASE WHEN change_reason IS NOT NULL THEN 'Price changed' END
 `
 
 // Machine-job lines are rebuilt from their snapshot (display ID and machine), everything else gets a
@@ -265,6 +265,15 @@ func (q *Queries) ClearOrderAdjustmentReasons(ctx context.Context) error {
 	return err
 }
 
+const clearOrderChangeReasons = `-- name: ClearOrderChangeReasons :exec
+UPDATE orders SET change_reason = 'Price changed' WHERE change_reason IS NOT NULL
+`
+
+func (q *Queries) ClearOrderChangeReasons(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearOrderChangeReasons)
+	return err
+}
+
 const clearPrintArtifactMetadata = `-- name: ClearPrintArtifactMetadata :exec
 UPDATE print_artifacts SET metadata = '{}'::jsonb
 `
@@ -309,6 +318,15 @@ UPDATE privacy_settings SET data_protection_contact = ''
 
 func (q *Queries) ClearPrivacyContact(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, clearPrivacyContact)
+	return err
+}
+
+const clearRoomAccessNotes = `-- name: ClearRoomAccessNotes :exec
+UPDATE room_access_entries SET note = '' WHERE note <> ''
+`
+
+func (q *Queries) ClearRoomAccessNotes(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearRoomAccessNotes)
 	return err
 }
 
@@ -401,6 +419,16 @@ DELETE FROM account_presence
 
 func (q *Queries) DeleteAccountPresence(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, deleteAccountPresence)
+	return err
+}
+
+const deleteAppAnnouncements = `-- name: DeleteAppAnnouncements :exec
+DELETE FROM announcements WHERE on_app
+`
+
+// They were written to people like the messages in the app; those only for the website, screens and tablets stay.
+func (q *Queries) DeleteAppAnnouncements(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteAppAnnouncements)
 	return err
 }
 
@@ -712,6 +740,25 @@ DELETE FROM privacy_subject_requests
 
 func (q *Queries) DeletePrivacySubjectRequests(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, deletePrivacySubjectRequests)
+	return err
+}
+
+const deletePushKeys = `-- name: DeletePushKeys :exec
+DELETE FROM push_keys
+`
+
+func (q *Queries) DeletePushKeys(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deletePushKeys)
+	return err
+}
+
+const deletePushSubscriptions = `-- name: DeletePushSubscriptions :exec
+DELETE FROM push_subscriptions
+`
+
+// Staging must never reach people's phones.
+func (q *Queries) DeletePushSubscriptions(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deletePushSubscriptions)
 	return err
 }
 
@@ -1036,6 +1083,17 @@ func (q *Queries) EnableOrderItemGuards(ctx context.Context) error {
 	return err
 }
 
+const endRunningRecordedRuns = `-- name: EndRunningRecordedRuns :exec
+UPDATE machine_runs SET state = 'unknown', ended_at = GREATEST(last_observed_at, started_at), version = version + 1
+WHERE source = 'recorded' AND state = 'running'
+`
+
+// Staging's connector does not know a print that was running on production when the copy was made and would never end it.
+func (q *Queries) EndRunningRecordedRuns(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, endRunningRecordedRuns)
+	return err
+}
+
 const listMasterAccountsWithoutPasswordIdentity = `-- name: ListMasterAccountsWithoutPasswordIdentity :many
 SELECT a.id, p.email FROM accounts a
 JOIN people p ON p.id = a.person_id
@@ -1112,11 +1170,11 @@ SELECT receipt_file_id FROM working_group_purchases WHERE receipt_file_id IS NOT
 UNION
 SELECT file_id FROM working_group_project_offers WHERE file_id IS NOT NULL
 UNION
-SELECT request_signature_file_id FROM working_group_projects WHERE request_signature_file_id IS NOT NULL
+SELECT awareness_file_id FROM working_group_projects WHERE awareness_file_id IS NOT NULL
 UNION
-SELECT request_pdf_file_id FROM working_group_projects WHERE request_pdf_file_id IS NOT NULL
+SELECT signed_file_id FROM working_group_forms WHERE signed_file_id IS NOT NULL
 UNION
-SELECT file_id FROM working_group_finance_signatures
+SELECT file_id FROM working_group_form_invoices WHERE file_id IS NOT NULL
 UNION
 SELECT invoice_file_id FROM working_group_purchase_orders WHERE invoice_file_id IS NOT NULL
 UNION
@@ -1202,7 +1260,12 @@ WITH purchases AS (
 ), orders AS (
     UPDATE working_group_purchase_orders SET shop = 'Shop' RETURNING 1
 ), projects AS (
-    UPDATE working_group_projects SET title = 'Project', goal = '', benefit = '', completion_report = NULL, request_form = NULL RETURNING 1
+    UPDATE working_group_projects SET title = 'Project', goal = '', completion_report = NULL RETURNING 1
+), forms AS (
+    UPDATE working_group_forms SET title = 'Form', payee_name = CASE WHEN payee_name IS NOT NULL THEN 'Company' END, iban = NULL,
+        signatures = '[]', answer_reason = NULL RETURNING 1
+), form_invoices AS (
+    UPDATE working_group_form_invoices SET text = 'Invoice' RETURNING 1
 ), project_items AS (
     UPDATE working_group_project_items SET text = 'Item', link = NULL, note = NULL RETURNING 1
 ), project_offers AS (
@@ -1232,11 +1295,18 @@ WITH tickets AS (
     UPDATE machines SET condition_note = 'Status note' WHERE condition_note IS NOT NULL RETURNING 1
 ), place_status AS (
     UPDATE working_group_places SET status_note = 'Status note' WHERE status_note IS NOT NULL RETURNING 1
+), status_changes AS (
+    UPDATE working_group_status_changes SET note = 'Status note' WHERE note IS NOT NULL RETURNING 1
+), plans AS (
+    UPDATE machine_maintenance_plans SET task = 'Maintenance', steps = '{}', part = NULL,
+        held_condition_note = CASE WHEN held_condition_note IS NOT NULL THEN 'Status note' END RETURNING 1
+), records AS (
+    UPDATE machine_maintenance_records SET task = 'Maintenance', note = '' RETURNING 1
 )
 UPDATE working_group_comments SET text = 'Comment'
 `
 
-// Ticket subjects, descriptions, to-do titles, comments, pinboard notes and status notes often name people.
+// Ticket subjects, descriptions, to-do titles, comments, pinboard notes, status notes and maintenance often name people.
 func (q *Queries) NeutralizeWorkingGroupTasks(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, neutralizeWorkingGroupTasks)
 	return err

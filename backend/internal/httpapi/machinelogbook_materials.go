@@ -418,6 +418,45 @@ func (s *Server) DeleteMaterialTypeVariant(
 	return openapi.DeleteMaterialTypeVariant204Response{}, nil
 }
 
+// SetMaterialTypeOrder sets the order the material types are listed in.
+func (s *Server) SetMaterialTypeOrder(
+	ctx context.Context,
+	r openapi.SetMaterialTypeOrderRequestObject,
+) (openapi.SetMaterialTypeOrderResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	if err = s.machineLogbook.SetMaterialTypeOrder(ctx, p, r.Body.MaterialTypeIds, requestIDPointer(ctx)); err != nil {
+		return nil, err
+	}
+	return openapi.SetMaterialTypeOrder204Response{}, nil
+}
+
+// SplitMaterialTypeVariant makes a variant a material type of its own.
+func (s *Server) SplitMaterialTypeVariant(
+	ctx context.Context,
+	r openapi.SplitMaterialTypeVariantRequestObject,
+) (openapi.SplitMaterialTypeVariantResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	item, err := s.machineLogbook.SplitMaterialTypeVariant(
+		ctx, p, r.MaterialTypeId, r.VariantId, r.Body.Name, requestIDPointer(ctx),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SplitMaterialTypeVariant201JSONResponse(mlMaterialTypeDTO(item)), nil
+}
+
 func materialCreateInput(body openapi.CreateMaterialRequest) machinelogbook.MaterialInput {
 	return machinelogbook.MaterialInput{
 		Name:               defaultString(body.Name),

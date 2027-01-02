@@ -52,7 +52,7 @@ export default function ConsentGate() {
         </h1>
         <p className="mn-gate__lead">
           Hi {currentUser.person.firstName}. We always send what you need to use the makerspace safely. Everything else
-          only if you say yes. You can change this any time under <strong>My notifications</strong> in the profile menu,
+          only if you say yes. You can change this any time under <strong>Notifications</strong> in the profile menu,
           top right.
         </p>
         {settings.isError ? (

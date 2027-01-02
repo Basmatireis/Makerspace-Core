@@ -20,7 +20,7 @@
  */
 
 /**
- * `none`: not for the budget. `new`: the withdrawn money becomes income of the current period. `ahead`: the withdrawal takes (part of) the booking ahead `incomeId` (422 when larger than that booking).
+ * `none`: not for the budget. `new`: the withdrawn money becomes income of the current period.
  */
 export type CashMovementBudgetMode = typeof CashMovementBudgetMode[keyof typeof CashMovementBudgetMode];
 
@@ -28,5 +28,4 @@ export type CashMovementBudgetMode = typeof CashMovementBudgetMode[keyof typeof 
 export const CashMovementBudgetMode = {
   none: 'none',
   new: 'new',
-  ahead: 'ahead',
 } as const;

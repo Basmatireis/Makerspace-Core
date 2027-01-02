@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
@@ -16,7 +16,7 @@ import { ids, jobFixture, recordedRun } from '../../../test/machineRuns';
 import { testQueryClient } from '../../../test/render';
 import { server } from '../../../test/server';
 import { LocalServicesPage } from '../../localservices/LocalServicesPage';
-import { MachinesPage } from '../MachinesPage';
+import { MachinesPage } from '../../machines/MachinesPage';
 import { JobDetailPage } from '../JobDetailPage';
 import { RunDetailPage } from '../RunDetailPage';
 import { machineLogbookPaths } from '../shared/paths';
@@ -108,7 +108,7 @@ const missing = (reason: MachineRunConsumptionReason | null, detail: string | nu
 describe('recording texts', () => {
   it('explains every consumption reason code with its own sentence', () => {
     const messages = Object.values(MachineRunConsumptionReason).map((reason) => consumptionReasonMessage(reason));
-    expect(messages).toHaveLength(18);
+    expect(messages).toHaveLength(19);
     expect(new Set(messages).size).toBe(messages.length);
     for (const message of messages) expect(message).not.toBe('The reason is not known.');
     expect(consumptionReasonMessage('from_a_newer_backend')).toBe('The reason is not known.');
@@ -247,6 +247,9 @@ describe('Run detail recording', () => {
     renderRun();
     const image = await screen.findByAltText('Preview of housing.3mf');
     expect(image).toHaveAttribute('src', `/api/v1/machine-runs/${runId}/previews/${previewId}/content`);
+    fireEvent.error(image);
+    expect(await screen.findByText('No preview')).toBeInTheDocument();
+    expect(screen.queryByAltText('Preview of housing.3mf')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /housing.3mf/ })).toHaveAttribute(
       'href',
       `/api/v1/machine-runs/${runId}/artifact/content`,
@@ -608,7 +611,7 @@ describe('Recording settings', () => {
     auth.permissions = [PermissionId.machine_jobsread, PermissionId.machinesread];
     serve();
     renderWith('/workshop/machines?tab=recording', '/workshop/machines', <MachinesPage />);
-    expect(await screen.findByRole('tab', { name: 'Processes' })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Maintenance' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Recording' })).not.toBeInTheDocument();
   });
 });

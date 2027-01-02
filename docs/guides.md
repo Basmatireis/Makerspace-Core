@@ -12,11 +12,11 @@ The app shell (`GuideOffer`) offers one tour at a time as a toast at the bottom 
 
 ## API
 
-| Operation                    | Notes                                                                                     |
-| ---------------------------- | ----------------------------------------------------------------------------------------- |
-| `GET /me/guides`             | Own entries, ordered by guide id. A guide without an entry has not been finished yet.     |
-| `PUT /me/guides/{guideId}`   | Body `{status}`. Creates or overwrites the entry and returns it.                          |
-| `DELETE /me/guides`          | Deletes every entry of the account so all tours are offered again. Answers 204.           |
+| Operation                  | Notes                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------- |
+| `GET /me/guides`           | Own entries, ordered by guide id. A guide without an entry has not been finished yet. |
+| `PUT /me/guides/{guideId}` | Body `{status}`. Creates or overwrites the entry and returns it.                      |
+| `DELETE /me/guides`        | Deletes every entry of the account so all tours are offered again. Answers 204.       |
 
 All three need only a signed-in staff session (no permission) and are always scoped to the session's account; no account id is ever read from the request. `PUT` and `DELETE` need the CSRF header. A malformed guide id or status is answered with 400 by the contract validator.
 

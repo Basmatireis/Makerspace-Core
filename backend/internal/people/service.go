@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/dates"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
@@ -55,6 +56,9 @@ type Person struct {
 	Version     int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// CheckedInAt (with attendance.read) and SharesName are set by List only.
+	CheckedInAt *time.Time
+	SharesName  bool
 }
 
 type RoleSummary struct {
@@ -201,6 +205,45 @@ func (s *Service) Get(ctx context.Context, principal authorization.Principal, id
 	return loadPerson(ctx, peopledb.New(s.pool), row, true, principal.Has(authorization.PeopleReadMatriculation))
 }
 
+// Affiliations are a person's last visit, working groups and organizations. A field is nil when the principal may not
+// see it; everybody sees their own.
+type Affiliations struct {
+	// VisitsVisible tells a person without a visit from a caller who may not see the date.
+	VisitsVisible bool
+	LastVisitOn   *time.Time
+	WorkingGroups []string
+	Organizations []string
+}
+
+func (s *Service) Affiliations(
+	ctx context.Context,
+	principal authorization.Principal,
+	id uuid.UUID,
+) (Affiliations, error) {
+	if !principal.CanReadPerson(id) {
+		return Affiliations{}, apperror.PermissionDenied
+	}
+	row, err := peopledb.New(s.pool).GetPersonAffiliations(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Affiliations{}, apperror.NotFound
+	}
+	if err != nil {
+		return Affiliations{}, err
+	}
+	own := principal.PersonID == id
+	result := Affiliations{VisitsVisible: own || principal.Has(authorization.AttendanceRead)}
+	if result.VisitsVisible && row.LastVisitOn.Valid {
+		result.LastVisitOn = &row.LastVisitOn.Time
+	}
+	if own || principal.Has(authorization.WorkingGroupsRead) {
+		result.WorkingGroups = row.WorkingGroups
+	}
+	if own || principal.Has(authorization.OrganizationsRead) {
+		result.Organizations = row.Organizations
+	}
+	return result, nil
+}
+
 func (s *Service) GetCurrent(ctx context.Context, principal authorization.Principal) (Person, error) {
 	row, err := peopledb.New(s.pool).GetPerson(ctx, principal.PersonID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -220,7 +263,9 @@ func (s *Service) GetCurrent(ctx context.Context, principal authorization.Princi
 }
 
 type ListFilters struct {
-	Search               string
+	Search string
+	// CheckedIn keeps only people who are checked in now; it needs attendance.read.
+	CheckedIn            bool
 	RoleIDs              []uuid.UUID
 	AccountStatuses      []string
 	LaborordnungStatuses []string
@@ -261,6 +306,9 @@ func (s *Service) List(
 	if len(filters.AccountStatuses) > 0 && !principal.Has(authorization.AccountsRead) {
 		return Page{}, apperror.PermissionDenied
 	}
+	if filters.CheckedIn && !principal.Has(authorization.AttendanceRead) {
+		return Page{}, apperror.PermissionDenied
+	}
 	if filters.Sort == "" {
 		filters.Sort = "name"
 	}
@@ -298,7 +346,7 @@ func (s *Service) List(
 	params := peopledb.ListPeopleParams{
 		Search: filters.Search, IncludeMatriculation: principal.Has(authorization.PeopleReadMatriculation),
 		RoleIds: roleIDs, AccountStatuses: filters.AccountStatuses, LaborordnungStatuses: filters.LaborordnungStatuses,
-		Sort: filters.Sort, Descending: filters.Descending,
+		CheckedIn: filters.CheckedIn, Sort: filters.Sort, Descending: filters.Descending,
 		PageLimit: int32(pageSize), PageOffset: int32((page - 1) * pageSize),
 	}
 	queries := peopledb.New(s.pool)
@@ -310,7 +358,7 @@ func (s *Service) List(
 		Search: params.Search, IncludeMatriculation: params.IncludeMatriculation,
 		RoleIds:              params.RoleIds,
 		AccountStatuses:      params.AccountStatuses,
-		LaborordnungStatuses: params.LaborordnungStatuses,
+		LaborordnungStatuses: params.LaborordnungStatuses, CheckedIn: params.CheckedIn,
 	})
 	if err != nil {
 		return Page{}, err
@@ -323,6 +371,13 @@ func (s *Service) List(
 	}
 	if err := hydratePeopleRoles(ctx, queries, items, personIDs); err != nil {
 		return Page{}, err
+	}
+	details, err := identity.Search(ctx, s.pool, principal, filters.Search, personIDs)
+	if err != nil {
+		return Page{}, err
+	}
+	for i := range items {
+		items[i].CheckedInAt, items[i].SharesName = details[items[i].ID].CheckedInAt, details[items[i].ID].SharesName
 	}
 	return Page{Items: items, Page: page, PageSize: pageSize, Total: total}, nil
 }
@@ -503,10 +558,6 @@ func (s *Service) Delete(
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	signatures, err := s.SignatureFiles(ctx, tx, []uuid.UUID{id})
-	if err != nil {
-		return err
-	}
 	profileImage, err := s.DeleteInTransaction(ctx, tx, principal, id, expectedVersion, requestID)
 	if err != nil {
 		return err
@@ -514,7 +565,6 @@ func (s *Service) Delete(
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
-	s.DiscardSignatureFiles(ctx, signatures, requestID)
 	if profileImage != nil {
 		// The actor may have deleted their own Account. The Person deletion's
 		// audit event records the actor; subsequent file cleanup is system-owned.
@@ -602,6 +652,10 @@ func (s *Service) DeleteInTransaction(
 	}
 	actor := principal.AccountID
 	if err := events.ScrubAssignmentsForDeletedPerson(ctx, tx, actor, id, requestID); err != nil {
+		return nil, err
+	}
+	// Account numbers on unfinished working group forms leave with the person, with the signed copies that show them.
+	if err := peopleQueries.ForgetPersonBankAccounts(ctx, &id); err != nil {
 		return nil, err
 	}
 	// Files a visitor uploaded to an open visit leave with the person, not with the next maintenance pass.
@@ -823,7 +877,7 @@ func (s *Service) OpenProfileImage(
 	if s.files == nil {
 		return files.File{}, nil, errors.New("file storage is unavailable")
 	}
-	if !principal.CanReadPerson(id) {
+	if !principal.CanReadPerson(id) && !principal.PicksPeopleOnKiosk() {
 		return files.File{}, nil, apperror.PermissionDenied
 	}
 	profile, err := peopledb.New(s.pool).GetProfileImage(ctx, id)
@@ -1105,7 +1159,7 @@ func (s *Service) switchMembership(
 		}
 		metadata["countRemovedOpenDayAssignments"] = strconv.Itoa(len(freed))
 		if personID != principal.PersonID {
-			if err := s.notifyFreedOpenDays(ctx, tx, personID, freed); err != nil {
+			if err := s.notifyFreedOpenDays(ctx, tx, principal.PersonID, personID, freed); err != nil {
 				return Person{}, err
 			}
 		}
@@ -1130,7 +1184,7 @@ func (s *Service) switchMembership(
 func (s *Service) notifyFreedOpenDays(
 	ctx context.Context,
 	tx pgx.Tx,
-	personID uuid.UUID,
+	actorID, personID uuid.UUID,
 	freed []peopledb.DeleteUpcomingOpenDayAssignmentsRow,
 ) error {
 	if s.inbox == nil {
@@ -1144,7 +1198,7 @@ func (s *Service) notifyFreedOpenDays(
 		}
 		notice, ok := days[row.OpenDayID]
 		if !ok {
-			notice = &notifyrules.OpenDayNotice{PeriodID: row.PeriodID, OpenDayID: row.OpenDayID}
+			notice = &notifyrules.OpenDayNotice{PeriodID: row.PeriodID, OpenDayID: row.OpenDayID, ActorID: actorID}
 			days[row.OpenDayID] = notice
 			order = append(order, row.OpenDayID)
 		}
@@ -1502,28 +1556,4 @@ func (s *Service) notifyRoleChange(
 		return nil
 	}
 	return s.inbox.RoleChanged(ctx, tx, personID, roleID, assigned, actorAccountID)
-}
-
-// SignatureFiles lists the saved finance signatures of people; collect them before a deletion or merge and hand them
-// to DiscardSignatureFiles after the commit.
-func (s *Service) SignatureFiles(ctx context.Context, tx pgx.Tx, personIDs []uuid.UUID) ([]uuid.UUID, error) {
-	return peopledb.New(tx).ListPersonSignatureFiles(ctx, uuidStrings(personIDs))
-}
-
-// DiscardSignatureFiles deletes the collected signature files that no saved signature refers to any more. The change
-// is committed; a file that cannot be removed now is only logged.
-func (s *Service) DiscardSignatureFiles(ctx context.Context, fileIDs []uuid.UUID, requestID *uuid.UUID) {
-	if len(fileIDs) == 0 || s.files == nil {
-		return
-	}
-	gone, err := peopledb.New(s.pool).ListUnreferencedSignatureFiles(ctx, uuidStrings(fileIDs))
-	if err != nil {
-		slog.WarnContext(ctx, "signature files were not checked after a person change")
-		return
-	}
-	for _, id := range gone {
-		if err := s.files.DeleteSystem(ctx, id, requestID); err != nil {
-			slog.WarnContext(ctx, "a saved signature file was not deleted", "file_id", id)
-		}
-	}
 }

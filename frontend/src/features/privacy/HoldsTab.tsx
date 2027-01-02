@@ -1,3 +1,4 @@
+import { Add } from '@carbon/icons-react';
 import {
   Button,
   DataTable,
@@ -27,13 +28,13 @@ import { Controller, useForm } from 'react-hook-form';
 import type { PrivacyCategory, RetentionHold } from '../../api/generated/models';
 import { createPrivacyHold, releasePrivacyHold } from '../../api/generated/privacy/privacy';
 import { PrivacyLink } from './privacyNavigation';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { RichNotification } from '../../app/RichNotification';
 import { formatDate, formatDateTime } from '../../app/dateTime';
 import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import {
   categoryName,
   privacyCategoriesQueryOptions,
@@ -203,7 +204,7 @@ export function HoldsTab() {
     },
   });
 
-  if (holds.isPending || categories.isPending) return <SettingsLoading label="Loading holds" />;
+  if (holds.isPending || categories.isPending) return <LoadingSkeleton kind="table" label="Loading holds" />;
   if (holds.isError) return <ErrorState message={holds.error.message} onRetry={() => void holds.refetch()} />;
   if (categories.isError) {
     return <ErrorState message={categories.error.message} onRetry={() => void categories.refetch()} />;
@@ -247,7 +248,7 @@ export function HoldsTab() {
       )}
       <DataTable rows={rows} headers={headers}>
         {({ rows: tableRows, headers: tableHeaders, getTableProps, getHeaderProps, getRowProps }) => (
-          <TableContainer>
+          <TableContainer className="list-table">
             <TableToolbar>
               <TableToolbarContent>
                 <TableToolbarSearch
@@ -258,7 +259,7 @@ export function HoldsTab() {
                   onChange={(event) => setSearch(typeof event === 'string' ? event : event.target.value)}
                 />
                 {canManage && (
-                  <Button disabled={categoryList.length === 0} onClick={() => setPlacing(true)}>
+                  <Button renderIcon={Add} disabled={categoryList.length === 0} onClick={() => setPlacing(true)}>
                     Place hold
                   </Button>
                 )}

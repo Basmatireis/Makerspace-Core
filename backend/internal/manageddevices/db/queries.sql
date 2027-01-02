@@ -87,9 +87,10 @@ SELECT * FROM session_policies WHERE id = sqlc.arg(id);
 SELECT * FROM session_policies WHERE is_default LIMIT 1;
 
 -- name: CreateSessionPolicy :one
-INSERT INTO session_policies (id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default)
+INSERT INTO session_policies (id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default,
+  remembered_days)
 VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(idle_timeout_seconds), sqlc.arg(absolute_lifetime_seconds),
-  sqlc.arg(post_session_destination), sqlc.arg(is_default)) RETURNING *;
+  sqlc.arg(post_session_destination), sqlc.arg(is_default), sqlc.narg(remembered_days)) RETURNING *;
 
 -- name: ClearDefaultSessionPolicy :exec
 UPDATE session_policies SET is_default = false, version = version + 1, updated_at = now()
@@ -99,7 +100,7 @@ WHERE is_default AND id <> sqlc.arg(id);
 UPDATE session_policies SET name = sqlc.arg(name), idle_timeout_seconds = sqlc.arg(idle_timeout_seconds),
   absolute_lifetime_seconds = sqlc.arg(absolute_lifetime_seconds),
   post_session_destination = sqlc.arg(post_session_destination), is_default = sqlc.arg(is_default),
-  version = version + 1, updated_at = now()
+  remembered_days = sqlc.narg(remembered_days), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version) RETURNING *;
 
 -- name: RevokeSessionsForPolicy :exec
@@ -160,6 +161,10 @@ SELECT * FROM device_types WHERE lower(name) = lower(sqlc.arg(name)::text);
 -- name: SetManagedDeviceTokenDigest :one
 UPDATE managed_devices SET token_digest = sqlc.arg(token_digest), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND revoked_at IS NULL RETURNING id;
+
+-- name: RenameManagedDevice :one
+UPDATE managed_devices SET name = sqlc.arg(name), version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) RETURNING id;
 
 -- Pairing -----------------------------------------------------------------------------------------------------
 

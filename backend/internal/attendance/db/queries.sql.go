@@ -660,7 +660,26 @@ func (q *Queries) ListTerminalCapabilities(ctx context.Context, managedDeviceID 
 }
 
 const listVisits = `-- name: ListVisits :many
-SELECT v.id, v.person_id, v.checked_in_at, v.checked_out_at, v.check_in_device_id, v.check_out_device_id, v.status, v.check_in_method, v.check_out_method, v.check_in_assurance, v.check_out_assurance, v.admission_decision, v.laborordnung_version_id, v.checked_in_by_account_id, v.checked_out_by_account_id, v.correction_reason, v.version, v.created_at, v.updated_at, v.files_notified_at, p.first_name, p.last_name
+WITH current_version AS (
+    SELECT id FROM laborordnung_versions
+    WHERE status = 'published' AND effective_at <= now()
+    ORDER BY effective_at DESC, id DESC LIMIT 1
+)
+SELECT v.id, v.person_id, v.checked_in_at, v.checked_out_at, v.check_in_device_id, v.check_out_device_id, v.status, v.check_in_method, v.check_out_method, v.check_in_assurance, v.check_out_assurance, v.admission_decision, v.laborordnung_version_id, v.checked_in_by_account_id, v.checked_out_by_account_id, v.correction_reason, v.version, v.created_at, v.updated_at, v.files_notified_at, p.first_name, p.last_name,
+    COALESCE((
+        SELECT r.system_key FROM person_roles pr JOIN roles r ON r.id = pr.role_id
+        WHERE pr.person_id = v.person_id AND r.system_key IN ('supervisor', 'trainee', 'visitor')
+        ORDER BY CASE r.system_key WHEN 'supervisor' THEN 0 WHEN 'trainee' THEN 1 ELSE 2 END LIMIT 1
+    ), '')::text AS membership,
+    (EXISTS (
+        SELECT 1 FROM person_roles pr JOIN roles r ON r.id = pr.role_id
+        WHERE pr.person_id = v.person_id AND r.laborordnung_mode IN ('warning', 'blocking')
+    ) AND EXISTS (
+        SELECT 1 FROM current_version cv
+        WHERE NOT EXISTS (
+            SELECT 1 FROM laborordnung_confirmations c WHERE c.person_id = v.person_id AND c.version_id = cv.id
+        )
+    ))::boolean AS lab_rules_open
 FROM visits v JOIN people p ON p.id = v.person_id
 WHERE v.status = 'checked_in'
 ORDER BY v.checked_in_at DESC, v.id DESC
@@ -690,9 +709,12 @@ type ListVisitsRow struct {
 	FilesNotifiedAt       pgtype.Timestamptz
 	FirstName             string
 	LastName              string
+	Membership            string
+	LabRulesOpen          bool
 }
 
-// Only open visits exist: check-out deletes the visit.
+// Only open visits exist: check-out deletes the visit. lab_rules_open says whether the person still has to confirm the
+// current Lab Rules, which they can do at any time during the visit.
 func (q *Queries) ListVisits(ctx context.Context) ([]ListVisitsRow, error) {
 	rows, err := q.db.Query(ctx, listVisits)
 	if err != nil {
@@ -725,6 +747,8 @@ func (q *Queries) ListVisits(ctx context.Context) ([]ListVisitsRow, error) {
 			&i.FilesNotifiedAt,
 			&i.FirstName,
 			&i.LastName,
+			&i.Membership,
+			&i.LabRulesOpen,
 		); err != nil {
 			return nil, err
 		}

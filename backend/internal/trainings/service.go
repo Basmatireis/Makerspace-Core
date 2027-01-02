@@ -105,14 +105,16 @@ func (s *Service) CreateCompetencyCategoryTx(
 	q := trainingsdb.New(tx)
 	if err := q.CreateCompetencyCategory(ctx, trainingsdb.CreateCompetencyCategoryParams{
 		ID: id, Name: input.Name, Description: input.Description, Active: input.Active,
-		ShowOnWebsite: input.ShowOnWebsite == nil || *input.ShowOnWebsite, SortOrder: input.SortOrder,
+		ShowOnWebsite: input.ShowOnWebsite == nil || *input.ShowOnWebsite,
+		WebsiteIcon:   chosen(input.WebsiteIcon), WebsiteDrawing: chosen(input.WebsiteDrawing),
+		SortOrder: input.SortOrder,
 	}); err != nil {
 		return CompetencyCategory{}, nameConflict(
 			err, "competency_category_exists", "A competency category with this name already exists",
 		)
 	}
 	if err := writeAudit(ctx, tx, p, "competency_category.created", "competency_category", id, requestID,
-		[]string{"name", "description", "active", "showOnWebsite", "sortOrder"}); err != nil {
+		[]string{"name", "description", "active", "showOnWebsite", "websiteIcon", "websiteDrawing", "sortOrder"}); err != nil {
 		return CompetencyCategory{}, err
 	}
 	row, err := q.GetCompetencyCategory(ctx, id)
@@ -164,8 +166,15 @@ func (s *Service) UpdateCompetencyCategoryTx(
 	if input.ShowOnWebsite == nil {
 		input.ShowOnWebsite = &current.ShowOnWebsite
 	}
+	if input.WebsiteIcon == nil {
+		input.WebsiteIcon = current.WebsiteIcon
+	}
+	if input.WebsiteDrawing == nil {
+		input.WebsiteDrawing = current.WebsiteDrawing
+	}
 	if _, err := q.UpdateCompetencyCategory(ctx, trainingsdb.UpdateCompetencyCategoryParams{
 		Name: input.Name, Description: input.Description, Active: input.Active, ShowOnWebsite: *input.ShowOnWebsite,
+		WebsiteIcon: chosen(input.WebsiteIcon), WebsiteDrawing: chosen(input.WebsiteDrawing),
 		SortOrder: input.SortOrder,
 		ID:        id, ExpectedVersion: expected,
 	}); err != nil {
@@ -427,6 +436,12 @@ func validateCategory(input CompetencyCategoryInput) (CompetencyCategoryInput, e
 	if input.Description, err = validateDescription(input.Description); err != nil {
 		return input, err
 	}
+	if icon := chosen(input.WebsiteIcon); icon != nil && !slices.Contains(WebsiteIcons, *icon) {
+		return input, apperror.Invalid("websiteIcon is not a known icon")
+	}
+	if drawing := chosen(input.WebsiteDrawing); drawing != nil && !slices.Contains(WebsiteDrawings, *drawing) {
+		return input, apperror.Invalid("websiteDrawing is not a known drawing")
+	}
 	if input.SortOrder < -maxSortOrder || input.SortOrder > maxSortOrder {
 		return input, apperror.Invalid("sortOrder must be between -10000 and 10000")
 	}
@@ -590,16 +605,18 @@ func trainingFromRow(row trainingsdb.GetTrainingRow, links trainingLinks) Traini
 
 func categoryFromRow(row trainingsdb.GetCompetencyCategoryRow) CompetencyCategory {
 	return CompetencyCategory{
-		ID:            row.ID,
-		Name:          row.Name,
-		Description:   row.Description,
-		Active:        row.Active,
-		ShowOnWebsite: row.ShowOnWebsite,
-		SortOrder:     row.SortOrder,
-		TrainingCount: row.TrainingCount,
-		Version:       row.Version,
-		CreatedAt:     row.CreatedAt,
-		UpdatedAt:     row.UpdatedAt,
+		ID:             row.ID,
+		Name:           row.Name,
+		Description:    row.Description,
+		Active:         row.Active,
+		ShowOnWebsite:  row.ShowOnWebsite,
+		WebsiteIcon:    row.WebsiteIcon,
+		WebsiteDrawing: row.WebsiteDrawing,
+		SortOrder:      row.SortOrder,
+		TrainingCount:  row.TrainingCount,
+		Version:        row.Version,
+		CreatedAt:      row.CreatedAt,
+		UpdatedAt:      row.UpdatedAt,
 	}
 }
 
@@ -616,6 +633,12 @@ func changedCategoryFields(current trainingsdb.CompetencyCategory, input Compete
 	}
 	if input.ShowOnWebsite != nil && current.ShowOnWebsite != *input.ShowOnWebsite {
 		changed = append(changed, "showOnWebsite")
+	}
+	if !equalText(current.WebsiteIcon, chosen(input.WebsiteIcon)) {
+		changed = append(changed, "websiteIcon")
+	}
+	if !equalText(current.WebsiteDrawing, chosen(input.WebsiteDrawing)) {
+		changed = append(changed, "websiteDrawing")
 	}
 	if current.SortOrder != input.SortOrder {
 		changed = append(changed, "sortOrder")

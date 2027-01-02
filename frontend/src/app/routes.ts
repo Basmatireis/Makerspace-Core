@@ -6,6 +6,9 @@ export const LoginPage = lazy(() =>
 export const ResetPasswordPage = lazy(() =>
   import('../features/auth/ResetPasswordPage').then(({ ResetPasswordPage }) => ({ default: ResetPasswordPage })),
 );
+export const SignInLinkPage = lazy(() =>
+  import('../features/auth/SignInLinkPage').then(({ SignInLinkPage }) => ({ default: SignInLinkPage })),
+);
 export const InvitationPage = lazy(() =>
   import('../features/auth/ResetPasswordPage').then(({ InvitationPage }) => ({ default: InvitationPage })),
 );
@@ -44,9 +47,6 @@ export const PaymentsPage = lazy(() =>
 export const PaymentDetailPage = lazy(() =>
   import('../features/orders/PaymentDetailPage').then(({ PaymentDetailPage }) => ({ default: PaymentDetailPage })),
 );
-export const PricingPage = lazy(() =>
-  import('../features/pricing/PricingPage').then(({ PricingPage }) => ({ default: PricingPage })),
-);
 export const MachineLogbookLayout = lazy(() =>
   import('../features/machinelogbook/shared/MachineLogbookLayout').then(({ MachineLogbookLayout }) => ({
     default: MachineLogbookLayout,
@@ -75,12 +75,13 @@ export const FilamentSpoolDetailPage = lazy(() =>
   })),
 );
 export const MachinesPage = lazy(() =>
-  import('../features/machinelogbook/MachinesPage').then(({ MachinesPage }) => ({ default: MachinesPage })),
+  import('../features/machines/MachinesPage').then(({ MachinesPage }) => ({ default: MachinesPage })),
 );
-export const MachineDetailPage = lazy(() =>
-  import('../features/machinelogbook/MachineDetailPage').then(({ MachineDetailPage }) => ({
-    default: MachineDetailPage,
-  })),
+export const MachinePage = lazy(() =>
+  import('../features/machines/MachinePage').then(({ MachinePage }) => ({ default: MachinePage })),
+);
+export const MachineSetupPage = lazy(() =>
+  import('../features/machines/MachineSetupPage').then(({ MachineSetupPage }) => ({ default: MachineSetupPage })),
 );
 export const StatisticsPage = lazy(() =>
   import('../features/machinelogbook/StatisticsPage').then(({ StatisticsPage }) => ({ default: StatisticsPage })),
@@ -88,8 +89,8 @@ export const StatisticsPage = lazy(() =>
 export const RecycleBinPage = lazy(() =>
   import('../features/machinelogbook/RecycleBinPage').then(({ RecycleBinPage }) => ({ default: RecycleBinPage })),
 );
-export const SignageDisplaysPage = lazy(() =>
-  import('../features/signage/DisplaysPage').then(({ DisplaysPage }) => ({ default: DisplaysPage })),
+export const SignagePage = lazy(() =>
+  import('../features/signage/SignagePage').then(({ SignagePage }) => ({ default: SignagePage })),
 );
 export const SignageDisplayDetailPage = lazy(() =>
   import('../features/signage/DisplayDetailPage').then(({ DisplayDetailPage }) => ({ default: DisplayDetailPage })),
@@ -97,38 +98,17 @@ export const SignageDisplayDetailPage = lazy(() =>
 export const SignageGroupDetailPage = lazy(() =>
   import('../features/signage/GroupDetailPage').then(({ GroupDetailPage }) => ({ default: GroupDetailPage })),
 );
-export const SignageAnnouncementsPage = lazy(() =>
-  import('../features/signage/AnnouncementsPage').then(({ AnnouncementsPage }) => ({ default: AnnouncementsPage })),
-);
-export const SignageContentPage = lazy(() =>
-  import('../features/signage/ContentPage').then(({ ContentPage }) => ({ default: ContentPage })),
-);
 export const SignageSceneEditorPage = lazy(() =>
   import('../features/signage/SceneEditorPage').then(({ SceneEditorPage }) => ({ default: SceneEditorPage })),
 );
-export const SignageMediaPage = lazy(() =>
-  import('../features/signage/MediaPage').then(({ MediaPage }) => ({ default: MediaPage })),
+export const MediaPage = lazy(() =>
+  import('../features/media/MediaPage').then(({ MediaPage: Page }) => ({ default: Page })),
 );
 export const WebsitePostsPage = lazy(() =>
   import('../features/website/PostsPage').then(({ PostsPage }) => ({ default: PostsPage })),
 );
 export const WebsitePostEditorPage = lazy(() =>
   import('../features/website/PostEditorPage').then(({ PostEditorPage }) => ({ default: PostEditorPage })),
-);
-export const WebsiteNoticesPage = lazy(() =>
-  import('../features/website/NoticesPage').then(({ NoticesPage }) => ({ default: NoticesPage })),
-);
-export const WebsiteMaterialPage = lazy(() =>
-  import('../features/website/MaterialPage').then(({ MaterialPage }) => ({ default: MaterialPage })),
-);
-export const WebsiteDevicesPage = lazy(() =>
-  import('../features/website/DevicesPage').then(({ DevicesPage }) => ({ default: DevicesPage })),
-);
-export const WebsiteDeviceEditorPage = lazy(() =>
-  import('../features/website/DeviceEditorPage').then(({ DeviceEditorPage }) => ({ default: DeviceEditorPage })),
-);
-export const WebsiteImagesPage = lazy(() =>
-  import('../features/website/ImagesPage').then(({ ImagesPage }) => ({ default: ImagesPage })),
 );
 export const WebsiteConnectionPage = lazy(() =>
   import('../features/website/ConnectionPage').then(({ ConnectionPage }) => ({ default: ConnectionPage })),
@@ -147,9 +127,6 @@ export const OpenDayBreaksRedirect = lazy(() =>
     default: OpenDayBreaksRedirect,
   })),
 );
-export const MessagesPage = lazy(() =>
-  import('../features/notifications/MessagesPage').then(({ MessagesPage }) => ({ default: MessagesPage })),
-);
 export const WorkingGroupsPage = lazy(() =>
   import('../features/workinggroups/WorkingGroupsPage').then(({ WorkingGroupsPage }) => ({
     default: WorkingGroupsPage,
@@ -160,14 +137,9 @@ export const WorkingGroupTasksPage = lazy(() =>
     default: WorkingGroupTasksPage,
   })),
 );
-export const PurchasesPage = lazy(() =>
-  import('../features/workinggroups/PurchasesPage').then(({ PurchasesPage }) => ({
-    default: PurchasesPage,
-  })),
-);
-export const ProjectsPage = lazy(() =>
-  import('../features/workinggroups/ProjectsPage').then(({ ProjectsPage }) => ({
-    default: ProjectsPage,
+export const SpendingPage = lazy(() =>
+  import('../features/workinggroups/SpendingPage').then(({ SpendingPage }) => ({
+    default: SpendingPage,
   })),
 );
 export const ProjectPage = lazy(() =>
@@ -282,6 +254,11 @@ export const EventRegistrationManagementPage = lazy(() =>
   })),
 );
 export const NotificationSettingsPage = lazy(() => import('../features/notificationsettings/NotificationSettingsPage'));
+export const OpenNotificationPage = lazy(() =>
+  import('../features/push/OpenNotificationPage').then(({ OpenNotificationPage }) => ({
+    default: OpenNotificationPage,
+  })),
+);
 export const PrintPage = lazy(() => import('../features/printpage/PrintPage'));
 export const LabRulesConfirmPage = lazy(() => import('../features/laborordnung/confirm/LabRulesConfirmPage'));
 export const VisitorKioskPage = lazy(() =>
@@ -329,13 +306,13 @@ export const NotificationCenterPage = lazy(() =>
     default: NotificationCenterPage,
   })),
 );
-export const MyNotificationsPage = lazy(() =>
-  import('../features/mynotifications/MyNotificationsPage').then(({ MyNotificationsPage }) => ({
-    default: MyNotificationsPage,
-  })),
-);
 export const SubscriptionPage = lazy(() =>
   import('../features/mynotifications/SubscriptionPage').then(({ SubscriptionPage }) => ({
     default: SubscriptionPage,
+  })),
+);
+export const AnnouncementsPage = lazy(() =>
+  import('../features/announcements/AnnouncementsPage').then(({ AnnouncementsPage }) => ({
+    default: AnnouncementsPage,
   })),
 );

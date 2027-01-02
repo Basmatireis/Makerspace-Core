@@ -21,30 +21,22 @@
 import type { UUIDv7 } from './uUIDv7';
 
 export interface CreateWorkingGroupTodoRequest {
-  groupId: UUIDv7;
+  /** Left out for a to-do of the whole makerspace. */
+  groupId?: UUIDv7;
   /**
      * @minLength 1
      * @maxLength 160
      */
   title: string;
   assigneePersonId?: UUIDv7;
-  dueOn: string;
+  /** Required in a group and when the to-do repeats. */
+  dueOn?: string;
   columnId?: UUIDv7;
   /**
      * @minimum 1
      * @maximum 730
      */
   repeatEveryDays?: number;
-  /** A machine of the group; required for usage thresholds. */
+  /** A machine of the group. */
   machineId?: UUIDv7;
-  /**
-     * @minimum 1
-     * @maximum 100000
-     */
-  repeatEveryRunHours?: number;
-  /**
-     * @minimum 1
-     * @maximum 100000
-     */
-  repeatEveryRuns?: number;
 }

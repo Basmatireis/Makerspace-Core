@@ -35,7 +35,7 @@ export const welcome: GuideDefinition = {
     {
       id: 'profile',
       title: 'Your profile menu',
-      body: 'Open your profile, switch between the light and dark theme or sign out.',
+      body: 'Your profile, how you sign in and your notifications. You can also switch to dark mode or sign out here.',
       target: '[data-guide="header-profile"]',
       placement: 'bottom',
     },
@@ -43,7 +43,7 @@ export const welcome: GuideDefinition = {
       id: 'dashboard',
       title: 'Your dashboard',
       body: 'The dashboard is your starting point. It shows what is coming up for you and what needs your attention.',
-      target: '[data-page-shell] .page-header',
+      target: '.page-header',
       placement: 'bottom',
     },
     {
@@ -58,7 +58,7 @@ export const welcome: GuideDefinition = {
       id: 'more',
       title: 'The help center',
       body: "You're now in the help center. It lists the tours for the areas you work in, and you can start any of them again at any time.",
-      target: '[data-page-shell] .page-header',
+      target: '.page-header',
       placement: 'bottom',
     },
   ],

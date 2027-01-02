@@ -93,8 +93,8 @@ describe('Open Days routing', () => {
     mock(['open_days.read', 'open_days.signup']);
     const { router } = renderRoute(<App />, '/open-days');
     await waitFor(() => expect(router.state.location.pathname).toBe('/open-days/p-staffing'));
-    expect(await screen.findByRole('heading', { name: 'Open Days' })).toBeInTheDocument();
     expect(await screen.findByRole('tab', { name: /Open for me/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Open Days' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Short-staffed/ })).not.toBeInTheDocument();
     expect(screen.queryByText('Summer draft')).not.toBeInTheDocument();
   });
@@ -107,6 +107,41 @@ describe('Open Days routing', () => {
     expect(router.state.location.pathname).toBe('/open-days');
     await userEvent.click(screen.getByRole('tab', { name: 'Breaks' }));
     await waitFor(() => expect(router.state.location.search).toBe('?tab=breaks'));
+  });
+
+  it('lists past breaks under their own heading, the latest first', async () => {
+    mock(['open_days.read', 'open_days.manage']);
+    const item = (name: string, startsOn: string, endsOn: string) => ({
+      id: name,
+      name,
+      startsOn,
+      endsOn,
+      version: 1,
+      createdAt: '2001-01-01T00:00:00Z',
+      updatedAt: '2001-01-01T00:00:00Z',
+    });
+    server.use(
+      http.get('*/api/v1/open-day-academic-breaks', () =>
+        HttpResponse.json({
+          items: [
+            item('Older', '2001-02-01', '2001-02-28'),
+            item('Later', '2001-07-01', '2001-09-30'),
+            item('Running', '2001-12-24', '2099-01-06'),
+            item('Coming', '2099-02-01', '2099-02-28'),
+          ],
+        }),
+      ),
+    );
+    renderRoute(<App />, '/open-days?tab=breaks');
+    const table = await screen.findByRole('table', { name: 'Breaks' });
+    const names = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0].textContent);
+    expect(names()).toEqual(['Running', 'Coming', expect.stringContaining('Past breaks'), 'Later', 'Older']);
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search breaks' }), 'coming');
+    await waitFor(() => expect(names()).toEqual(['Coming']));
   });
 
   it('opens the old day URL as the period schedule with that day selected', async () => {

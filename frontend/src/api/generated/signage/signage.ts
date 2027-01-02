@@ -22,19 +22,14 @@ import type {
   CreateSignageAnnouncementTemplateRequest,
   CreateSignageDisplayGroupRequest,
   CreateSignageSceneRequest,
-  DownloadSignageAssetParams,
   DownloadSignageTimelapseParams,
-  ListSignageAssetsParams,
   PairSignageDisplayRequest,
-  RenameSignageAssetRequest,
   ReorderSignageRulesRequest,
   SetSignageRuleEnabledRequest,
   SignageAnnouncement,
   SignageAnnouncementList,
   SignageAnnouncementTemplate,
   SignageAnnouncementTemplateList,
-  SignageAsset,
-  SignageAssetList,
   SignageCalendar,
   SignageDisplay,
   SignageDisplayGroup,
@@ -121,158 +116,6 @@ export const getGetSignageCalendarUrl = () => {
 export const getSignageCalendar = async ( options?: Parameters<typeof apiFetch>[1]): Promise<SignageCalendar> => {
 
   return apiFetch<SignageCalendar>(getGetSignageCalendarUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getListSignageAssetsUrl = (params?: ListSignageAssetsParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/signage/assets?${stringifiedParams}` : `/api/v1/signage/assets`
-}
-
-/**
- * @summary List uploaded images, videos and fonts
- */
-export const listSignageAssets = async (params?: ListSignageAssetsParams, options?: Parameters<typeof apiFetch>[1]): Promise<SignageAssetList> => {
-
-  return apiFetch<SignageAssetList>(getListSignageAssetsUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getUploadSignageAssetUrl = () => {
-
-
-
-
-  return `/api/v1/signage/assets`
-}
-
-/**
- * Images may be up to 8192 px per side and 40 megapixels. Fonts must be WOFF2 (magic bytes `wOF2`) and become assets of kind `font` without dimensions. `X-File-Name` is the percent-encoded UTF-8 file name (as produced by `encodeURIComponent`); invalid encodings and control characters are rejected with 400.
- * @summary Upload a PNG, JPEG, WebP image (20 MiB), an MP4 video (200 MiB) or a WOFF2 font (2 MiB)
- */
-export const uploadSignageAsset = async (uploadSignageAssetBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<SignageAsset> => {
-
-  return apiFetch<SignageAsset>(getUploadSignageAssetUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
-    body: uploadSignageAssetBody
-  }
-);}
-
-
-export const getGetSignageAssetUrl = (assetId: string,) => {
-
-
-
-
-  return `/api/v1/signage/assets/${assetId}`
-}
-
-export const getSignageAsset = async (assetId: string, options?: Parameters<typeof apiFetch>[1]): Promise<SignageAsset> => {
-
-  return apiFetch<SignageAsset>(getGetSignageAssetUrl(assetId),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getRenameSignageAssetUrl = (assetId: string,) => {
-
-
-
-
-  return `/api/v1/signage/assets/${assetId}`
-}
-
-export const renameSignageAsset = async (assetId: string,
-    renameSignageAssetRequest: RenameSignageAssetRequest, options?: Parameters<typeof apiFetch>[1]): Promise<SignageAsset> => {
-
-  return apiFetch<SignageAsset>(getRenameSignageAssetUrl(assetId),
-  {
-    ...options,
-    method: 'PATCH',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(renameSignageAssetRequest)
-  }
-);}
-
-
-export const getDeleteSignageAssetUrl = (assetId: string,) => {
-
-
-
-
-  return `/api/v1/signage/assets/${assetId}`
-}
-
-/**
- * Answers 409 `signage_in_use` with `details.references` while a scene uses the asset as background or in a widget (reference kind `scene`), an announcement template uses it as its image (kind `template`) or an active or scheduled announcement with its own look shows it (kind `announcement`). Ended announcements just lose the image.
- * @summary Delete an asset that no draft scene references
- */
-export const deleteSignageAsset = async (assetId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getDeleteSignageAssetUrl(assetId),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-);}
-
-
-export const getDownloadSignageAssetUrl = (assetId: string,
-    params?: DownloadSignageAssetParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/signage/assets/${assetId}/content?${stringifiedParams}` : `/api/v1/signage/assets/${assetId}/content`
-}
-
-/**
- * With `v` equal to the asset's current `sha256` the response is cacheable for a year (the URL is content-addressed); otherwise it is never cached.
- * @summary Download the asset bytes for the admin preview
- */
-export const downloadSignageAsset = async (assetId: string,
-    params?: DownloadSignageAssetParams, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
-
-  return apiFetch<Blob>(getDownloadSignageAssetUrl(assetId,params),
   {
     ...options,
     method: 'GET'
@@ -725,7 +568,7 @@ export const getPairSignageDisplayUrl = () => {
 }
 
 /**
- * Requires `signage.manage`. Claims the open pairing request with that code and creates the display together with its signage-player managed device. Unknown, expired, already claimed and malformed codes all answer the same 422 `pairing_code_invalid`; repeated failures of one account answer 429.
+ * Requires `signage.manage`. Claims the open pairing request with that code and creates the display together with its signage-player managed device. Unknown, expired, already claimed and malformed codes all answer the same 422 `pairing_code_invalid`; repeated failures of one account answer 429. A name that another display or managed device has, in any state, answers 409 `managed_device_name_taken`.
  * @summary Pair a display by the code its player shows
  */
 export const pairSignageDisplay = async (pairSignageDisplayRequest: PairSignageDisplayRequest, options?: Parameters<typeof apiFetch>[1]): Promise<SignageDisplay> => {
@@ -769,7 +612,7 @@ export const getUpdateSignageDisplayUrl = (displayId: string,) => {
 }
 
 /**
- * Requires `signage.manage`. Changes reach the player only with the next publication. A revoked display answers 409 `signage_display_revoked`.
+ * Requires `signage.manage`. Changes reach the player only with the next publication. A revoked display answers 409 `signage_display_revoked`, a name that another display or managed device has 409 `managed_device_name_taken`.
  * Joining a group (`groupId`) needs the group's aspect ratio (422) and deletes the display's own rules and default list; while in a group the display cannot change its ratio (422, leave the group first). Leaving a group (`groupId` null) gives the display a copy of the group's rules, and of its default list when `defaultScenes` is empty.
  * @summary Change the draft settings of a display
  */

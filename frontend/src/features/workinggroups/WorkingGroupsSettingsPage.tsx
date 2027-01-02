@@ -7,15 +7,17 @@ import { useSearchParams } from 'react-router-dom';
 import type { WorkingGroup } from '../../api/generated/models';
 import { createWorkingGroup, deleteWorkingGroup } from '../../api/generated/working-groups/working-groups';
 import { apiErrorCode } from '../../api/http-client';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { EmptyState, ErrorState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
-import { SettingsLoading, SettingsPageLayout, SettingsSection } from '../settings/SettingsPageLayout';
+import { SettingsPageLayout, SettingsSection } from '../settings/SettingsPageLayout';
 import { SettingsTabs } from '../settings/SettingsTabs';
 import { GroupForm, MachinesAndPlacesSection, PeopleSection } from './GroupSections';
-import { WorkingGroupPersonCombo, type PersonChoice } from './WorkingGroupPersonCombo';
+import type { PersonChoice } from '../users/personAddress';
+import { WorkingGroupPersonCombo } from './WorkingGroupPersonCombo';
 import {
   canManageWorkingGroups,
   editableWorkingGroups,
@@ -56,7 +58,7 @@ export function WorkingGroupsSettingsPage() {
         )
       }
     >
-      {list.isPending && <SettingsLoading label="Loading working groups" />}
+      {list.isPending && <LoadingSkeleton kind="table" label="Loading working groups" />}
       {list.isError && <ErrorState title="Working groups unavailable" message="Reload the page to try again." />}
       {list.isSuccess && editable.length === 0 && (
         <EmptyState
@@ -95,7 +97,7 @@ function GroupPanel({ groupId }: { groupId: string }) {
         <Stack gap={8}>
           <GroupForm key={group.version} group={group} />
           <PeopleSection group={group} />
-          <MachinesAndPlacesSection key={group.machines.map((machine) => machine.id).join()} group={group} />
+          <MachinesAndPlacesSection group={group} />
           {group.canManage && <DeleteGroupSection group={group} />}
         </Stack>
       )}

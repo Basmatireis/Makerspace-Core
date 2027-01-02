@@ -19,22 +19,27 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
+  AcceptFilamentSpoolReadingRequest,
   AddFilamentSpoolIdentifierRequest,
+  ChangeFilamentSpoolArticleRequest,
   CorrectSpoolStockRequest,
   CreateFilamentSpoolRequest,
   FilamentSpool,
   FilamentSpoolIdentifier,
   FilamentSpoolPage,
+  FilamentSpoolPrintList,
   InventoryMutationResult,
   InventoryTransaction,
   InventoryTransactionPage,
   ListFilamentSpoolTransactionsParams,
   ListFilamentSpoolsParams,
   LookupFilamentSpoolParams,
+  RebookFilamentSpoolPrintsRequest,
   RetireFilamentSpoolRequest,
   SpoolInventoryCommand,
   TransferSpoolStockRequest,
   UUIDv7,
+  UnregisteredFilamentSpoolList,
   UpdateFilamentSpoolRequest,
   VersionRequest
 } from '../models';
@@ -125,7 +130,7 @@ export const getCreateFilamentSpoolUrl = () => {
 }
 
 /**
- * Requires `filament_spools.manage` and `inventory.articles.manage`. The spool gets the label S-<TYPECODE>-<VARIANT>-<COLOUR>-<NN> of its article, NN being the smallest number no active spool with the same prefix uses.
+ * Requires `filament_spools.manage` and `inventory.articles.manage`. The spool gets the label S-<TYPECODE>-<VARIANT>-<COLOUR>-<NN> of its article, NN being the smallest number no active spool with the same prefix uses. When printers already used the spool (see listUnregisteredFilamentSpools), what those prints used is added to the net weight and booked from the spool at once, and their jobs are priced again.
  * @summary Register a purchased or already-counted spool
  */
 export const createFilamentSpool = async (createFilamentSpoolRequest: CreateFilamentSpoolRequest, options?: Parameters<typeof apiFetch>[1]): Promise<FilamentSpool> => {
@@ -161,6 +166,54 @@ export const lookupFilamentSpool = async (params: LookupFilamentSpoolParams, opt
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+export const getListUnregisteredFilamentSpoolsUrl = () => {
+
+
+
+
+  return `/api/v1/filament-spools/unregistered`
+}
+
+/**
+ * Requires `inventory.read`, `machines.read` and `machine_jobs.read`. A printer read the spool's RFID tag, but no spool carries it. Core remembers the spool and the prints it fed and books nothing. Registering a spool with the tag (any way of registering or tagging one) books those prints on it; markUnregisteredFilamentSpoolAsCustomer books them as customer material. Spools whose prints staff settled by hand are left out. The latest used spool comes first.
+ * @summary List spools that printed before anybody registered them
+ */
+export const listUnregisteredFilamentSpools = async ( options?: Parameters<typeof apiFetch>[1]): Promise<UnregisteredFilamentSpoolList> => {
+
+  return apiFetch<UnregisteredFilamentSpoolList>(getListUnregisteredFilamentSpoolsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getMarkUnregisteredFilamentSpoolAsCustomerUrl = (unregisteredSpoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/unregistered/${unregisteredSpoolId}/customer`
+}
+
+/**
+ * Requires `filament_spools.manage` and `machine_jobs.edit`. The prints of the spool, later ones too, are booked as customer material: no stock moves and jobs do not charge it. Registering the spool afterwards applies to later prints only.
+ * @summary Say that an unregistered spool belongs to a customer
+ */
+export const markUnregisteredFilamentSpoolAsCustomer = async (unregisteredSpoolId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getMarkUnregisteredFilamentSpoolAsCustomerUrl(unregisteredSpoolId),
+  {
+    ...options,
+    method: 'POST'
 
 
   }
@@ -276,6 +329,105 @@ export const listFilamentSpoolTransactions = async (spoolId: UUIDv7,
     method: 'GET'
 
 
+  }
+);}
+
+
+export const getListFilamentSpoolPrintsUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/prints`
+}
+
+/**
+ * Requires `inventory.read` and `machine_jobs.read`. At most 200, the latest first.
+ * @summary List the latest prints whose material is booked on the spool now
+ */
+export const listFilamentSpoolPrints = async (spoolId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<FilamentSpoolPrintList> => {
+
+  return apiFetch<FilamentSpoolPrintList>(getListFilamentSpoolPrintsUrl(spoolId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getRebookFilamentSpoolPrintsUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/prints/rebook`
+}
+
+/**
+ * Requires `machine_jobs.edit`. The stock of both spools is corrected with compensating inventory transactions and the jobs are priced again; finalized orders stay as they are. All prints move or none. 409 print_not_on_spool when a print is not booked on this spool any more. When the other spool has less on record, it is empty afterwards.
+ * @summary Move prints from this spool to another one
+ */
+export const rebookFilamentSpoolPrints = async (spoolId: UUIDv7,
+    rebookFilamentSpoolPrintsRequest: RebookFilamentSpoolPrintsRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRebookFilamentSpoolPrintsUrl(spoolId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rebookFilamentSpoolPrintsRequest)
+  }
+);}
+
+
+export const getChangeFilamentSpoolArticleUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/article`
+}
+
+/**
+ * Requires `filament_spools.manage`, `inventory.correct` and `machine_jobs.edit`. A label names its article, so the spool is replaced: a new one of the right article takes over the remaining filament, the prints, the identifiers and the mount, and the old one is archived empty. Stock is corrected with inventory transactions, the jobs are priced again and finalized orders stay as they are. Answers with the new spool. Audited as `filament_spool.article_changed`.
+ * @summary Give a spool the article it really holds
+ */
+export const changeFilamentSpoolArticle = async (spoolId: UUIDv7,
+    changeFilamentSpoolArticleRequest: ChangeFilamentSpoolArticleRequest, options?: Parameters<typeof apiFetch>[1]): Promise<FilamentSpool> => {
+
+  return apiFetch<FilamentSpool>(getChangeFilamentSpoolArticleUrl(spoolId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(changeFilamentSpoolArticleRequest)
+  }
+);}
+
+
+export const getAcceptFilamentSpoolReadingUrl = (spoolId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/filament-spools/${spoolId}/accepted-reading`
+}
+
+/**
+ * Requires `filament_spools.manage`. Clients do not ask again as long as the printer reads the same. Audited as `filament_spool.reading_accepted`.
+ * @summary Say that a spool is right although a printer reads another filament from its tag
+ */
+export const acceptFilamentSpoolReading = async (spoolId: UUIDv7,
+    acceptFilamentSpoolReadingRequest: AcceptFilamentSpoolReadingRequest, options?: Parameters<typeof apiFetch>[1]): Promise<FilamentSpool> => {
+
+  return apiFetch<FilamentSpool>(getAcceptFilamentSpoolReadingUrl(spoolId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(acceptFilamentSpoolReadingRequest)
   }
 );}
 

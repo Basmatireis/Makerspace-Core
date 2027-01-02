@@ -7,7 +7,7 @@ import type { WebsiteConnection } from '../../api/generated/models';
 import { createWebsiteKey, deleteWebsiteKey, updateWebsiteConnection } from '../../api/generated/website/website';
 import { formatDateTime } from '../../app/dateTime';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
-import { PageShell } from '../../app/PageShell';
+import { SettingsPageLayout } from '../settings/SettingsPageLayout';
 import { errorMessage } from './model';
 import { Panel, QueryBoundary, SaveError } from './parts';
 import { connectionQuery, websiteKeys } from './queries';
@@ -16,7 +16,7 @@ import { connectionQuery, websiteKeys } from './queries';
 export function ConnectionPage() {
   const query = useQuery(connectionQuery());
   return (
-    <PageShell title="Connection" breadcrumbs={[{ label: 'Website' }]}>
+    <SettingsPageLayout page="website">
       <QueryBoundary query={query} label="connection">
         {query.data && (
           <div className="ws-stack">
@@ -25,7 +25,7 @@ export function ConnectionPage() {
           </div>
         )}
       </QueryBoundary>
-    </PageShell>
+    </SettingsPageLayout>
   );
 }
 

@@ -24,15 +24,18 @@ RETURNING *;
 -- name: GetMachine :one
 SELECT m.*, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
        mt.created_at AS process_created_at, mt.updated_at AS process_updated_at,
+       wg.id AS working_group_id, COALESCE(wg.name, '')::text AS working_group_name,
        count(j.id)::bigint AS job_count,
        COALESCE(sum(s.runtime_seconds)::bigint, 0)::bigint AS runtime_seconds,
        COALESCE(round(100.0 * count(j.id) FILTER (WHERE NOT s.running AND COALESCE(j.outcome_override, s.derived_outcome) IN ('failed', 'partial_failure')) / NULLIF(count(j.id), 0), 2), 0)::numeric AS failure_rate
 FROM machines m
 JOIN processes mt ON mt.id = m.process_id
+LEFT JOIN working_group_machines wm ON wm.machine_id = m.id
+LEFT JOIN working_groups wg ON wg.id = wm.group_id
 LEFT JOIN machine_jobs j ON j.machine_id = m.id AND j.deleted_at IS NULL
 LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id
 WHERE m.id = sqlc.arg(id)
-GROUP BY m.id, mt.id;
+GROUP BY m.id, mt.id, wg.id;
 
 -- name: GetMachineForUpdate :one
 SELECT * FROM machines WHERE id = sqlc.arg(id) FOR UPDATE;
@@ -40,17 +43,20 @@ SELECT * FROM machines WHERE id = sqlc.arg(id) FOR UPDATE;
 -- name: ListMachines :many
 SELECT m.*, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
        mt.created_at AS process_created_at, mt.updated_at AS process_updated_at,
+       wg.id AS working_group_id, COALESCE(wg.name, '')::text AS working_group_name,
        count(j.id)::bigint AS job_count,
        COALESCE(sum(s.runtime_seconds)::bigint, 0)::bigint AS runtime_seconds,
        COALESCE(round(100.0 * count(j.id) FILTER (WHERE NOT s.running AND COALESCE(j.outcome_override, s.derived_outcome) IN ('failed', 'partial_failure')) / NULLIF(count(j.id), 0), 2), 0)::numeric AS failure_rate
 FROM machines m
 JOIN processes mt ON mt.id = m.process_id
+LEFT JOIN working_group_machines wm ON wm.machine_id = m.id
+LEFT JOIN working_groups wg ON wg.id = wm.group_id
 LEFT JOIN machine_jobs j ON j.machine_id = m.id AND j.deleted_at IS NULL
 LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id
 WHERE (sqlc.arg(search)::text = '' OR lower(m.name) LIKE '%' || lower(sqlc.arg(search)::text) || '%' OR lower(mt.name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
        OR lower(COALESCE(m.external_identifier, '')) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
   AND (sqlc.narg(status)::text IS NULL OR m.status = sqlc.narg(status)::text)
-GROUP BY m.id, mt.id
+GROUP BY m.id, mt.id, wg.id
 ORDER BY CASE m.status WHEN 'active' THEN 0 ELSE 1 END, lower(m.name), m.id
 LIMIT sqlc.arg(page_limit) OFFSET sqlc.arg(page_offset);
 
@@ -63,6 +69,8 @@ WHERE (sqlc.arg(search)::text = '' OR lower(m.name) LIKE '%' || lower(sqlc.arg(s
 -- name: UpdateMachine :one
 UPDATE machines SET process_id = sqlc.arg(process_id), name = sqlc.arg(name), status = sqlc.arg(status),
     external_identifier = sqlc.narg(external_identifier), automatic_collection_enabled = sqlc.arg(automatic_collection_enabled),
+    serial_number = sqlc.narg(serial_number), inventory_number = sqlc.narg(inventory_number),
+    bought_on = sqlc.narg(bought_on)::date, warranty_until = sqlc.narg(warranty_until)::date,
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version)
 RETURNING *;
@@ -162,6 +170,7 @@ WHERE o.active AND m.person_id = ANY(sqlc.arg(person_ids)::uuid[])
 ORDER BY m.person_id, lower(o.name), o.id;
 
 -- name: SearchBillingParties :many
+-- A whole first or last name that equals the search leads, so short names are not lost behind the limit.
 SELECT party_kind, party_id, display_name, organization_kind, pricing_group_id, pricing_group_name,
        pricing_group_assignment_version FROM (
     SELECT 'person'::text AS party_kind, p.id AS party_id, btrim(p.first_name || ' ' || p.last_name) AS display_name,
@@ -169,23 +178,38 @@ SELECT party_kind, party_id, display_name, organization_kind, pricing_group_id, 
            0::bigint AS pricing_group_assignment_version,
            lower(p.last_name || ' ' || p.first_name) AS ordering
     FROM people p
-    WHERE sqlc.arg(search)::text = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
+    WHERE (sqlc.arg(search)::text = ''
+           OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
+           OR lower(btrim(p.email)) = lower(sqlc.arg(search)::text)
+           OR (sqlc.arg(match_email_part)::boolean
+               AND strpos(lower(p.email), lower(sqlc.arg(search)::text)) > 0))
+      AND (NOT sqlc.arg(checked_in)::boolean
+           OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
     UNION ALL
     SELECT 'organization'::text, o.id, o.name, o.kind, pg.id, pg.name,
            COALESCE(a.version, 0)::bigint, lower(o.name)
     FROM organizations o
     LEFT JOIN organization_pricing_group_assignments a ON a.organization_id = o.id
     LEFT JOIN pricing_groups pg ON pg.id = a.pricing_group_id
-    WHERE o.active AND (sqlc.arg(search)::text = '' OR lower(o.name) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
+    WHERE o.active AND NOT sqlc.arg(checked_in)::boolean
+      AND (sqlc.arg(search)::text = '' OR lower(o.name) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
 ) parties
-ORDER BY ordering, party_id
+ORDER BY strpos(' ' || lower(display_name) || ' ', ' ' || lower(sqlc.arg(search)::text) || ' ') > 0 DESC,
+         ordering, party_id
 LIMIT sqlc.arg(page_limit);
 
 -- name: SearchMachineJobOperators :many
 SELECT p.id AS person_id, btrim(p.first_name || ' ' || p.last_name) AS display_name
 FROM people p JOIN accounts a ON a.person_id = p.id AND a.status = 'enabled'
-WHERE sqlc.arg(search)::text = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
-ORDER BY lower(p.last_name), lower(p.first_name), p.id
+WHERE (sqlc.arg(search)::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
+       OR lower(btrim(p.email)) = lower(sqlc.arg(search)::text)
+       OR (sqlc.arg(match_email_part)::boolean
+           AND strpos(lower(p.email), lower(sqlc.arg(search)::text)) > 0))
+  AND (NOT sqlc.arg(checked_in)::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
+ORDER BY strpos(' ' || lower(p.first_name || ' ' || p.last_name) || ' ', ' ' || lower(sqlc.arg(search)::text) || ' ') > 0 DESC,
+         lower(p.last_name), lower(p.first_name), p.id
 LIMIT sqlc.arg(page_limit);
 
 -- name: GetBillingPerson :one
@@ -217,15 +241,29 @@ SELECT EXISTS (SELECT 1 FROM people WHERE id = sqlc.arg(id));
 SELECT EXISTS (SELECT 1 FROM organizations WHERE id = sqlc.arg(id) AND active);
 
 -- name: CreatePricingGroup :one
-INSERT INTO pricing_groups (id, name, description, is_default)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.narg(description), sqlc.arg(is_default)) RETURNING *;
+INSERT INTO pricing_groups (id, name, description, is_default, position)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.narg(description), sqlc.arg(is_default),
+    (SELECT COALESCE(max(position), 0) + 1 FROM pricing_groups)) RETURNING *;
 
 -- name: ClearDefaultPricingGroup :exec
 UPDATE pricing_groups SET is_default = false, version = version + 1, updated_at = now()
 WHERE is_default AND id <> sqlc.arg(except_id);
 
 -- name: ListPricingGroups :many
-SELECT * FROM pricing_groups ORDER BY active DESC, is_default DESC, lower(name), id;
+-- In the order they are checked: the default group last, because it takes everybody else.
+SELECT * FROM pricing_groups ORDER BY active DESC, is_default, position, lower(name), id;
+
+-- name: SetPricingGroupPosition :exec
+UPDATE pricing_groups SET position = sqlc.arg(position), updated_at = now() WHERE id = sqlc.arg(id);
+
+-- name: DeletePricingGroup :execrows
+-- Its rates and members go with it; snapshots of jobs keep their copy of the rates.
+DELETE FROM pricing_groups WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version) AND NOT is_default;
+
+-- name: ClearPricingGroupMembers :exec
+WITH roles_gone AS (DELETE FROM role_pricing_groups r WHERE r.pricing_group_id = sqlc.arg(pricing_group_id)),
+     kinds_gone AS (DELETE FROM organization_kind_pricing_groups k WHERE k.pricing_group_id = sqlc.arg(pricing_group_id))
+DELETE FROM organization_pricing_group_assignments a WHERE a.pricing_group_id = sqlc.arg(pricing_group_id);
 
 -- name: GetPricingGroup :one
 SELECT * FROM pricing_groups WHERE id = sqlc.arg(id);
@@ -271,41 +309,66 @@ WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version)
 RETURNING *;
 
 -- name: GetActivePricingRulesByGroup :many
-SELECT * FROM pricing_rules WHERE pricing_group_id = sqlc.arg(pricing_group_id) AND active
-ORDER BY kind, material_type_id NULLS FIRST, process_id NULLS FIRST, id;
+-- The rates that count for the group: its own, and the normal ones for whatever it does not price itself.
+SELECT r.* FROM pricing_rules_in_effect e JOIN pricing_rules r ON r.id = e.pricing_rule_id
+WHERE e.pricing_group_id = sqlc.arg(pricing_group_id)
+ORDER BY r.kind, r.material_type_id NULLS FIRST, r.process_id NULLS FIRST, r.id;
 
--- The active group of the person's highest-priority mapped role (larger priority wins).
+-- The first active group, in the order of the groups, that one of the person's roles is in.
 -- name: GetPersonRolePricingGroup :one
 SELECT pg.* FROM person_roles pr
 JOIN role_pricing_groups rpg ON rpg.role_id = pr.role_id
 JOIN pricing_groups pg ON pg.id = rpg.pricing_group_id
 WHERE pr.person_id = sqlc.arg(person_id) AND pg.active
-ORDER BY rpg.priority DESC
+ORDER BY pg.is_default, pg.position, lower(pg.name), pg.id
 LIMIT 1;
 
--- name: LockRolePricingGroups :exec
+-- name: LockPricingMembers :exec
 SELECT pg_advisory_xact_lock(hashtextextended('role_pricing_groups', 0));
 
 -- name: ListRolePricingGroups :many
-SELECT rpg.role_id, r.name AS role_name, rpg.pricing_group_id, pg.name AS pricing_group_name, rpg.priority
-FROM role_pricing_groups rpg
-JOIN roles r ON r.id = rpg.role_id
-JOIN pricing_groups pg ON pg.id = rpg.pricing_group_id
-ORDER BY rpg.priority DESC, rpg.role_id;
+-- Every role with the group it is in, or none: then its holders pay the normal prices.
+SELECT r.id AS role_id, r.name AS role_name, rpg.pricing_group_id
+FROM roles r LEFT JOIN role_pricing_groups rpg ON rpg.role_id = r.id
+ORDER BY lower(r.name), r.id;
 
--- name: DeleteRolePricingGroups :exec
-DELETE FROM role_pricing_groups;
+-- name: DeleteRolePricingGroup :exec
+DELETE FROM role_pricing_groups WHERE role_id = sqlc.arg(role_id);
 
--- name: InsertRolePricingGroup :exec
-INSERT INTO role_pricing_groups (role_id, pricing_group_id, priority, updated_by_account_id)
-VALUES (sqlc.arg(role_id), sqlc.arg(pricing_group_id), sqlc.arg(priority), sqlc.arg(updated_by_account_id));
+-- name: UpsertRolePricingGroup :exec
+INSERT INTO role_pricing_groups (role_id, pricing_group_id, updated_by_account_id)
+VALUES (sqlc.arg(role_id), sqlc.arg(pricing_group_id), sqlc.arg(updated_by_account_id))
+ON CONFLICT (role_id) DO UPDATE SET pricing_group_id = EXCLUDED.pricing_group_id,
+    updated_by_account_id = EXCLUDED.updated_by_account_id, updated_at = now();
+
+-- name: ListOrganizationKindPricingGroups :many
+SELECT organization_kind, pricing_group_id FROM organization_kind_pricing_groups ORDER BY organization_kind;
+
+-- name: DeleteOrganizationKindPricingGroup :exec
+DELETE FROM organization_kind_pricing_groups WHERE organization_kind = sqlc.arg(organization_kind);
+
+-- name: UpsertOrganizationKindPricingGroup :exec
+INSERT INTO organization_kind_pricing_groups (organization_kind, pricing_group_id, updated_by_account_id)
+VALUES (sqlc.arg(organization_kind), sqlc.arg(pricing_group_id), sqlc.arg(updated_by_account_id))
+ON CONFLICT (organization_kind) DO UPDATE SET pricing_group_id = EXCLUDED.pricing_group_id,
+    updated_by_account_id = EXCLUDED.updated_by_account_id, updated_at = now();
+
+-- name: ListOrganizationPricingExceptions :many
+-- The organizations entered by name, which do not pay what their kind pays.
+SELECT o.id AS organization_id, o.name AS organization_name, o.kind AS organization_kind, a.pricing_group_id, a.version
+FROM organization_pricing_group_assignments a JOIN organizations o ON o.id = a.organization_id
+ORDER BY lower(o.name), o.id;
 
 -- name: RoleExists :one
 SELECT EXISTS (SELECT 1 FROM roles WHERE id = sqlc.arg(id));
 
 -- name: GetOrganizationPricingGroup :one
-SELECT pg.* FROM organization_pricing_group_assignments a JOIN pricing_groups pg ON pg.id = a.pricing_group_id
-WHERE a.organization_id = sqlc.arg(organization_id) AND pg.active;
+-- The group the organization is entered in by name, else the group of its kind.
+SELECT pg.* FROM organizations o
+LEFT JOIN organization_pricing_group_assignments a ON a.organization_id = o.id
+LEFT JOIN organization_kind_pricing_groups k ON k.organization_kind = o.kind
+JOIN pricing_groups pg ON pg.id = COALESCE(a.pricing_group_id, k.pricing_group_id)
+WHERE o.id = sqlc.arg(organization_id) AND pg.active;
 
 -- name: UpsertOrganizationPricingAssignment :one
 INSERT INTO organization_pricing_group_assignments (organization_id, pricing_group_id, assigned_by_account_id)
@@ -523,7 +586,7 @@ SELECT EXISTS (SELECT 1 FROM filament_spools WHERE lifecycle = 'active' AND disp
 
 -- name: GetFilamentSpool :one
 SELECT s.id, s.display_id, s.material_id, s.initial_net_weight_g, s.lifecycle, s.archived_at, s.retired_outcome, s.retired_quantity,
-       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.version, s.created_at, s.updated_at,
+       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.accepted_reading, s.version, s.created_at, s.updated_at,
        m.display_id AS material_display_id, m.name AS material_name, mt.name AS material_type_name, m.color_name, m.color_hex, m.unit,
        m.manufacturer, m.deleted_at AS material_deleted_at,
        filament_spool_remaining(s.id)::numeric AS remaining_quantity,
@@ -555,7 +618,7 @@ LEFT JOIN LATERAL (
       AND NOT EXISTS (
           SELECT 1 FROM inventory_transactions t
           WHERE t.spool_id = s.id AND t.kind = 'adjustment' AND t.deleted_at IS NULL
-            AND t.adjustment_reason IS DISTINCT FROM 'job_corrected' AND t.created_at > n.started_at)
+            AND t.run_usage_id IS NULL AND t.created_at > n.started_at)
     ORDER BY n.started_at DESC, r.id
     LIMIT 1
 ) ro ON true
@@ -569,7 +632,7 @@ SELECT filament_spool_remaining(sqlc.arg(id))::numeric;
 
 -- name: ListFilamentSpools :many
 SELECT s.id, s.display_id, s.material_id, s.initial_net_weight_g, s.lifecycle, s.archived_at, s.retired_outcome, s.retired_quantity,
-       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.version, s.created_at, s.updated_at,
+       s.tare_weight_g, s.acquired_on, s.acquisition_reference, s.storage_location, s.notes, s.accepted_reading, s.version, s.created_at, s.updated_at,
        m.display_id AS material_display_id, m.name AS material_name, mt.name AS material_type_name, m.color_name, m.color_hex, m.unit,
        m.manufacturer, m.deleted_at AS material_deleted_at,
        filament_spool_remaining(s.id)::numeric AS remaining_quantity,
@@ -601,7 +664,7 @@ LEFT JOIN LATERAL (
       AND NOT EXISTS (
           SELECT 1 FROM inventory_transactions t
           WHERE t.spool_id = s.id AND t.kind = 'adjustment' AND t.deleted_at IS NULL
-            AND t.adjustment_reason IS DISTINCT FROM 'job_corrected' AND t.created_at > n.started_at)
+            AND t.run_usage_id IS NULL AND t.created_at > n.started_at)
     ORDER BY n.started_at DESC, r.id
     LIMIT 1
 ) ro ON true
@@ -662,6 +725,10 @@ UPDATE filament_spools SET tare_weight_g=sqlc.narg(tare_weight_g), acquired_on=s
     storage_location=sqlc.narg(storage_location), notes=sqlc.narg(notes), version=version+1, updated_at=now()
 WHERE id=sqlc.arg(id) AND version=sqlc.arg(expected_version)
 RETURNING *;
+
+-- name: AcceptSpoolReading :one
+UPDATE filament_spools SET accepted_reading=sqlc.narg(reading), version=version+1, updated_at=now()
+WHERE id=sqlc.arg(id) AND version=sqlc.arg(expected_version) AND lifecycle='active' RETURNING *;
 
 -- name: BumpFilamentSpoolVersion :one
 UPDATE filament_spools SET version=version+1, updated_at=now()
@@ -827,7 +894,8 @@ ORDER BY i.run_id, i.line_number;
 -- name: ListLatestReportedUsageSegmentsForRuns :many
 -- The segments of the latest report revision, with the article of the spool each one resolved to.
 SELECT g.id, g.item_id, g.segment_index, g.input_unit_external_id, g.slot_external_id, g.started_at, g.start_layer,
-       g.estimated_quantity_g, g.split, g.spool_id, g.customer_assignment_id, s.material_id AS spool_material_id
+       g.estimated_quantity_g, g.split, g.spool_id, g.customer_assignment_id, g.unregistered_spool_id,
+       s.material_id AS spool_material_id
 FROM machine_run_reported_usage_segments g
 JOIN machine_run_reported_usage_items i ON i.id = g.item_id
 LEFT JOIN filament_spools s ON s.id = g.spool_id
@@ -902,6 +970,19 @@ UPDATE machine_runs SET ended_at = sqlc.arg(ended_at), state = 'cancelled', outc
 WHERE id = sqlc.arg(id) AND source = 'manual' AND state IS NULL AND version = sqlc.arg(expected_version)
 RETURNING *;
 
+-- name: EndSilentRun :one
+-- Ends a recorded run whose printer went silent. The result is unknown.
+UPDATE machine_runs SET state = 'unknown', ended_at = sqlc.arg(ended_at), version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id) AND source = 'recorded' AND state = 'running' AND version = sqlc.arg(expected_version)
+RETURNING *;
+
+-- name: MachineConnectorHeardSince :one
+-- Whether a connector assigned to the machine has reported since a moment.
+SELECT EXISTS (
+    SELECT 1 FROM printer_connector_assignments a JOIN printer_connectors c ON c.id = a.connector_id
+    WHERE a.machine_id = sqlc.arg(machine_id) AND a.ended_at IS NULL AND c.last_heartbeat_at >= sqlc.arg(since)::timestamptz
+);
+
 -- name: MarkManualRunReplaced :exec
 UPDATE machine_runs SET state = 'replaced', version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND source = 'manual';
@@ -932,7 +1013,9 @@ WITH runs AS (
                  ELSE r.state END)::text AS run_state,
            r.job_id, j.display_id AS job_display_id, j.title AS job_title,
            c.name AS connector_name, r.file_name,
-           COALESCE(r.started_at, r.first_observed_at)::timestamptz AS run_started_at, r.ended_at, r.estimated_end_at, r.progress_percent, r.outcome,
+           COALESCE(r.started_at, r.first_observed_at)::timestamptz AS run_started_at, r.ended_at, r.estimated_end_at, r.last_observed_at, r.progress_percent, r.outcome,
+           (SELECT COALESCE(max(hc.last_heartbeat_at), 'epoch') FROM printer_connector_assignments ha JOIN printer_connectors hc ON hc.id = ha.connector_id
+            WHERE ha.machine_id = r.machine_id AND ha.ended_at IS NULL)::timestamptz AS last_heartbeat_at,
            r.reported_quantity_g, r.reported_quantity_basis, r.reported_spool_id, sp.display_id AS spool_display_id,
            mat.id AS material_id, mat.name AS material_name, r.version, r.hidden_from_signage,
            COALESCE(j.hidden_from_signage, false) AS job_hidden_from_signage,
@@ -1332,7 +1415,7 @@ SELECT id, status, condition FROM machines ORDER BY lower(name), id;
 -- name: ListMachineRunningRuns :many
 SELECT DISTINCT ON (r.machine_id) r.machine_id, r.id, r.display_id, r.file_name, j.id AS job_id, j.display_id AS job_display_id, j.title AS job_title,
        COALESCE(r.started_at, r.first_observed_at)::timestamptz AS started_at,
-       COALESCE(r.ended_at, r.estimated_end_at) AS ends_at
+       COALESCE(r.ended_at, r.estimated_end_at) AS ends_at, r.source, r.last_observed_at
 FROM machine_runs r
 LEFT JOIN machine_jobs j ON j.id = r.job_id
 WHERE r.deleted_at IS NULL
@@ -1382,7 +1465,7 @@ WITH months AS (
 ), costs AS (
     SELECT date_trunc('month', occurred_at AT TIME ZONE 'UTC') AS month_start,
            -sum(inventory_value_delta) FILTER (WHERE kind IN ('machine_run_consumption', 'manual_consumption') OR (kind = 'adjustment' AND adjustment_reason = 'job_corrected')) AS material_cost,
-           -sum(inventory_value_delta) FILTER (WHERE (kind = 'disposal' OR (kind = 'adjustment' AND adjustment_reason <> 'job_corrected')) AND inventory_value_delta < 0) AS losses
+           -sum(inventory_value_delta) FILTER (WHERE (kind = 'disposal' OR (kind = 'adjustment' AND run_usage_id IS NULL)) AND inventory_value_delta < 0) AS losses
     FROM inventory_transactions WHERE occurred_at >= sqlc.arg(from_time) AND occurred_at < sqlc.arg(to_time) AND deleted_at IS NULL
     GROUP BY 1
 )
@@ -1537,9 +1620,30 @@ SELECT count(*) FROM machine_runs WHERE job_id = sqlc.arg(job_id) AND deleted_at
 SELECT COALESCE(sum(quantity_delta), 0)::numeric AS quantity, COALESCE(sum(inventory_value_delta), 0)::numeric AS value
 FROM inventory_transactions WHERE run_usage_id = sqlc.arg(run_usage_id) AND deleted_at IS NULL;
 
+-- name: SumRunUsageTopUps :one
+-- What was added to a spool because the usage took more than it had on record, less what was taken back.
+SELECT COALESCE(sum(quantity_delta), 0)::numeric AS quantity, COALESCE(sum(inventory_value_delta), 0)::numeric AS value
+FROM inventory_transactions
+WHERE run_usage_id = sqlc.arg(run_usage_id) AND kind = 'adjustment' AND adjustment_reason <> 'job_corrected'
+  AND deleted_at IS NULL;
+
 -- name: CreateMaterialType :one
-INSERT INTO material_types (id, name, unit, kind, code, machine_use)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(unit), sqlc.arg(kind), sqlc.arg(code), sqlc.arg(machine_use)) RETURNING *;
+-- A new type comes last in the order of the types.
+INSERT INTO material_types (id, name, unit, kind, code, machine_use, position)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(unit), sqlc.arg(kind), sqlc.arg(code), sqlc.arg(machine_use),
+    (SELECT COALESCE(max(position), 0) + 1 FROM material_types)) RETURNING *;
+
+-- name: LockMaterialTypes :many
+SELECT id FROM material_types ORDER BY id FOR NO KEY UPDATE;
+
+-- name: SetMaterialTypeOrder :exec
+UPDATE material_types SET position = array_position((sqlc.arg(ids)::text[])::uuid[], id)
+WHERE id = ANY((sqlc.arg(ids)::text[])::uuid[]);
+
+-- name: PlaceMaterialTypeBeside :exec
+-- Types with the same position are listed by name, so the type stands next to the other one. It is
+-- as active as the other one.
+UPDATE material_types t SET position = o.position, active = o.active FROM material_types o WHERE t.id = sqlc.arg(id) AND o.id = sqlc.arg(other_id);
 
 -- name: InsertMaterialTypeProcess :exec
 INSERT INTO material_type_processes (material_type_id, process_id) VALUES (sqlc.arg(material_type_id), sqlc.arg(process_id));
@@ -1580,7 +1684,7 @@ SELECT t.*,
        (SELECT count(*) FROM materials m WHERE m.material_type_id = t.id)::bigint AS material_count,
        (SELECT count(*) FROM pricing_rules r WHERE r.material_type_id = t.id)::bigint AS pricing_rule_count
 FROM material_types t
-ORDER BY t.active DESC, lower(t.name), t.id;
+ORDER BY t.active DESC, t.position, lower(t.name), t.id;
 
 -- name: GetMaterialType :one
 SELECT t.*,
@@ -1669,7 +1773,7 @@ SELECT count(*) FROM material_type_variants WHERE material_type_id = sqlc.arg(ma
 
 -- name: ListMaterialsOfVariantForUpdate :many
 -- Articles of a variant, deleted ones included, locked for a rename of the variant.
-SELECT m.id, m.name, m.color_name, m.manufacturer FROM materials m
+SELECT m.id, m.name, m.color_name, m.manufacturer, m.unit FROM materials m
 WHERE m.variant_id = sqlc.arg(variant_id)
 ORDER BY m.id
 FOR UPDATE;
@@ -1677,6 +1781,40 @@ FOR UPDATE;
 -- name: RenameVariantOfMaterial :exec
 UPDATE materials SET variant = sqlc.arg(variant), name = sqlc.arg(name), version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id);
+
+-- name: MoveVariantMaterialToType :exec
+UPDATE materials SET material_type_id = sqlc.arg(material_type_id), variant = NULL, variant_id = NULL, name = sqlc.arg(name),
+    version = version + 1, updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: MovePricingRulesOfVariantToType :execrows
+-- The active rates of a variant become the rates of the type it is made into.
+UPDATE pricing_rules SET material_type_id = sqlc.arg(material_type_id), material_type_variant_id = NULL, version = version + 1, updated_at = now()
+WHERE material_type_variant_id = sqlc.arg(variant_id) AND active;
+
+-- name: ListTypeRatesMissingInType :many
+-- Active rates of one type in the pricing groups where the other type has none, neither the group's own nor a normal one.
+SELECT r.* FROM pricing_rules r
+WHERE r.kind = 'material' AND r.active AND r.material_type_id = sqlc.arg(material_type_id) AND r.material_type_variant_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM pricing_rules o JOIN pricing_groups g ON g.id = o.pricing_group_id
+      WHERE (o.pricing_group_id = r.pricing_group_id OR g.is_default) AND o.kind = 'material' AND o.active
+      AND o.material_type_id = sqlc.arg(other_type_id) AND o.material_type_variant_id IS NULL)
+ORDER BY r.id;
+
+-- name: CopyWebsiteGroupOfType :exec
+INSERT INTO website_material_types (material_type_id, group_slug)
+SELECT sqlc.arg(id)::uuid, w.group_slug FROM website_material_types w WHERE w.material_type_id = sqlc.arg(from_type_id);
+
+-- name: CopyWebsiteNameOfVariantToType :exec
+INSERT INTO website_material_type_names (material_type_id, name)
+SELECT sqlc.arg(id)::uuid, n.name FROM website_material_variant_names n WHERE n.variant_id = sqlc.arg(variant_id);
+
+-- name: ListActiveSnapshotsUsingMaterial :many
+-- The active pricing snapshots of jobs that used an article of the makerspace, removed usages included: a correction can
+-- add them again.
+SELECT DISTINCT j.active_pricing_snapshot_id::uuid AS snapshot_id
+FROM machine_run_usages u JOIN machine_runs r ON r.id = u.run_id JOIN machine_jobs j ON j.id = r.job_id
+WHERE u.material_id = sqlc.arg(material_id) AND u.ownership = 'makerspace' AND j.active_pricing_snapshot_id IS NOT NULL;
 
 -- name: ListWorkItemMaterialTotals :many
 -- Material of jobs (their runs that are not replaced) and of unassigned runs, summed per material type and unit.
@@ -1783,9 +1921,6 @@ SELECT value::text FROM (
 ) x
 GROUP BY value ORDER BY count(*) DESC, lower(value), value
 LIMIT 50;
-
--- name: CountActivePricingRulesOfMaterialType :one
-SELECT count(*) FROM pricing_rules WHERE material_type_id = sqlc.arg(id) AND active;
 
 -- name: ListOwnUnbilledJobs :many
 -- The person's own ended jobs that are priced completely, cost something and are on no order: what they still owe
@@ -1988,24 +2123,29 @@ SELECT nextval('material_display_sequence')::bigint;
 SELECT id FROM material_types WHERE upper(code) = upper(sqlc.arg(code)::text);
 
 -- name: ListMaterialPrices :many
--- Sale prices of articles per active pricing group: the article's own stock_article rule, else the material rule of
--- its variant, else the material rule of its machine-use type. Material rules are per the type's reference unit and are
+-- Sale prices of articles per active pricing group: the rate of the article, else of its variant, else of its type; at
+-- each level the group's own rate, else the normal one. Material rules are per the type's reference unit and are
 -- converted to the article's unit.
 SELECT m.id AS material_id, g.id AS pricing_group_id, g.name AS pricing_group_name,
-       COALESCE(sr.rate, round(vr.rate * material_unit_factor(m.unit) / material_unit_factor(vr.material_unit), 6),
-                round(tr.rate * material_unit_factor(m.unit) / material_unit_factor(tr.material_unit), 6))::numeric AS rate,
-       (CASE WHEN sr.id IS NOT NULL THEN 'stock_article' WHEN vr.id IS NOT NULL THEN 'material_type_variant' ELSE 'material_type' END)::text AS source,
-       COALESCE(sr.id, vr.id, tr.id)::uuid AS pricing_rule_id
+       (CASE WHEN r.kind = 'stock_article' THEN r.rate
+             ELSE round(r.rate * material_unit_factor(m.unit) / material_unit_factor(r.material_unit), 6) END)::numeric AS rate,
+       (CASE WHEN r.kind = 'stock_article' THEN 'stock_article' WHEN r.material_type_variant_id IS NOT NULL THEN 'material_type_variant'
+             ELSE 'material_type' END)::text AS source,
+       r.id AS pricing_rule_id
 FROM materials m
-JOIN material_types mt ON mt.id = m.material_type_id
 CROSS JOIN pricing_groups g
-LEFT JOIN pricing_rules sr ON sr.pricing_group_id = g.id AND sr.kind = 'stock_article' AND sr.active AND sr.material_id = m.id
-LEFT JOIN pricing_rules vr ON vr.pricing_group_id = g.id AND vr.kind = 'material' AND vr.active AND mt.machine_use
-    AND vr.material_type_id = m.material_type_id AND vr.material_type_variant_id = m.variant_id
-LEFT JOIN pricing_rules tr ON tr.pricing_group_id = g.id AND tr.kind = 'material' AND tr.active AND mt.machine_use
-    AND tr.material_type_id = m.material_type_id AND tr.material_type_variant_id IS NULL
-WHERE m.id = ANY((sqlc.arg(material_ids)::text[])::uuid[]) AND g.active AND (sr.id IS NOT NULL OR vr.id IS NOT NULL OR tr.id IS NOT NULL)
-ORDER BY m.id, g.is_default DESC, lower(g.name), g.id;
+JOIN LATERAL (
+    SELECT p.* FROM pricing_rules p
+    WHERE p.active
+      AND (p.pricing_group_id = g.id OR p.pricing_group_id = (SELECT d.id FROM pricing_groups d WHERE d.is_default AND d.active))
+      AND ((p.kind = 'stock_article' AND p.material_id = m.id)
+        OR (p.kind = 'material' AND p.material_type_id = m.material_type_id
+            AND (p.material_type_variant_id IS NULL OR p.material_type_variant_id = m.variant_id)))
+    ORDER BY p.material_id NULLS LAST, p.material_type_variant_id NULLS LAST, (p.pricing_group_id = g.id) DESC
+    LIMIT 1
+) r ON true
+WHERE m.id = ANY((sqlc.arg(material_ids)::text[])::uuid[]) AND g.active
+ORDER BY m.id, g.is_default DESC, g.position, lower(g.name), g.id;
 
 -- name: CountMaterialUses :one
 -- Rows that still point at an article; an article with any of them is not removed by the configuration import.
@@ -2215,7 +2355,7 @@ LEFT JOIN machine_runs r ON r.id = u.run_id
 WHERE t.occurred_at >= sqlc.arg(from_time) AND t.occurred_at < sqlc.arg(to_time)
   AND (((t.kind = 'machine_run_consumption' OR (t.kind = 'adjustment' AND t.adjustment_reason = 'job_corrected'))
         AND r.outcome IN ('failed', 'cancelled'))
-       OR ((t.kind = 'disposal' OR (t.kind = 'adjustment' AND t.adjustment_reason <> 'job_corrected')) AND t.inventory_value_delta < 0))
+       OR ((t.kind = 'disposal' OR (t.kind = 'adjustment' AND t.run_usage_id IS NULL)) AND t.inventory_value_delta < 0))
 GROUP BY mt.id, mt.name
 HAVING sum(t.inventory_value_delta) < 0
 ORDER BY lower(mt.name), mt.id;
@@ -2223,7 +2363,7 @@ ORDER BY lower(mt.name), mt.id;
 -- name: StatisticMaterialChargesByType :many
 -- Makerspace material of the period's jobs at the material rates of each job's active pricing snapshot, by the
 -- article's type. A usage takes the most specific entry of the snapshot that covers it, as job pricing does: the
--- article's own rate, else its variant's, else its type's.
+-- article's own rate, else its variant's, else its type's. An entry of the article counts whatever type it had then.
 SELECT mt.id::text AS key, mt.name AS label,
        round(sum(u.quantity * material_unit_factor(COALESCE(u.material_unit, m.unit)) / material_unit_factor(sr.unit) * sr.rate), 2)::numeric AS value
 FROM machine_jobs j
@@ -2233,14 +2373,14 @@ JOIN machine_run_usages u ON u.run_id = r.id AND u.active AND u.ownership = 'mak
 JOIN materials m ON m.id = u.material_id
 JOIN material_types mt ON mt.id = m.material_type_id
 JOIN machine_job_pricing_snapshot_rules sr
-  ON sr.snapshot_id = j.active_pricing_snapshot_id AND sr.kind IN ('material', 'stock_article') AND sr.material_type_id = mt.id
+  ON sr.snapshot_id = j.active_pricing_snapshot_id AND sr.kind IN ('material', 'stock_article')
      AND NOT sr.missing
-     AND (sr.material_id = m.id OR (sr.material_id IS NULL AND (sr.material_type_variant_id IS NULL OR sr.material_type_variant_id = m.variant_id)))
+     AND (sr.material_id = m.id OR (sr.material_id IS NULL AND sr.material_type_id = mt.id AND (sr.material_type_variant_id IS NULL OR sr.material_type_variant_id = m.variant_id)))
      AND (CASE WHEN sr.material_id IS NOT NULL THEN 1 WHEN sr.material_type_variant_id IS NOT NULL THEN 2 ELSE 3 END) = (
          SELECT min(CASE WHEN x.material_id IS NOT NULL THEN 1 WHEN x.material_type_variant_id IS NOT NULL THEN 2 ELSE 3 END)
          FROM machine_job_pricing_snapshot_rules x
-         WHERE x.snapshot_id = j.active_pricing_snapshot_id AND x.kind IN ('material', 'stock_article') AND x.material_type_id = mt.id
-           AND (x.material_id = m.id OR (x.material_id IS NULL AND (x.material_type_variant_id IS NULL OR x.material_type_variant_id = m.variant_id))))
+         WHERE x.snapshot_id = j.active_pricing_snapshot_id AND x.kind IN ('material', 'stock_article')
+           AND (x.material_id = m.id OR (x.material_id IS NULL AND x.material_type_id = mt.id AND (x.material_type_variant_id IS NULL OR x.material_type_variant_id = m.variant_id))))
 WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
 GROUP BY mt.id, mt.name ORDER BY lower(mt.name), mt.id;
 
@@ -2265,14 +2405,17 @@ WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
 GROUP BY 1, 2 ORDER BY 1, 2;
 
 -- name: StatisticBillingTotals :one
--- How much price adjustments took off the period's jobs, and the effective price of its ended jobs that no order
+-- How much price adjustments on the period's jobs and price changes of their order items took off, and the effective price of its ended jobs that no order
 -- item refers to.
-SELECT COALESCE(sum(GREATEST(j.calculated_price - j.effective_price, 0)), 0)::numeric AS discounts,
+SELECT (COALESCE(sum(GREATEST(j.calculated_price - j.effective_price, 0)), 0)
+        + COALESCE(sum(GREATEST(oi.unit_price * oi.quantity - oi.amount, 0)), 0))::numeric AS discounts,
        COALESCE(sum(j.effective_price) FILTER (
            WHERE NOT s.running AND j.effective_price > 0
              AND NOT EXISTS (SELECT 1 FROM order_job_claims c WHERE c.machine_job_id = j.id)
              AND NOT EXISTS (SELECT 1 FROM order_items i WHERE i.source_machine_job_id = j.id AND i.removed_at IS NULL)), 0)::numeric AS not_billed
 FROM machine_jobs j JOIN machine_job_run_summaries s ON s.job_id = j.id
+LEFT JOIN order_job_claims oc ON oc.machine_job_id = j.id
+LEFT JOIN order_items oi ON oi.id = oc.order_item_id
 WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time);
 
 -- name: StatisticMachineUtilization :many
@@ -2328,21 +2471,20 @@ ORDER BY COALESCE(r.started_at, r.first_observed_at) DESC, r.id DESC
 LIMIT sqlc.arg(page_limit);
 
 -- name: ListKioskPeople :many
--- People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. Only the name,
--- the membership role and whether the person is here leave the database.
+-- People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. No contact data.
 SELECT p.id AS person_id, btrim(p.first_name || ' ' || p.last_name) AS display_name,
-       COALESCE((SELECT r.name FROM person_roles pr JOIN roles r ON r.id = pr.role_id
-                 WHERE pr.person_id = p.id AND r.system_key IN ('supervisor', 'trainee', 'visitor')
-                 ORDER BY r.name LIMIT 1), '')::text AS membership_role,
-       EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in') AS checked_in
-FROM people p
-WHERE (sqlc.arg(search_all)::boolean
-       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
+       v.checked_in_at, p.last_visit_on,
+       (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
+       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
+           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
+       ))::boolean AS shares_name
+FROM people p LEFT JOIN visits v ON v.person_id = p.id AND v.status = 'checked_in'
+WHERE (sqlc.arg(search_all)::boolean OR v.id IS NOT NULL)
   AND (sqlc.arg(search)::text = ''
        OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
   AND (NOT sqlc.arg(operators_only)::boolean
        OR EXISTS (SELECT 1 FROM accounts a WHERE a.person_id = p.id AND a.status = 'enabled'))
-ORDER BY checked_in DESC, lower(p.last_name), lower(p.first_name), p.id
+ORDER BY v.id IS NOT NULL DESC, lower(p.last_name), lower(p.first_name), p.id
 LIMIT sqlc.arg(page_limit);
 
 -- name: ListKioskMachines :many
@@ -2374,3 +2516,135 @@ SELECT mtp.material_type_id, mtp.process_id
 FROM material_type_processes mtp JOIN processes p ON p.id = mtp.process_id
 WHERE p.active
 ORDER BY mtp.material_type_id, mtp.process_id;
+
+-- name: ListOpenUnregisteredSpoolRuns :many
+-- The runs a not yet registered spool fed, with the grams nothing accounts for yet: lines and segments of the latest
+-- report revision with a usable quantity, of runs whose usage staff neither entered nor cleared.
+SELECT u.id AS unregistered_spool_id, r.id AS run_id, r.display_id AS run_display_id, r.job_id, j.display_id AS job_display_id,
+       r.ended_at, sum(l.quantity)::numeric AS quantity_g
+FROM unregistered_spools u
+JOIN LATERAL (
+    SELECT i.run_id, i.report_revision, i.quality, i.estimated_quantity_g AS quantity
+    FROM machine_run_reported_usage_items i WHERE i.unregistered_spool_id = u.id AND i.spool_id IS NULL
+    UNION ALL
+    SELECT i.run_id, i.report_revision, i.quality, g.estimated_quantity_g AS quantity
+    FROM machine_run_reported_usage_segments g JOIN machine_run_reported_usage_items i ON i.id = g.item_id
+    WHERE g.unregistered_spool_id = u.id AND g.spool_id IS NULL
+) l ON l.quality <> 'unresolved' AND l.quantity > 0
+JOIN machine_runs r ON r.id = l.run_id AND r.deleted_at IS NULL
+LEFT JOIN machine_jobs j ON j.id = r.job_id
+WHERE u.status = 'open'
+  AND (sqlc.narg(id)::uuid IS NULL OR u.id = sqlc.narg(id)::uuid)
+  AND l.report_revision = (SELECT max(x.report_revision) FROM machine_run_reported_usage_items x WHERE x.run_id = l.run_id)
+  AND NOT EXISTS (SELECT 1 FROM machine_run_usages m WHERE m.run_id = r.id AND m.source_printer_event_id IS NULL)
+  AND (NOT EXISTS (SELECT 1 FROM machine_run_usages m WHERE m.run_id = r.id)
+    OR EXISTS (SELECT 1 FROM machine_run_usages m WHERE m.run_id = r.id AND m.active))
+GROUP BY u.id, r.id, r.display_id, r.job_id, j.display_id, r.ended_at
+ORDER BY u.id, r.ended_at DESC NULLS FIRST, r.id;
+
+-- name: ListOpenUnregisteredSpools :many
+SELECT u.*, m.name AS machine_name
+FROM unregistered_spools u LEFT JOIN machines m ON m.id = u.machine_id
+WHERE u.status = 'open' ORDER BY u.last_used_at DESC, u.id;
+
+-- name: ListUnregisteredSpoolsByIDs :many
+SELECT * FROM unregistered_spools WHERE id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: FindUnregisteredSpoolByIdentifier :one
+-- The remembered spool a new identifier belongs to, unless it was registered: by tray UUID or by the chip UID read.
+SELECT id FROM unregistered_spools
+WHERE status IN ('open', 'customer')
+  AND ((sqlc.arg(kind)::text = 'bambu_tray_uuid' AND lower(tray_uuid) = lower(sqlc.arg(value)::text))
+    OR (sqlc.arg(kind)::text = 'nfc' AND lower(tag_uid) = lower(sqlc.arg(value)::text)))
+ORDER BY last_used_at DESC, id LIMIT 1;
+
+-- name: LockSpoolTag :exec
+-- Serialises the registration of a tag with prints that report it; the key is the same as in the printer connectors.
+SELECT pg_advisory_xact_lock(hashtextextended('spool_tag:' || lower(sqlc.arg(value)::text), 0));
+
+-- name: GetUnregisteredSpoolForUpdate :one
+SELECT * FROM unregistered_spools WHERE id = sqlc.arg(id) FOR UPDATE;
+
+-- name: SettleUnregisteredSpool :exec
+UPDATE unregistered_spools SET status = sqlc.arg(status), spool_id = sqlc.narg(spool_id), updated_at = now()
+WHERE id = sqlc.arg(id);
+
+-- name: AssignUnregisteredItemsToSpool :exec
+-- Only runs nothing accounts for yet; a line staff settled by hand keeps what they entered.
+UPDATE machine_run_reported_usage_items SET spool_id = sqlc.arg(spool_id)
+WHERE unregistered_spool_id = sqlc.arg(id) AND spool_id IS NULL AND run_id = ANY(sqlc.arg(run_ids)::uuid[]);
+
+-- name: AssignUnregisteredSegmentsToSpool :exec
+UPDATE machine_run_reported_usage_segments g SET spool_id = sqlc.arg(spool_id)
+FROM machine_run_reported_usage_items i
+WHERE i.id = g.item_id AND g.unregistered_spool_id = sqlc.arg(id) AND g.spool_id IS NULL
+  AND i.run_id = ANY(sqlc.arg(run_ids)::uuid[]);
+
+-- name: SetReportedSpoolOfRuns :exec
+-- The run's single-line summary names the spool too, when the report has one line fed by one spool.
+UPDATE machine_runs r SET reported_spool_id = sqlc.arg(spool_id)
+WHERE r.id = ANY(sqlc.arg(run_ids)::uuid[]) AND r.reported_spool_id IS NULL AND r.reported_event_id IS NOT NULL
+  AND (SELECT count(*) FROM machine_run_reported_usage_items i WHERE i.source_printer_event_id = r.reported_event_id) = 1
+  AND EXISTS (SELECT 1 FROM machine_run_reported_usage_items i
+              WHERE i.source_printer_event_id = r.reported_event_id AND i.spool_id = sqlc.arg(spool_id));
+
+-- name: ListSpoolPrints :many
+-- The runs whose recorded material comes from a spool now, the latest first.
+SELECT r.id AS run_id, r.display_id AS run_display_id, r.file_name, r.job_id, j.display_id AS job_display_id, m.name AS machine_name,
+       COALESCE(r.ended_at, r.started_at, r.first_observed_at)::timestamptz AS printed_at, sum(u.quantity)::numeric AS quantity_g
+FROM machine_run_usages u
+JOIN machine_runs r ON r.id = u.run_id AND r.deleted_at IS NULL
+JOIN machines m ON m.id = r.machine_id
+LEFT JOIN machine_jobs j ON j.id = r.job_id
+WHERE u.spool_id = sqlc.arg(spool_id)::uuid AND u.active AND (r.job_id IS NULL OR j.deleted_at IS NULL)
+GROUP BY r.id, j.id, m.id
+ORDER BY printed_at DESC, r.id DESC
+LIMIT 200;
+
+-- name: ListRunsInLockOrder :many
+-- Jobs before their runs, the order every job operation locks in.
+SELECT id FROM machine_runs WHERE id = ANY(sqlc.arg(ids)::uuid[]) AND deleted_at IS NULL ORDER BY job_id NULLS FIRST, id;
+
+-- name: ListRunsOnSpool :many
+-- Every run whose recorded material comes from a spool now, with what it used; jobs before their runs.
+SELECT r.id AS run_id, sum(u.quantity)::numeric AS quantity
+FROM machine_run_usages u
+JOIN machine_runs r ON r.id = u.run_id AND r.deleted_at IS NULL
+WHERE u.spool_id = sqlc.arg(spool_id)::uuid AND u.active
+GROUP BY r.id
+ORDER BY r.job_id NULLS FIRST, r.id;
+
+-- name: MoveSpoolIdentifiers :exec
+UPDATE filament_spool_identifiers SET spool_id=sqlc.arg(to_spool_id) WHERE spool_id=sqlc.arg(from_spool_id) AND retired_at IS NULL;
+
+-- name: GetOpenSpoolMountForUpdate :one
+SELECT slot_id FROM printer_spool_assignments WHERE spool_id=sqlc.arg(spool_id)::uuid AND unmounted_at IS NULL FOR UPDATE;
+
+-- name: MountSpoolInFreedSlot :exec
+-- Mounts a spool where another one was unmounted in the same transaction.
+INSERT INTO printer_spool_assignments (id, slot_id, spool_id, mounted_at, mounted_by_account_id, source)
+SELECT sqlc.arg(id), sqlc.arg(slot_id), sqlc.arg(spool_id), max(unmounted_at), sqlc.narg(actor_account_id), 'manual'
+FROM printer_spool_assignments WHERE slot_id=sqlc.arg(slot_id);
+
+-- name: ListLastPurchases :many
+-- The latest purchase with a price per article.
+SELECT DISTINCT ON (material_id) material_id, unit_acquisition_cost, occurred_at FROM inventory_transactions
+WHERE material_id = ANY(sqlc.arg(material_ids)::text[]::uuid[]) AND kind = 'purchase' AND total_purchase_price > 0 AND deleted_at IS NULL
+ORDER BY material_id, occurred_at DESC, id DESC;
+
+-- name: ListPriceListArticles :many
+-- The articles of the price list: active, not deleted, of active types. With the names and sections of the website,
+-- which are the only ones in two languages.
+SELECT m.id, m.display_id, m.name, m.unit, m.count_label, m.color_name, m.color_hex, m.material_type_id, m.variant_id, m.variant,
+       t.name AS type_name, t.kind AS type_kind, p.name AS section_name, COALESCE(p.slug, '')::text AS section_slug,
+       tn.name AS type_public_name, vn.name AS variant_public_name, cn.name AS color_public_name, w.name AS public_name
+FROM materials m
+JOIN material_types t ON t.id = m.material_type_id
+LEFT JOIN website_material_types wt ON wt.material_type_id = t.id
+LEFT JOIN website_places p ON p.kind = 'material_group' AND p.slug = wt.group_slug
+LEFT JOIN website_material_type_names tn ON tn.material_type_id = t.id
+LEFT JOIN website_material_variant_names vn ON vn.variant_id = m.variant_id
+LEFT JOIN website_color_names cn ON cn.color = lower(btrim(m.color_name))
+LEFT JOIN website_materials w ON w.material_id = m.id
+WHERE m.active AND m.deleted_at IS NULL AND t.active
+ORDER BY p.position NULLS LAST, t.position, lower(t.name), t.id, lower(m.name), m.id;

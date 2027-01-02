@@ -19,36 +19,23 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
-  DeleteWebsiteDeviceParams,
-  DeleteWebsiteNoticeParams,
   DeleteWebsitePostParams,
   UUIDv7,
   UpdateWebsiteColorRequest,
   UpdateWebsiteConnectionRequest,
-  UpdateWebsiteDeviceRequest,
-  UpdateWebsiteImageRequest,
-  UpdateWebsiteMaterialGroupRequest,
-  UpdateWebsiteNoticeRequest,
   UpdateWebsitePostRequest,
   WebsiteColor,
   WebsiteColorInput,
   WebsiteColorList,
+  WebsiteColorName,
   WebsiteConnection,
-  WebsiteDevice,
-  WebsiteDeviceInput,
-  WebsiteDeviceList,
-  WebsiteImage,
-  WebsiteImageList,
   WebsiteKey,
+  WebsiteMachineRequest,
+  WebsiteMachines,
   WebsiteMaterial,
   WebsiteMaterialArticleRequest,
-  WebsiteMaterialGroup,
-  WebsiteMaterialGroupInput,
-  WebsiteMaterialTypeNamesRequest,
   WebsiteMaterialTypeRequest,
-  WebsiteNotice,
-  WebsiteNoticeInput,
-  WebsiteNoticeList,
+  WebsitePlacesRequest,
   WebsitePost,
   WebsitePostInput,
   WebsitePostList,
@@ -76,124 +63,6 @@ const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string 
   }
   return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
 };
-
-export const getListWebsiteImagesUrl = () => {
-
-
-
-
-  return `/api/v1/website/images`
-}
-
-/**
- * @summary Images of the website, newest first
- */
-export const listWebsiteImages = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteImageList> => {
-
-  return apiFetch<WebsiteImageList>(getListWebsiteImagesUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getUploadWebsiteImageUrl = () => {
-
-
-
-
-  return `/api/v1/website/images`
-}
-
-/**
- * Images may be up to 8192 px per side and 40 megapixels. `X-File-Name` is the percent-encoded UTF-8 file name.
- * @summary Upload a PNG, JPEG or WebP image (20 MiB)
- */
-export const uploadWebsiteImage = async (uploadWebsiteImageBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteImage> => {
-
-  return apiFetch<WebsiteImage>(getUploadWebsiteImageUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
-    body: uploadWebsiteImageBody
-  }
-);}
-
-
-export const getUpdateWebsiteImageUrl = (imageId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/website/images/${imageId}`
-}
-
-/**
- * @summary Change the name, description and credit of an image
- */
-export const updateWebsiteImage = async (imageId: UUIDv7,
-    updateWebsiteImageRequest: UpdateWebsiteImageRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteImage> => {
-
-  return apiFetch<WebsiteImage>(getUpdateWebsiteImageUrl(imageId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(updateWebsiteImageRequest)
-  }
-);}
-
-
-export const getDeleteWebsiteImageUrl = (imageId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/website/images/${imageId}`
-}
-
-/**
- * Answers 409 `website_in_use` with `details.references` while a colour, post, notice or device uses the image.
- * @summary Delete an image that nothing uses
- */
-export const deleteWebsiteImage = async (imageId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getDeleteWebsiteImageUrl(imageId),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-);}
-
-
-export const getDownloadWebsiteImageUrl = (imageId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/website/images/${imageId}/content`
-}
-
-/**
- * @summary Image bytes for the admin preview
- */
-export const downloadWebsiteImage = async (imageId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
-
-  return apiFetch<Blob>(getDownloadWebsiteImageUrl(imageId),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
 
 export const getGetWebsiteConnectionUrl = () => {
 
@@ -372,7 +241,7 @@ export const getDeleteWebsiteColorUrl = (colorId: UUIDv7,) => {
 }
 
 /**
- * Needs `website.manage` and `website.publish`. Answers 409 `website_in_use` while a post or notice uses it and 409 `website_last_color` for the last one.
+ * Needs `website.manage` and `website.publish`. Answers 409 `website_in_use` while a post uses it and 409 `website_last_color` for the last one.
  * @summary Delete a banner colour that nothing uses
  */
 export const deleteWebsiteColor = async (colorId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
@@ -419,7 +288,7 @@ export const getCreateWebsitePostUrl = () => {
 }
 
 /**
- * Without `colorId` a random colour is chosen once and stored; it differs from the newest post or notice when there are several colours. Without `slug` one is made from the title.
+ * Without `colorId` a random colour is chosen once and stored; it differs from the newest post when there are several colours. Without `slug` one is made from the title.
  * @summary Create a draft
  */
 export const createWebsitePost = async (websitePostInput: WebsitePostInput, options?: Parameters<typeof apiFetch>[1]): Promise<WebsitePost> => {
@@ -540,111 +409,6 @@ export const setWebsitePostPublication = async (postId: UUIDv7,
 );}
 
 
-export const getListWebsiteNoticesUrl = () => {
-
-
-
-
-  return `/api/v1/website/notices`
-}
-
-/**
- * @summary All notices, latest start first
- */
-export const listWebsiteNotices = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteNoticeList> => {
-
-  return apiFetch<WebsiteNoticeList>(getListWebsiteNoticesUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getCreateWebsiteNoticeUrl = () => {
-
-
-
-
-  return `/api/v1/website/notices`
-}
-
-/**
- * A notice is no post: it has a banner and a short text and no page or cover image. Changing something the public website shows also needs `website.publish`.
- * @summary Create a notice
- */
-export const createWebsiteNotice = async (websiteNoticeInput: WebsiteNoticeInput, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteNotice> => {
-
-  return apiFetch<WebsiteNotice>(getCreateWebsiteNoticeUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(websiteNoticeInput)
-  }
-);}
-
-
-export const getUpdateWebsiteNoticeUrl = (noticeId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/website/notices/${noticeId}`
-}
-
-/**
- * Changing something the public website shows also needs `website.publish`.
- * @summary Change a notice
- */
-export const updateWebsiteNotice = async (noticeId: UUIDv7,
-    updateWebsiteNoticeRequest: UpdateWebsiteNoticeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteNotice> => {
-
-  return apiFetch<WebsiteNotice>(getUpdateWebsiteNoticeUrl(noticeId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(updateWebsiteNoticeRequest)
-  }
-);}
-
-
-export const getDeleteWebsiteNoticeUrl = (noticeId: UUIDv7,
-    params: DeleteWebsiteNoticeParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/website/notices/${noticeId}?${stringifiedParams}` : `/api/v1/website/notices/${noticeId}`
-}
-
-/**
- * Changing something the public website shows also needs `website.publish`.
- * @summary Delete a notice
- */
-export const deleteWebsiteNotice = async (noticeId: UUIDv7,
-    params: DeleteWebsiteNoticeParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getDeleteWebsiteNoticeUrl(noticeId,params),
-  {
-    ...options,
-    method: 'DELETE'
-
-
-  }
-);}
-
-
 export const getGetWebsiteMaterialUrl = () => {
 
 
@@ -654,7 +418,7 @@ export const getGetWebsiteMaterialUrl = () => {
 }
 
 /**
- * Groups, active material types and active articles with their choices. Says only whether an article is there, never quantities, prices or storage locations.
+ * The groups of the website, the group and names of every material type, the names of colours and of articles without a colour.
  * @summary What the website shows of the inventory
  */
 export const getWebsiteMaterial = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteMaterial> => {
@@ -663,78 +427,6 @@ export const getWebsiteMaterial = async ( options?: Parameters<typeof apiFetch>[
   {
     ...options,
     method: 'GET'
-
-
-  }
-);}
-
-
-export const getCreateWebsiteMaterialGroupUrl = () => {
-
-
-
-
-  return `/api/v1/website/material/groups`
-}
-
-/**
- * Needs `website.manage` and `website.publish`, like every change to the material.
- * @summary Add a material group
- */
-export const createWebsiteMaterialGroup = async (websiteMaterialGroupInput: WebsiteMaterialGroupInput, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteMaterialGroup> => {
-
-  return apiFetch<WebsiteMaterialGroup>(getCreateWebsiteMaterialGroupUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(websiteMaterialGroupInput)
-  }
-);}
-
-
-export const getUpdateWebsiteMaterialGroupUrl = (groupId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/website/material/groups/${groupId}`
-}
-
-/**
- * @summary Change a material group
- */
-export const updateWebsiteMaterialGroup = async (groupId: UUIDv7,
-    updateWebsiteMaterialGroupRequest: UpdateWebsiteMaterialGroupRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteMaterialGroup> => {
-
-  return apiFetch<WebsiteMaterialGroup>(getUpdateWebsiteMaterialGroupUrl(groupId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(updateWebsiteMaterialGroupRequest)
-  }
-);}
-
-
-export const getDeleteWebsiteMaterialGroupUrl = (groupId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/website/material/groups/${groupId}`
-}
-
-/**
- * Its material types leave the website; the choices per article stay.
- * @summary Delete a material group
- */
-export const deleteWebsiteMaterialGroup = async (groupId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getDeleteWebsiteMaterialGroupUrl(groupId),
-  {
-    ...options,
-    method: 'DELETE'
 
 
   }
@@ -750,7 +442,8 @@ export const getSetWebsiteMaterialTypeUrl = (materialTypeId: UUIDv7,) => {
 }
 
 /**
- * @summary Put a material type in a group or take it off the website
+ * Needs `website.manage` and `website.publish`, because the website shows it at once. A type in a group is on the website with all its active articles. A null name goes back to the one of the inventory; variants left out keep theirs.
+ * @summary Choose the group of a material type on the website and its names
  */
 export const setWebsiteMaterialType = async (materialTypeId: UUIDv7,
     websiteMaterialTypeRequest: WebsiteMaterialTypeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
@@ -765,27 +458,26 @@ export const setWebsiteMaterialType = async (materialTypeId: UUIDv7,
 );}
 
 
-export const getSetWebsiteMaterialTypeNamesUrl = (materialTypeId: UUIDv7,) => {
+export const getSetWebsiteColorNameUrl = () => {
 
 
 
 
-  return `/api/v1/website/material/types/${materialTypeId}/names`
+  return `/api/v1/website/material/colors`
 }
 
 /**
- * Needs `website.manage` and `website.publish`. Null goes back to the name in the inventory; variants left out keep their name.
- * @summary Set the names of a material type and its variants on the website
+ * Needs `website.manage` and `website.publish`, because the website shows it at once. It counts for every article of this colour, whatever the case of its letters. Null goes back to the name in the inventory.
+ * @summary Set the name of a colour on the website
  */
-export const setWebsiteMaterialTypeNames = async (materialTypeId: UUIDv7,
-    websiteMaterialTypeNamesRequest: WebsiteMaterialTypeNamesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+export const setWebsiteColorName = async (websiteColorName: WebsiteColorName, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-  return apiFetch<void>(getSetWebsiteMaterialTypeNamesUrl(materialTypeId),
+  return apiFetch<void>(getSetWebsiteColorNameUrl(),
   {
     ...options,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(websiteMaterialTypeNamesRequest)
+    body: JSON.stringify(websiteColorName)
   }
 );}
 
@@ -799,7 +491,8 @@ export const getSetWebsiteMaterialArticleUrl = (materialId: UUIDv7,) => {
 }
 
 /**
- * @summary Show or hide one article and set its public name
+ * Needs `website.manage` and `website.publish`, because the website shows it at once. An article with a colour is shown under the name of the colour.
+ * @summary Set the name of an article without a colour on the website
  */
 export const setWebsiteMaterialArticle = async (materialId: UUIDv7,
     websiteMaterialArticleRequest: WebsiteMaterialArticleRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
@@ -814,20 +507,20 @@ export const setWebsiteMaterialArticle = async (materialId: UUIDv7,
 );}
 
 
-export const getListWebsiteDevicesUrl = () => {
+export const getGetWebsiteMachinesUrl = () => {
 
 
 
 
-  return `/api/v1/website/devices`
+  return `/api/v1/website/machines`
 }
 
 /**
- * @summary All device descriptions and the machines they may link
+ * @summary The devices of the website and the machines whose state they show
  */
-export const listWebsiteDevices = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteDeviceList> => {
+export const getWebsiteMachines = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteMachines> => {
 
-  return apiFetch<WebsiteDeviceList>(getListWebsiteDevicesUrl(),
+  return apiFetch<WebsiteMachines>(getGetWebsiteMachinesUrl(),
   {
     ...options,
     method: 'GET'
@@ -837,84 +530,51 @@ export const listWebsiteDevices = async ( options?: Parameters<typeof apiFetch>[
 );}
 
 
-export const getCreateWebsiteDeviceUrl = () => {
+export const getSetWebsiteMachineUrl = (machineId: UUIDv7,) => {
 
 
 
 
-  return `/api/v1/website/devices`
+  return `/api/v1/website/machines/${machineId}`
 }
 
 /**
- * Changing something the public website shows also needs `website.publish`.
- * @summary Describe a device
+ * Needs `website.manage` and `website.publish`, because the website shows it at once.
+ * @summary Choose the device of the website that shows the state of a machine
  */
-export const createWebsiteDevice = async (websiteDeviceInput: WebsiteDeviceInput, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteDevice> => {
+export const setWebsiteMachine = async (machineId: UUIDv7,
+    websiteMachineRequest: WebsiteMachineRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-  return apiFetch<WebsiteDevice>(getCreateWebsiteDeviceUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(websiteDeviceInput)
-  }
-);}
-
-
-export const getUpdateWebsiteDeviceUrl = (deviceId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/website/devices/${deviceId}`
-}
-
-/**
- * Changing something the public website shows also needs `website.publish`.
- * @summary Change a device description
- */
-export const updateWebsiteDevice = async (deviceId: UUIDv7,
-    updateWebsiteDeviceRequest: UpdateWebsiteDeviceRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteDevice> => {
-
-  return apiFetch<WebsiteDevice>(getUpdateWebsiteDeviceUrl(deviceId),
+  return apiFetch<void>(getSetWebsiteMachineUrl(machineId),
   {
     ...options,
     method: 'PUT',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(updateWebsiteDeviceRequest)
+    body: JSON.stringify(websiteMachineRequest)
   }
 );}
 
 
-export const getDeleteWebsiteDeviceUrl = (deviceId: UUIDv7,
-    params: DeleteWebsiteDeviceParams,) => {
-  const normalizedParams = new URLSearchParams();
+export const getSetWebsitePlacesUrl = () => {
 
-  Object.entries(params || {}).forEach(([key, value]) => {
 
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
 
-  const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/v1/website/devices/${deviceId}?${stringifiedParams}` : `/api/v1/website/devices/${deviceId}`
+  return `/api/v1/website/places`
 }
 
 /**
- * Changing something the public website shows also needs `website.publish`.
- * @summary Delete a device description
+ * For the server of the website, at every start. Replaces what it told before, in the given order. Choices of staff for a place that is missing stay and count again when it is back.
+ * @summary Tell which devices and material groups the website has
  */
-export const deleteWebsiteDevice = async (deviceId: UUIDv7,
-    params: DeleteWebsiteDeviceParams, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+export const setWebsitePlaces = async (websitePlacesRequest: WebsitePlacesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
-  return apiFetch<void>(getDeleteWebsiteDeviceUrl(deviceId,params),
+  return apiFetch<void>(getSetWebsitePlacesUrl(),
   {
     ...options,
-    method: 'DELETE'
-
-
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(websitePlacesRequest)
   }
 );}
 

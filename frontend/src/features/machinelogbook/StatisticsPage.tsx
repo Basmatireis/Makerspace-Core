@@ -132,7 +132,6 @@ export function StatisticsPage() {
         title="Statistics"
         width="wide"
         className="machine-logbook-page statistics-page"
-        breadcrumbs={[{ label: 'Administration' }, { label: 'Statistics' }]}
         actions={
           <PeriodPicker
             period={period}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/accountpreferences"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/accounts"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/announcements"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/attendance"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
@@ -28,6 +29,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
 	mailservice "github.com/Basmatireis/Makerspace-Core/backend/internal/mail"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/media"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
 	oidcservice "github.com/Basmatireis/Makerspace-Core/backend/internal/oidc"
@@ -42,6 +44,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/printing"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/privacy"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/privacycatalog"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/push"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/roles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/runrecordings"
 	scimservice "github.com/Basmatireis/Makerspace-Core/backend/internal/scim"
@@ -100,7 +103,9 @@ type Server struct {
 	calendarFeed       *calendarfeed.Service
 	branding           *branding.Service
 	signage            *signage.Service
+	media              *media.Service
 	website            *website.Service
+	announcements      *announcements.Service
 	attendance         *attendance.Service
 	surveys            *surveys.Service
 	inbox              *inbox.Service
@@ -126,6 +131,8 @@ type Server struct {
 	notifyDispatcher *notifyrules.Dispatcher
 	// noticeMail sends the queued e-mails of printer notifications.
 	noticeMail *inbox.MailDelivery
+	// push keeps the browsers that show push notifications and sends the queued ones.
+	push *push.Service
 }
 
 func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, logger *slog.Logger) (*Server, error) {
@@ -134,6 +141,10 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		return nil, fmt.Errorf("privacy catalog: %w", err)
 	}
 	privacyService := privacy.NewService(pool, privacyCatalog)
+	pushService, err := push.NewService(pool, cfg.EncryptionKeys, cfg.PublicBaseURL)
+	if err != nil {
+		return nil, err
+	}
 	mailer, err := mailservice.NewService(pool, cfg.EncryptionKeys)
 	if err != nil {
 		return nil, fmt.Errorf("initialize mail service: %w", err)
@@ -176,7 +187,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 	}
 	eventService, err := events.NewService(pool, cfg, fileService)
 	if err == nil {
-		eventService.WithMailer(mailer).WithNotifications(notificationEmitter)
+		eventService.WithMailer(notifier).WithAccounts(authService).WithNotifications(notificationEmitter)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("initialize Events: %w", err)
@@ -206,11 +217,14 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		return nil, fmt.Errorf("initialize printer connectors: %w", err)
 	}
 	printerConnectorService.SetErrorCodeSource(cfg.PrinterErrorCodeSourceURL)
+	publicCalendar := publicCalendar{openDays: openDaysService, events: eventService}
+	announcementService := announcements.NewService(pool, fileService, announcementCalendar(publicCalendar), location)
 	signageService, err := signage.NewService(
 		pool,
 		cfg,
 		fileService,
-		signage.WithPublicCalendar(publicCalendar{openDays: openDaysService, events: eventService}),
+		signage.WithPublicCalendar(publicCalendar),
+		signage.WithAnnouncements(announcementService),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("initialize signage: %w", err)
@@ -271,9 +285,10 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 	privacyService.Register(privacycatalog.PrivacyRecords, subjectrequests.RetentionHandler())
 	// The register and the working-group budget reach each other through narrow interfaces declared on each side.
 	workingGroupsService := workinggroups.NewService(pool).WithLocation(makerspaceLocation(cfg)).WithFiles(fileService).
-		WithWiRefMailer(invoicingService).WithCashRegister(ordersService).WithNotifications(notificationEmitter).
+		WithWiRefMailer(invoicingService).WithNotifications(notificationEmitter).
 		WithPDFTemplates(pdfTemplatesService)
 	ordersService.WithBudget(workingGroupsService)
+	signageService.WithTodos(screenTodos{workingGroups: workingGroupsService})
 	return &Server{
 		logger:             logger,
 		cameraRelay:        relay,
@@ -308,7 +323,9 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		visitor:            visitorService,
 		branding:           brandingService,
 		signage:            signageService,
+		media:              media.NewService(pool, fileService, signageService),
 		website:            websiteService,
+		announcements:      announcementService,
 		surveys:            surveyService,
 		inbox:              inbox.NewService(pool).WithWaitingDelivery(notifyDispatcher),
 		notifyRules:        notifyRulesService,
@@ -329,14 +346,15 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		visitFiles: visitfiles.NewService(pool, fileService, cfg.PublicBaseURL).
 			WithNotifications(notificationEmitter),
 		noticeMail: inbox.NewMailDelivery(pool, noticeMailer{notifier}),
+		push:       pushService,
 	}, nil
 }
 
 // noticeMailer sends printer notification mails; switched-off mail delivery is final, so the mail is dropped.
 type noticeMailer struct{ notifier *notifications.Service }
 
-func (m noticeMailer) SendNotice(ctx context.Context, to, subject, body, link string, settingsLink bool) error {
-	err := m.notifier.SendNotice(ctx, to, subject, body, link, settingsLink)
+func (m noticeMailer) SendNotice(ctx context.Context, to string, notice notifications.Notice) error {
+	err := m.notifier.SendNotice(ctx, to, notice)
 	if errors.Is(err, mailservice.ErrDisabled) {
 		return inbox.ErrMailUndeliverable
 	}

@@ -55,6 +55,9 @@
 .od-none {
   color: theme.$text-secondary;
 }
+.od-section-note {
+  margin-inline-start: $spacing-05;
+}
 .od-hint {
   margin: 0;
   color: theme.$text-secondary;
@@ -443,12 +446,11 @@
   background: theme.$layer-selected-01;
 }
 .od-row--head {
-  min-block-size: 2.5rem;
+  min-block-size: 3rem;
   background: theme.$layer-accent-01;
   border-inline-start-color: theme.$layer-accent-01;
   cursor: default;
-  font-weight: 600;
-  @include type-style('body-compact-01');
+  @include type-style('heading-compact-01');
 }
 .od-row--head:hover {
   background: theme.$layer-accent-01;
@@ -479,9 +481,6 @@
 .od-week small {
   text-transform: none;
   font-size: 0.75rem;
-}
-.od-week.is-now span {
-  color: theme.$interactive;
 }
 .od-date {
   display: grid;
@@ -615,6 +614,12 @@
 }
 .od-av:has(.od-av__img) {
   box-shadow: 0 0 0 2px #{theme.$support-success};
+}
+// Your own place among the others: a gap and a second ring.
+.od-av.is-me:has(.od-av__img) {
+  box-shadow:
+    0 0 0 1px theme.$layer-01,
+    0 0 0 4px theme.$support-success;
 }
 .od-av--anon {
   background: theme.$border-strong-01;

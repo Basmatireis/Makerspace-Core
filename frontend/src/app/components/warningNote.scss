@@ -1,0 +1,23 @@
+@use '@carbon/styles/scss/colors';
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+.warning-note {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+
+  svg {
+    flex: none;
+  }
+}
+
+.warning-note svg,
+.warning-icon {
+  fill: theme.$support-warning;
+
+  [data-icon-path='inner-path'] {
+    fill: colors.$black;
+    opacity: 1;
+  }
+}

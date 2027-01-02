@@ -10,6 +10,7 @@ import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { GroupOverview } from './GroupOverview';
 import { ManagementOverview } from './ManagementOverview';
 import { canManageWorkingGroups, editableWorkingGroups, orderGroups, workingGroupsOptions } from './queries';
+import '../machinelogbook/shared/shared.scss';
 import './workinggroups.scss';
 
 /** Working groups → Overview: one tab per group with its pinboard, people, machines and places. */
@@ -58,7 +59,6 @@ export function WorkingGroupsPage() {
     <PageShell
       title={all ? 'All groups' : selected.name}
       width="wide"
-      breadcrumbs={[{ label: 'Working groups', to: '/working-groups' }]}
       actions={
         !all &&
         editableWorkingGroups(currentUser, [selected]).length > 0 && (

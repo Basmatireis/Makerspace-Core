@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   Button,
   Checkbox,
@@ -17,35 +17,45 @@ import {
   TextInput,
 } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
-import type { WorkingGroupBudgetPeriod, WorkingGroupPurchase } from '../../api/generated/models';
+import type {
+  WorkingGroupBudgetPeriod,
+  WorkingGroupPurchase,
+  WorkingGroupPurchaseOrder,
+} from '../../api/generated/models';
 import {
   arrivedWorkingGroupPurchaseOrder,
-  deleteWorkingGroupPurchaseOrderInvoice,
   createWorkingGroupPurchaseOrder,
   getDownloadWorkingGroupPurchaseOrderInvoiceUrl,
-  uploadWorkingGroupPurchaseOrderInvoice,
 } from '../../api/generated/working-groups/working-groups';
-import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { formatDate } from '../../app/dateTime';
 import { useNotify } from '../../app/toasts';
 import { formatCents, toCents } from '../orders/money';
-import { ACCEPTED_FILES, amountCents, fileHeaders, fileProblem } from './financeModel';
+import { amountCents } from './financeModel';
 import { financeRulesOptions, purchaseOrdersOptions } from './financeQueries';
+import { HTU_ADDRESS, formActionLabel, nextForm } from './formModel';
+import { projectsOptions } from './projectQueries';
 import { plural } from './taskModel';
+import type { PurchaseActions } from './usePurchaseActions';
 import { taskErrorText, useWgMutation } from './useWgMutation';
 
 /** Finance managers: pick approved central purchases of the period, mark them as ordered, follow the orders placed. */
 export function CollectiveOrder({
   purchases,
   period,
+  first,
+  actions,
 }: {
   purchases: readonly WorkingGroupPurchase[];
   period: WorkingGroupBudgetPeriod | undefined;
+  /** The purchase the order starts with; anything else starts with none. */
+  first: string;
+  actions: PurchaseActions;
 }) {
   const notify = useNotify();
   const orders = useQuery(purchaseOrdersOptions);
   const rules = useQuery(financeRulesOptions);
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const running = useQuery(projectsOptions({ status: 'running' }));
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set([first]));
   const [shop, setShop] = useState('');
   const [projectId, setProjectId] = useState('');
   const [touched, setTouched] = useState(false);
@@ -61,7 +71,10 @@ export function CollectiveOrder({
   const allChecked = waiting.length > 0 && chosen.length === waiting.length;
   const total = chosen.reduce((sum, purchase) => sum + amountCents(purchase), 0);
   const threshold = rules.data ? toCents(rules.data.projectThreshold) : null;
-  const needsProject = threshold !== null && threshold > 0 && total >= threshold;
+  // Purchases of one project bring their project number along.
+  const sameProject = chosen.length > 0 && chosen.every((p) => p.projectId && p.projectId === chosen[0].projectId);
+  const needsProject = threshold !== null && threshold > 0 && total >= threshold && !sameProject;
+  const requests = rules.data?.projectRequests ?? [];
   const toggle = (id: string, on: boolean) =>
     setPicked((previous) => {
       const next = new Set(previous);
@@ -74,11 +87,15 @@ export function CollectiveOrder({
     createWorkingGroupPurchaseOrder({
       shop: shop.trim(),
       purchaseIds: chosen.map((purchase) => purchase.id),
-      projectRequestId: needsProject ? projectId : undefined,
+      ...(!needsProject
+        ? {}
+        : requests.some((request) => request.id === projectId)
+          ? { projectRequestId: projectId }
+          : { projectId }),
     }),
   );
   const shopError = touched && shop.trim() === '' ? 'Enter the shop.' : undefined;
-  const projectError = touched && needsProject && projectId === '' ? 'Choose the project request.' : undefined;
+  const projectError = touched && needsProject && projectId === '' ? 'Choose the project.' : undefined;
   const submit = () => {
     setTouched(true);
     if (chosen.length === 0 || shop.trim() === '' || (needsProject && projectId === '')) return;
@@ -97,14 +114,6 @@ export function CollectiveOrder({
   const arrived = useWgMutation((order: { id: string; version: number }) =>
     arrivedWorkingGroupPurchaseOrder(order.id, { expectedVersion: order.version }),
   );
-  const invoiceTarget = useRef<string | null>(null);
-  const invoiceInput = useRef<HTMLInputElement>(null);
-  const [removeInvoiceFor, setRemoveInvoiceFor] = useState<string | null>(null);
-  const removeInvoice = useWgMutation((id: string) => deleteWorkingGroupPurchaseOrderInvoice(id));
-  const invoice = useWgMutation((args: { id: string; file: File }) =>
-    uploadWorkingGroupPurchaseOrderInvoice(args.id, args.file, { headers: fileHeaders(args.file) }),
-  );
-
   return (
     <div className="wg-collective">
       <div className="wg-collective__top">
@@ -177,14 +186,22 @@ export function CollectiveOrder({
           {needsProject && (
             <Select
               id="wg-order-project"
-              labelText="Project request"
+              labelText="Project it belongs to"
+              helperText="From this amount on HTU wants a project number."
               value={projectId}
               invalid={Boolean(projectError)}
               invalidText={projectError}
               onChange={(event) => setProjectId(event.target.value)}
             >
               <SelectItem value="" text="Choose one" />
-              {(rules.data?.projectRequests ?? []).map((request) => (
+              {(running.data?.items ?? []).map((project) => (
+                <SelectItem
+                  key={project.id}
+                  value={project.id}
+                  text={[project.wirefNumber, project.title].filter(Boolean).join(' · ')}
+                />
+              ))}
+              {requests.map((request) => (
                 <SelectItem key={request.id} value={request.id} text={`${request.number} ${request.label}`} />
               ))}
             </Select>
@@ -198,7 +215,9 @@ export function CollectiveOrder({
               subtitle={taskErrorText(place.error, 'Reload and check the items.')}
             />
           )}
-          <Button kind="primary" size="md" disabled={chosen.length === 0 || place.isPending} onClick={submit}>
+          <p className="wg-helper">Have it invoiced to {HTU_ADDRESS}.</p>
+          {touched && chosen.length === 0 && <p className="wg-buyrow__error">Tick what you ordered.</p>}
+          <Button kind="primary" size="md" disabled={place.isPending} onClick={submit}>
             Mark as ordered
           </Button>
         </section>
@@ -208,35 +227,16 @@ export function CollectiveOrder({
         <h3 id="wg-orders-h" className="wg-subhead wg-subhead--pad">
           Orders placed
         </h3>
-        <input
-          ref={invoiceInput}
-          type="file"
-          className="wg-visually-hidden"
-          tabIndex={-1}
-          accept={ACCEPTED_FILES}
-          aria-label="Invoice file"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (!file || !invoiceTarget.current) return;
-            const problem = fileProblem(file);
-            if (problem) {
-              notify({ kind: 'error', title: problem });
-              return;
-            }
-            invoice.mutate({ id: invoiceTarget.current, file });
-          }}
-        />
         {orders.data?.truncated && (
           <InlineNotification kind="warning" lowContrast hideCloseButton title="Not all orders are shown." />
         )}
-        {(invoice.isError || arrived.isError || removeInvoice.isError) && (
+        {arrived.isError && (
           <InlineNotification
             kind="error"
             lowContrast
             hideCloseButton
             title="Not saved"
-            subtitle={taskErrorText(invoice.error ?? arrived.error ?? removeInvoice.error, 'Try again.')}
+            subtitle={taskErrorText(arrived.error, 'Try again.')}
           />
         )}
         <Table size="md" aria-label="Orders placed">
@@ -246,7 +246,7 @@ export function CollectiveOrder({
               <TableHeader>Shop</TableHeader>
               <TableHeader>Items</TableHeader>
               <TableHeader>Groups</TableHeader>
-              <TableHeader>Project request</TableHeader>
+              <TableHeader>Project</TableHeader>
               <TableHeader>Invoice total</TableHeader>
               <TableHeader>Status</TableHeader>
               <TableHeader>
@@ -275,31 +275,7 @@ export function CollectiveOrder({
                     </TableCell>
                     <TableCell>
                       <div className="wg-order-actions">
-                        {order.hasInvoice ? (
-                          <Link
-                            href={getDownloadWorkingGroupPurchaseOrderInvoiceUrl(order.id)}
-                            target="_blank"
-                            rel="noopener"
-                          >
-                            Invoice
-                          </Link>
-                        ) : (
-                          <Button
-                            kind="ghost"
-                            size="sm"
-                            onClick={() => {
-                              invoiceTarget.current = order.id;
-                              invoiceInput.current?.click();
-                            }}
-                          >
-                            Upload invoice
-                          </Button>
-                        )}
-                        {order.hasInvoice && (
-                          <Button kind="ghost" size="sm" onClick={() => setRemoveInvoiceFor(order.id)}>
-                            Remove the invoice
-                          </Button>
-                        )}
+                        <OrderInvoice order={order} purchases={members} actions={actions} />
                         {order.status === 'ordered' && (
                           <Button
                             kind="tertiary"
@@ -332,18 +308,42 @@ export function CollectiveOrder({
           />
         )}
       </section>
-      <DestructiveActionDialog
-        open={removeInvoiceFor !== null}
-        title="Remove the invoice"
-        fate="permanent"
-        confirmLabel="Remove the invoice"
-        pending={removeInvoice.isPending}
-        error={removeInvoice.isError ? taskErrorText(removeInvoice.error, 'It could not be removed.') : undefined}
-        onClose={() => setRemoveInvoiceFor(null)}
-        onConfirm={() => removeInvoice.mutate(removeInvoiceFor ?? '', { onSuccess: () => setRemoveInvoiceFor(null) })}
-      >
-        <p>The invoice file is deleted for good.</p>
-      </DestructiveActionDialog>
     </div>
   );
+}
+
+/** The invoice of an order: hand it in, or how far its form is. */
+function OrderInvoice({
+  order,
+  purchases,
+  actions,
+}: {
+  order: WorkingGroupPurchaseOrder;
+  purchases: readonly WorkingGroupPurchase[];
+  actions: PurchaseActions;
+}) {
+  const open = purchases.find((purchase) => purchase.canHandInReceipt);
+  if (open) {
+    return (
+      <Button kind="ghost" size="sm" onClick={() => actions.open(open, 'invoice')}>
+        Hand in the invoice
+      </Button>
+    );
+  }
+  const { form } = order;
+  if (form) {
+    const { action, text } = nextForm(form);
+    return action ? (
+      <Button kind="ghost" size="sm" onClick={() => actions.forms.run(form, action)}>
+        {formActionLabel(form, action)}
+      </Button>
+    ) : (
+      <span>{form.status === 'done' ? 'Paid' : text}</span>
+    );
+  }
+  return order.hasInvoice ? (
+    <Link href={getDownloadWorkingGroupPurchaseOrderInvoiceUrl(order.id)} target="_blank" rel="noopener">
+      Invoice
+    </Link>
+  ) : null;
 }

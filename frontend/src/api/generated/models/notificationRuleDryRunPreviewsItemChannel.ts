@@ -25,4 +25,5 @@ export type NotificationRuleDryRunPreviewsItemChannel = typeof NotificationRuleD
 export const NotificationRuleDryRunPreviewsItemChannel = {
   in_app: 'in_app',
   email: 'email',
+  push: 'push',
 } as const;

@@ -5,6 +5,7 @@ import type {
   MachineJobUsage,
   MachineRunDetail,
   MachineRunRecording,
+  MaintenancePlan,
   Operator,
   WorkItem,
 } from '../../../../api/generated/models';
@@ -46,6 +47,42 @@ export function machineView(store: DemoStore, machine: Machine): Machine {
         ]
       : [],
   };
+}
+
+const DAY_MS = 86_400_000;
+
+/** One plan that is due soon and one for later, on the first two machines. */
+function maintenancePlans(store: DemoStore): MaintenancePlan[] {
+  const [first, second] = store.machines;
+  const plan = (machine: Machine, values: Pick<MaintenancePlan, 'id' | 'task' | 'due'> & Partial<MaintenancePlan>) => ({
+    machineId: machine.id,
+    machineName: machine.name,
+    steps: [],
+    blocksUse: false,
+    aheadDays: 7,
+    records: [],
+    isMine: false,
+    canChange: false,
+    version: 1,
+    ...values,
+  });
+  return [
+    plan(first, {
+      id: '01990000-0000-7000-8000-000000000e01',
+      task: 'Grease the Z screws',
+      everyDays: 90,
+      minutes: 20,
+      part: 'Lithium grease',
+      steps: ['Move the bed down', 'Wipe off the old grease', 'Put new grease on the screws'],
+      due: { state: 'soon', by: 'days', days: 4, used: 86, limit: 90 },
+    }),
+    plan(second, {
+      id: '01990000-0000-7000-8000-000000000e02',
+      task: 'Replace the carbon filter',
+      everyDays: 180,
+      due: { state: 'later', by: 'days', days: 96, used: 84, limit: 180 },
+    }),
+  ];
 }
 
 const operatorOf = (store: DemoStore, personId: unknown): Operator | undefined => {
@@ -247,6 +284,19 @@ export function registerWorkshop(router: DemoRouter<DemoStore>): void {
       const machine = store.machines.find((item) => item.id === params.machineId);
       return machine ? ok(machineView(store, machine)) : notFound('Machine');
     })
+    .get('/machines/{machineId}/hours', ({ store, params }) => {
+      const machine = store.machines.find((item) => item.id === params.machineId);
+      if (!machine) return notFound('Machine');
+      const hours = (machineView(store, machine).runtimeSeconds ?? 0) / 3600;
+      return ok({ hours, runHours: hours });
+    })
+    .get('/machines/{machineId}/history', ({ store }) =>
+      ok({ items: [], periods: [], windowStart: new Date(store.now.getTime() - 90 * DAY_MS).toISOString() }),
+    )
+    .get('/machine-maintenance', ({ store, query }) => {
+      const machineId = query.get('machineId');
+      return ok({ items: maintenancePlans(store).filter((plan) => !machineId || plan.machineId === machineId) });
+    })
     .get('/machines/{machineId}/printer', ({ store, params }) => {
       const machine = store.machines.find((item) => item.id === params.machineId);
       if (!machine || machine.process.integration !== 'fdm_printer') return notFound('Printer');
@@ -286,18 +336,26 @@ export function registerWorkshop(router: DemoRouter<DemoStore>): void {
     })
     .get('/machines/{machineId}/printer-errors', () => ok({ items: [] }))
     .get('/printers/detected-spool-tags', () => ok({ items: [] }))
+    .get('/filament-spools/unregistered', () => ok({ items: [] }))
     .get('/processes', ({ store }) => ok({ items: store.processes }))
     .get('/billing-parties', ({ store, query }) => {
       const search = (query.get('search') ?? '').toLowerCase();
-      const items = [...store.people.map(personParty), ...store.organizations.map(organizationParty)].filter((party) =>
-        party.displayName.toLowerCase().includes(search),
+      const items = [...store.people.map(personParty), ...store.organizations.map(organizationParty)].filter(
+        (party) =>
+          party.displayName.toLowerCase().includes(search) && (query.get('checkedIn') !== 'true' || party.checkedInAt),
       );
       return ok({ items: items.slice(0, Number(query.get('limit')) || 20) });
     })
     .get('/machine-job-operators', ({ store, query }) => {
       const search = (query.get('search') ?? '').toLowerCase();
       const items = store.people
-        .map((person) => ({ personId: person.id, displayName: personName(person) }))
+        .filter((person) => query.get('checkedIn') !== 'true' || person.checkedInAt)
+        .map((person) => ({
+          personId: person.id,
+          displayName: personName(person),
+          ...(person.email && { email: person.email }),
+          ...(person.checkedInAt && { checkedInAt: person.checkedInAt }),
+        }))
         .filter((operator) => operator.displayName.toLowerCase().includes(search));
       return ok({ items: items.slice(0, Number(query.get('limit')) || 20) });
     })
@@ -401,6 +459,7 @@ export function registerWorkshop(router: DemoRouter<DemoStore>): void {
           consumptionStatus: null,
           hiddenFromSignage: false,
           jobHiddenFromSignage: false,
+          silent: false,
           version: 1,
           events: [],
         };

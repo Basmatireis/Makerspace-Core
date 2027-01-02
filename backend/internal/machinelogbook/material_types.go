@@ -596,18 +596,6 @@ func (s *Service) updateMaterialTypeTx(
 	if kind == KindFilament && !machineUse {
 		return MaterialType{}, apperror.Invalid("filament material types are always used in machine runs")
 	}
-	if current.MachineUse && !machineUse {
-		rules, countErr := q.CountActivePricingRulesOfMaterialType(ctx, &id)
-		if countErr != nil {
-			return MaterialType{}, countErr
-		}
-		if rules > 0 {
-			return MaterialType{}, apperror.Conflicting(
-				"material_type_in_use",
-				"Machine use cannot be turned off while active material pricing rules price this type",
-			)
-		}
-	}
 	if current.Unit != unit && !sameDimension(current.Unit, unit) {
 		referenced, refErr := q.MaterialTypeIsReferenced(ctx, id)
 		if refErr != nil {
@@ -670,7 +658,7 @@ func (s *Service) updateMaterialTypeTx(
 }
 
 // ensureKindChangeAllowed refuses a new kind while materials use the type, and
-// the part kind while active pricing rules price the type.
+// the part kind while the type has variants.
 func ensureKindChangeAllowed(ctx context.Context, q *machinelogbookdb.Queries, id uuid.UUID, kind MaterialKind) error {
 	count, err := q.CountMaterialsOfType(ctx, id)
 	if err != nil {
@@ -693,16 +681,6 @@ func ensureKindChangeAllowed(ctx context.Context, q *machinelogbookdb.Queries, i
 		return apperror.Conflicting(
 			"material_type_in_use",
 			"A material type with variants cannot become a part category; delete its variants first",
-		)
-	}
-	rules, err := q.CountActivePricingRulesOfMaterialType(ctx, &id)
-	if err != nil {
-		return err
-	}
-	if rules > 0 {
-		return apperror.Conflicting(
-			"material_type_in_use",
-			"A material type with active pricing rules cannot become a part category",
 		)
 	}
 	return nil

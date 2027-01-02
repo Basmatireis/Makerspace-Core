@@ -22,6 +22,15 @@ func mapFinancialJSON[To any](from any) (To, error) {
 	return result, err
 }
 
+// orderCustomerImage returns the address of the customer's picture where the reader may see it.
+func orderCustomerImage(order orders.Order) *string {
+	if !order.ShowCustomerImage || order.Customer == nil {
+		return nil
+	}
+	url := profileImageURL(order.Customer.ID)
+	return &url
+}
+
 func (s *Server) ListOrders(
 	ctx context.Context,
 	r openapi.ListOrdersRequestObject,
@@ -45,6 +54,9 @@ func (s *Server) ListOrders(
 	dto, err := mapFinancialJSON[openapi.OrderPage](result)
 	if err != nil {
 		return nil, err
+	}
+	for i, order := range result.Items {
+		dto.Items[i].CustomerProfileImageUrl = orderCustomerImage(order)
 	}
 	return openapi.ListOrders200JSONResponse(dto), nil
 }
@@ -91,6 +103,7 @@ func (s *Server) GetOrder(
 	if err != nil {
 		return nil, err
 	}
+	dto.CustomerProfileImageUrl = orderCustomerImage(result)
 	return openapi.GetOrder200JSONResponse(dto), nil
 }
 
@@ -225,6 +238,84 @@ func (s *Server) RefreshOrderItem(
 		return nil, err
 	}
 	return openapi.RefreshOrderItem201JSONResponse(dto), nil
+}
+
+func (s *Server) SetOrderItemPriceChange(
+	ctx context.Context,
+	r openapi.SetOrderItemPriceChangeRequestObject,
+) (openapi.SetOrderItemPriceChangeResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	input, err := mapFinancialJSON[orders.PriceChangeInput](r.Body)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.orders.SetItemPriceChange(ctx, p, r.OrderId, r.ItemId, input, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	dto, err := mapFinancialJSON[openapi.Order](result)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SetOrderItemPriceChange200JSONResponse(dto), nil
+}
+
+func (s *Server) SetOrderPriceChange(
+	ctx context.Context,
+	r openapi.SetOrderPriceChangeRequestObject,
+) (openapi.SetOrderPriceChangeResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	input, err := mapFinancialJSON[orders.PriceChangeInput](r.Body)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.orders.SetPriceChange(ctx, p, r.OrderId, input, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	dto, err := mapFinancialJSON[openapi.Order](result)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SetOrderPriceChange200JSONResponse(dto), nil
+}
+
+func (s *Server) SetOrderPricingGroup(
+	ctx context.Context,
+	r openapi.SetOrderPricingGroupRequestObject,
+) (openapi.SetOrderPricingGroupResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	input, err := mapFinancialJSON[orders.PricingGroupInput](r.Body)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.orders.SetPricingGroup(ctx, p, r.OrderId, input, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	dto, err := mapFinancialJSON[openapi.Order](result)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.SetOrderPricingGroup200JSONResponse(dto), nil
 }
 
 func (s *Server) FinalizeOrder(

@@ -26,9 +26,11 @@ type Post struct {
 	LinkURL                     *string
 	ColorID                     uuid.UUID
 	BannerImageID, CoverImageID *uuid.UUID
-	PublishedAt                 *time.Time
-	Version                     int64
-	CreatedAt, UpdatedAt        time.Time
+	// Pattern is what the website shows without a picture; nil leaves the choice to it.
+	Pattern              *string
+	PublishedAt          *time.Time
+	Version              int64
+	CreatedAt, UpdatedAt time.Time
 }
 
 // PostInput is the editable content of a post. Without Slug or ColorID a new post gets them chosen, an existing one keeps
@@ -40,6 +42,8 @@ type PostInput struct {
 	LinkURL                     *string
 	ColorID                     *uuid.UUID
 	BannerImageID, CoverImageID *uuid.UUID
+	// Pattern is what the website shows without a picture; nil leaves the choice to it.
+	Pattern *string
 }
 
 func postFrom(row websitedb.WebsitePost) (Post, error) {
@@ -49,7 +53,7 @@ func postFrom(row websitedb.WebsitePost) (Post, error) {
 	label, labelErr := decodeOptional(row.LinkLabel)
 	return Post{
 		ID: row.ID, Slug: row.Slug, Title: title, Summary: summary, Body: body, LinkLabel: label, LinkURL: row.LinkUrl,
-		ColorID: row.ColorID, BannerImageID: row.BannerImageID, CoverImageID: row.CoverImageID,
+		ColorID: row.ColorID, BannerImageID: row.BannerImageID, CoverImageID: row.CoverImageID, Pattern: row.Pattern,
 		PublishedAt: fromPgTime(row.PublishedAt), Version: row.Version,
 		CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC(),
 	}, errors.Join(titleErr, summaryErr, bodyErr, labelErr)
@@ -76,9 +80,9 @@ func (input *PostInput) clean() error {
 }
 
 // freeSlug makes an address from a title and numbers it when it is taken.
-func freeSlug(ctx context.Context, q *websitedb.Queries, kind, title string) (string, error) {
-	base := slugify(title, kind)
-	taken, err := q.ListTakenWebsiteSlugs(ctx, websitedb.ListTakenWebsiteSlugsParams{Kind: kind, Slug: base})
+func freeSlug(ctx context.Context, q *websitedb.Queries, title string) (string, error) {
+	base := slugify(title, "post")
+	taken, err := q.ListTakenWebsiteSlugs(ctx, base)
 	if err != nil {
 		return "", err
 	}
@@ -130,14 +134,17 @@ func (s *Service) CreatePost(
 	var result Post
 	err := s.change(ctx, principal, requestID, func(tx pgx.Tx) (audit.Event, error) {
 		q := websitedb.New(tx)
-		slug, color, err := slugAndColor(ctx, q, "post", input.Title.De, input.Slug, input.ColorID)
+		slug, color, err := slugAndColor(ctx, q, input.Title.De, input.Slug, input.ColorID)
 		if err != nil {
+			return audit.Event{}, err
+		}
+		if err := requireImages(ctx, q, input.BannerImageID, input.CoverImageID); err != nil {
 			return audit.Event{}, err
 		}
 		row, err := q.CreateWebsitePost(ctx, websitedb.CreateWebsitePostParams{
 			ID: id, Slug: slug, Title: encode(input.Title), Summary: encode(input.Summary), Body: encode(input.Body),
 			LinkLabel: encodeOptional(input.LinkLabel), LinkUrl: input.LinkURL, ColorID: color,
-			BannerImageID: input.BannerImageID, CoverImageID: input.CoverImageID,
+			BannerImageID: input.BannerImageID, CoverImageID: input.CoverImageID, Pattern: input.Pattern,
 		})
 		if err != nil {
 			return audit.Event{}, err
@@ -151,14 +158,14 @@ func (s *Service) CreatePost(
 func slugAndColor(
 	ctx context.Context,
 	q *websitedb.Queries,
-	kind, title string,
+	title string,
 	slug *string,
 	color *uuid.UUID,
 ) (string, uuid.UUID, error) {
 	var err error
 	chosenSlug := optional.Value(slug)
 	if slug == nil {
-		if chosenSlug, err = freeSlug(ctx, q, kind, title); err != nil {
+		if chosenSlug, err = freeSlug(ctx, q, title); err != nil {
 			return "", uuid.UUID{}, err
 		}
 	}
@@ -220,16 +227,19 @@ func (s *Service) UpdatePost(
 		if input.ColorID != nil {
 			color = *input.ColorID
 		}
+		if err := requireImages(ctx, q, input.BannerImageID, input.CoverImageID); err != nil {
+			return audit.Event{}, err
+		}
 		row, err := q.UpdateWebsitePost(ctx, websitedb.UpdateWebsitePostParams{
 			ID: id, Slug: slug, Title: encode(input.Title), Summary: encode(input.Summary), Body: encode(input.Body),
 			LinkLabel: encodeOptional(input.LinkLabel), LinkUrl: input.LinkURL, ColorID: color,
-			BannerImageID: input.BannerImageID, CoverImageID: input.CoverImageID,
+			BannerImageID: input.BannerImageID, CoverImageID: input.CoverImageID, Pattern: input.Pattern,
 		})
 		if err != nil {
 			return audit.Event{}, err
 		}
 		result, err = postFrom(row)
-		return auditEvent("website_post.updated", "website_post", id, "slug", "title", "summary", "body", "link", "banner", "cover"), err
+		return auditEvent("website_post.updated", "website_post", id, "slug", "title", "summary", "body", "link", "banner", "cover", "pattern"), err
 	})
 	return result, err
 }

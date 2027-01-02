@@ -363,6 +363,7 @@ export async function installOpenDaysApi(page: Page, world: World) {
     });
 
     if (path === '/notifications/unread-count') return json(route, { unreadCount: 0, fresh: [], pinned: [] });
+    if (path === '/auth/devices') return json(route, { items: [] });
     if (path === '/auth/activity') {
       return json(route, {
         idleExpiresAt: '2099-01-01T01:00:00Z',
@@ -433,6 +434,7 @@ export async function installOpenDaysApi(page: Page, world: World) {
           countBy: 'timeslot',
           defaultDeadline: 'period_end',
           exceptions: [],
+          roomAccess: { trainees: true, openDays: true, labRules: true, profilePhoto: false },
           version: 1,
           updatedAt: timestamp,
         },
@@ -460,7 +462,7 @@ export async function installOpenDaysApi(page: Page, world: World) {
         requirementId,
         personId: who.id,
         displayName: who.name,
-        // Grace has a profile image; everyone else falls back to initials.
+        // Grace has a profile image; everyone else gets a drawn picture.
         profileImageUrl:
           who.id === ids.grace
             ? `/api/v1/open-days/${openDay.id}/assignments/${requirementId}-grace/profile-image`

@@ -99,6 +99,7 @@ func spoolDTO(item machinelogbook.FilamentSpool) openapi.FilamentSpool {
 		MountedOn:            spoolMountDTO(item.MountedOn),
 		Identifiers:          spoolIdentifiersDTO(item.Identifiers),
 		Attention:            attentionDTO(item.Attention),
+		AcceptedReading:      nullableString(item.AcceptedReading),
 		Version:              item.Version,
 		CreatedAt:            item.CreatedAt,
 		UpdatedAt:            item.UpdatedAt,
@@ -182,6 +183,65 @@ func (s *Server) LookupFilamentSpool(
 		return nil, e
 	}
 	return openapi.LookupFilamentSpool200JSONResponse(spoolDTO(item)), nil
+}
+
+func (s *Server) ListUnregisteredFilamentSpools(
+	ctx context.Context,
+	_ openapi.ListUnregisteredFilamentSpoolsRequestObject,
+) (openapi.ListUnregisteredFilamentSpoolsResponseObject, error) {
+	p, e := requirePrincipal(ctx)
+	if e != nil {
+		return nil, e
+	}
+	spools, e := s.machineLogbook.ListUnregisteredSpools(ctx, p)
+	if e != nil {
+		return nil, e
+	}
+	items := make([]openapi.UnregisteredFilamentSpool, 0, len(spools))
+	for _, spool := range spools {
+		runs := make([]openapi.UnregisteredFilamentSpoolRun, 0, len(spool.Runs))
+		for _, run := range spool.Runs {
+			runs = append(runs, openapi.UnregisteredFilamentSpoolRun{
+				Id:           run.ID,
+				DisplayId:    run.DisplayID,
+				JobId:        nullableUUIDValue(run.JobID),
+				JobDisplayId: nullableString(run.JobDisplayID),
+				EndedAt:      nullableValue(run.EndedAt),
+				QuantityG:    run.QuantityG,
+			})
+		}
+		items = append(items, openapi.UnregisteredFilamentSpool{
+			Id:           spool.ID,
+			TagUid:       nullableString(spool.TagUID),
+			TrayUuid:     nullableString(spool.TrayUUID),
+			MaterialType: nullableString(spool.MaterialType),
+			SubBrand:     nullableString(spool.SubBrand),
+			ColorHex:     nullableString(spool.ColorHex),
+			ProductCode:  nullableString(spool.ProductCode),
+			MachineName:  nullableString(spool.MachineName),
+			FirstUsedAt:  spool.FirstUsedAt,
+			LastUsedAt:   spool.LastUsedAt,
+			UsedG:        spool.UsedG,
+			Runs:         runs,
+		})
+	}
+	return openapi.ListUnregisteredFilamentSpools200JSONResponse{Items: items}, nil
+}
+
+func (s *Server) MarkUnregisteredFilamentSpoolAsCustomer(
+	ctx context.Context,
+	r openapi.MarkUnregisteredFilamentSpoolAsCustomerRequestObject,
+) (openapi.MarkUnregisteredFilamentSpoolAsCustomerResponseObject, error) {
+	p, e := requirePrincipal(ctx)
+	if e != nil {
+		return nil, e
+	}
+	if e = s.machineLogbook.MarkUnregisteredSpoolAsCustomer(
+		ctx, p, r.UnregisteredSpoolId, requestIDPointer(ctx),
+	); e != nil {
+		return nil, e
+	}
+	return openapi.MarkUnregisteredFilamentSpoolAsCustomer204Response{}, nil
 }
 
 func (s *Server) CreateFilamentSpool(
@@ -373,6 +433,93 @@ func (s *Server) TransferSpoolStock(
 		return nil, e
 	}
 	return openapi.TransferSpoolStock201JSONResponse(mlInventoryTransactionDTO(item)), nil
+}
+
+func (s *Server) ListFilamentSpoolPrints(
+	ctx context.Context,
+	r openapi.ListFilamentSpoolPrintsRequestObject,
+) (openapi.ListFilamentSpoolPrintsResponseObject, error) {
+	p, e := requirePrincipal(ctx)
+	if e != nil {
+		return nil, e
+	}
+	prints, e := s.machineLogbook.ListSpoolPrints(ctx, p, r.SpoolId)
+	if e != nil {
+		return nil, e
+	}
+	items := make([]openapi.FilamentSpoolPrint, 0, len(prints))
+	for _, item := range prints {
+		items = append(items, openapi.FilamentSpoolPrint{
+			RunId:               item.RunID,
+			RunDisplayId:        item.RunDisplayID,
+			FileName:            nullableString(item.FileName),
+			MachineJobId:        nullableUUIDValue(item.JobID),
+			MachineJobDisplayId: nullableString(item.JobDisplayID),
+			MachineName:         item.MachineName,
+			PrintedAt:           item.PrintedAt,
+			QuantityG:           item.QuantityG,
+		})
+	}
+	return openapi.ListFilamentSpoolPrints200JSONResponse{Items: items}, nil
+}
+
+func (s *Server) RebookFilamentSpoolPrints(
+	ctx context.Context,
+	r openapi.RebookFilamentSpoolPrintsRequestObject,
+) (openapi.RebookFilamentSpoolPrintsResponseObject, error) {
+	p, e := requirePrincipal(ctx)
+	if e != nil {
+		return nil, e
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	if e = s.machineLogbook.RebookSpoolPrints(
+		ctx, p, r.SpoolId, r.Body.TargetSpoolId, r.Body.RunIds, requestIDPointer(ctx),
+	); e != nil {
+		return nil, e
+	}
+	return openapi.RebookFilamentSpoolPrints204Response{}, nil
+}
+
+func (s *Server) ChangeFilamentSpoolArticle(
+	ctx context.Context,
+	r openapi.ChangeFilamentSpoolArticleRequestObject,
+) (openapi.ChangeFilamentSpoolArticleResponseObject, error) {
+	p, e := requirePrincipal(ctx)
+	if e != nil {
+		return nil, e
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	item, e := s.machineLogbook.ChangeSpoolArticle(
+		ctx, p, r.SpoolId, r.Body.MaterialId, r.Body.ExpectedVersion, requestIDPointer(ctx),
+	)
+	if e != nil {
+		return nil, e
+	}
+	return openapi.ChangeFilamentSpoolArticle200JSONResponse(spoolDTO(item)), nil
+}
+
+func (s *Server) AcceptFilamentSpoolReading(
+	ctx context.Context,
+	r openapi.AcceptFilamentSpoolReadingRequestObject,
+) (openapi.AcceptFilamentSpoolReadingResponseObject, error) {
+	p, e := requirePrincipal(ctx)
+	if e != nil {
+		return nil, e
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	item, e := s.machineLogbook.AcceptSpoolReading(
+		ctx, p, r.SpoolId, nullableStringPointer(r.Body.Reading), r.Body.ExpectedVersion, requestIDPointer(ctx),
+	)
+	if e != nil {
+		return nil, e
+	}
+	return openapi.AcceptFilamentSpoolReading200JSONResponse(spoolDTO(item)), nil
 }
 
 func (s *Server) ConsumeFilamentSpool(

@@ -1,3 +1,4 @@
+import { Add } from '@carbon/icons-react';
 import {
   Button,
   DataTable,
@@ -27,11 +28,11 @@ import {
   deleteProcessingActivity,
   updateProcessingActivity,
 } from '../../api/generated/privacy/privacy';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import {
   categoryName,
   errorCode,
@@ -193,7 +194,8 @@ export function ActivitiesTab() {
     },
   });
 
-  if (activities.isPending || categories.isPending) return <SettingsLoading label="Loading processing activities" />;
+  if (activities.isPending || categories.isPending)
+    return <LoadingSkeleton kind="table" label="Loading processing activities" />;
   if (activities.isError) {
     return <ErrorState message={activities.error.message} onRetry={() => void activities.refetch()} />;
   }
@@ -209,11 +211,13 @@ export function ActivitiesTab() {
     <Stack gap={5}>
       <DataTable rows={rows} headers={headers}>
         {({ rows: tableRows, headers: tableHeaders, getTableProps, getHeaderProps, getRowProps }) => (
-          <TableContainer>
+          <TableContainer className="list-table">
             {canManage && (
               <TableToolbar>
                 <TableToolbarContent>
-                  <Button onClick={() => setEditing('new')}>Add activity</Button>
+                  <Button renderIcon={Add} onClick={() => setEditing('new')}>
+                    Add activity
+                  </Button>
                 </TableToolbarContent>
               </TableToolbar>
             )}

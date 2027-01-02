@@ -9,12 +9,14 @@ import {
   loginWithEmailCode,
   logout,
   recordSessionActivity,
+  rememberOwnSession,
 } from '../../api/generated/authentication/authentication';
 import { ApiError } from '../../api/http-client';
 import { clearPrivateQueryData } from '../../api/query-client';
 import { useSecretMutation } from '../../api/use-secret-mutation';
 import { ErrorState, FullPageLoading } from '../../app/PageState';
 import { hasAnyPermission, hasPermission } from './permissions';
+import { staySignedInWanted, wantStaySignedIn } from './staySignedIn';
 
 // Forced second-factor enrollment is rare, so its screens stay out of the initial bundle.
 const MfaSetupPage = lazy(() => import('./mfa/MfaSetupPage').then(({ MfaSetupPage }) => ({ default: MfaSetupPage })));
@@ -77,7 +79,7 @@ export function useLogout(returnTo?: string) {
       // The login page is its own chunk. Load it before leaving, so the signed-out page is not left
       // mounted while the session query reloads and redirects to the login page without the return path.
       if (destination === '/login') await import('./LoginPage').catch(() => undefined);
-      clearPrivateQueryData();
+      clearPrivateQueryData(queryClient);
       void navigate(destination, {
         replace: true,
         state: returnTo ? { from: returnTo } : undefined,
@@ -101,15 +103,18 @@ export function isRestrictedSession(currentUser: CurrentUser): boolean {
 export function ProtectedRoute({
   children,
   allowRestricted = false,
+  starting = <FullPageLoading label="Checking your session" />,
 }: {
   children: ReactNode;
   allowRestricted?: boolean;
+  /** Shown while the session is checked. */
+  starting?: ReactNode;
 }) {
   const location = useLocation();
   const currentUser = useCurrentUserQuery();
 
   if (currentUser.isPending) {
-    return <FullPageLoading label="Checking your session" />;
+    return starting;
   }
 
   if (currentUser.error instanceof ApiError && currentUser.error.status === 401) {
@@ -175,6 +180,18 @@ function SessionActivityHandler({ currentUser }: { currentUser: CurrentUser }) {
   // Outlives the effect: every report returns a new session and re-runs it, and
   // resetting the throttle there turned every click into a report and a re-render.
   const activity = useRef({ lastRecordedAt: 0, pending: false });
+  const mayStaySignedIn =
+    !currentUser.managedDevice && !isRestrictedSession(currentUser) && !currentUser.authentication.mfaSetupRequired;
+  useEffect(() => {
+    if (!mayStaySignedIn || !staySignedInWanted()) return;
+    wantStaySignedIn(false);
+    // If it fails, the session ends as usual and the sign-in page asks again.
+    void rememberOwnSession()
+      .then((session) =>
+        queryClient.setQueryData<CurrentUser>(authQueryKey, (value) => (value ? { ...value, session } : value)),
+      )
+      .catch(() => undefined);
+  }, [mayStaySignedIn, queryClient]);
   useEffect(() => {
     const expireAt = Math.min(
       new Date(currentUser.session.idleExpiresAt).getTime(),
@@ -248,6 +265,7 @@ export function SessionEventHandler() {
         [
           '/login',
           '/reset-password',
+          '/sign-in-link',
           '/complete-invitation',
           '/verify-email',
           '/kiosk',

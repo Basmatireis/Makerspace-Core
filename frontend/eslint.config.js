@@ -13,6 +13,13 @@ const otherFeatures = readdirSync(new URL('./src/features', import.meta.url), { 
 export default tseslint.config(
   { ignores: ['dist', 'src/api/generated'] },
   js.configs.recommended,
+  {
+    files: ['public/start.js'],
+    languageOptions: {
+      globals: { document: 'readonly', location: 'readonly', localStorage: 'readonly', matchMedia: 'readonly' },
+    },
+  },
+  { files: ['public/push-sw.js'], languageOptions: { globals: { self: 'readonly' } } },
   ...tseslint.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],

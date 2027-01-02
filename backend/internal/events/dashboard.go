@@ -16,7 +16,10 @@ type ComingUpShift struct {
 	PublicID         string
 	EventTitle       string
 	ShiftName        string
+	PositionName     string
 	StartsAt, EndsAt time.Time
+	// Version is the version Leave expects; nil when the shift can no longer be left.
+	Version *int64
 }
 
 // OwnComingUpShifts lists the current person's active assignments on shifts that have not ended, across all events.
@@ -35,9 +38,53 @@ func (s *Service) OwnComingUpShifts(
 	}
 	items := make([]ComingUpShift, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, ComingUpShift{
+		item := ComingUpShift{
 			AssignmentID: row.AssignmentID, EventID: row.EventID, PublicID: row.PublicID,
-			EventTitle: row.EventTitle, ShiftName: row.ShiftName, StartsAt: row.StartsAt, EndsAt: row.EndsAt,
+			EventTitle: row.EventTitle, ShiftName: row.ShiftName, PositionName: row.PositionName,
+			StartsAt: row.StartsAt, EndsAt: row.EndsAt,
+		}
+		if leaveBlock(EventStatus(row.EventStatus), row.EndsAt, now) == "" {
+			version := int64(row.Version)
+			item.Version = &version
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
+
+// ComingUpRegistration is an event the current person is registered for as an attendee.
+type ComingUpRegistration struct {
+	AttendeeID, EventID uuid.UUID
+	// PublicID is empty for events that are not public.
+	PublicID   string
+	EventTitle string
+	// ItemName is the programme item or shift the registration is for; empty for the whole event.
+	ItemName         string
+	StartsAt, EndsAt time.Time
+	// CanCancel is false once the event is completed.
+	CanCancel bool
+}
+
+// OwnComingUpRegistrations lists the current person's active registrations as an attendee that have not ended, each once
+// with its next date. It is scoped to the principal's own person and needs no permission beyond authentication.
+func (s *Service) OwnComingUpRegistrations(
+	ctx context.Context,
+	principal authorization.Principal,
+	now time.Time,
+) ([]ComingUpRegistration, error) {
+	rows, err := eventsdb.New(s.pool).ListOwnComingUpRegistrations(
+		ctx,
+		eventsdb.ListOwnComingUpRegistrationsParams{PersonID: principal.PersonID, Now: now},
+	)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]ComingUpRegistration, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, ComingUpRegistration{
+			AttendeeID: row.AttendeeID, EventID: row.EventID, PublicID: row.PublicID,
+			EventTitle: row.EventTitle, ItemName: row.ItemName, StartsAt: row.StartsAt, EndsAt: row.EndsAt,
+			CanCancel: !EventStatus(row.EventStatus).Closed(),
 		})
 	}
 	return items, nil

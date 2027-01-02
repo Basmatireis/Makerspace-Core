@@ -29,3 +29,23 @@ func TestKioskStaffPrincipalHoldsExactlyTheKioskStaffPermissions(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyAnUnlockedKioskThatBooksJobsPicksPeople(t *testing.T) {
+	device := ManagedDevice{ID: ids.New(), Name: "Entrance tablet"}
+	if !KioskStaffPrincipal(device).PicksPeopleOnKiosk() {
+		t.Error("the kiosk staff area names people in jobs")
+	}
+	withoutJobs := KioskStaffPrincipal(device)
+	withoutJobs.permissions = map[Permission]struct{}{MachinesRead: {}}
+	account := Principal{PersonID: ids.New(), AccountID: ids.New(), permissions: map[Permission]struct{}{MachineJobsCreate: {}}}
+	for name, principal := range map[string]Principal{
+		"kiosk without job permissions": withoutJobs,
+		"account that books jobs":       account,
+		"locked kiosk":                  {Device: &device},
+		"master":                        {Master: true},
+	} {
+		if principal.PicksPeopleOnKiosk() {
+			t.Errorf("%s must not pick people as a kiosk", name)
+		}
+	}
+}

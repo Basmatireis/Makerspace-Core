@@ -13,15 +13,18 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { TerminalStaffPersonPurpose, TerminalStaffPersonRef } from '../../../api/generated/models';
+import { formatDate, formatTime } from '../../../app/dateTime';
 import { useDebouncedValue } from '../../events/useDebouncedValue';
+import { PersonPhoto } from '../../users/PersonPhoto';
 import { kioskPeopleQuery } from './queries';
 
 /** The shortest search that also finds people who are not checked in (the server enforces it too). */
 const searchAllFrom = 3;
 
 /**
- * Pick one person: the people checked in lead (marked "Here"); everyone else appears only after typing at least three
- * letters. A single-select table with large rows for touch; only name and membership role are shown.
+ * Pick one person: the people checked in lead (marked "Here since"); everyone else appears only after typing at least
+ * three letters. A single-select table with large rows for touch. The picture and the time tell equal names apart; e-mail
+ * addresses never show on a kiosk.
  */
 export function PersonTable({
   id,
@@ -63,19 +66,18 @@ export function PersonTable({
             <TableRow>
               <TableHeader aria-label="Select" />
               <TableHeader>Name</TableHeader>
-              <TableHeader>Role</TableHeader>
               <TableHeader>Status</TableHeader>
             </TableRow>
           </TableHead>
           <TableBody>
             {people.isError && (
               <TableRow>
-                <TableCell colSpan={4}>People could not be loaded.</TableCell>
+                <TableCell colSpan={3}>People could not be loaded.</TableCell>
               </TableRow>
             )}
             {people.isSuccess && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4}>
+                <TableCell colSpan={3}>
                   {needle.length >= searchAllFrom ? 'Nobody found.' : 'Nobody here matches. Type at least 3 letters.'}
                 </TableCell>
               </TableRow>
@@ -97,13 +99,19 @@ export function PersonTable({
                     ariaLabel={`Select ${person.displayName}`}
                     onSelect={select}
                   />
-                  <TableCell>{person.displayName}</TableCell>
-                  <TableCell>{person.membershipRole ?? '—'}</TableCell>
                   <TableCell>
-                    {person.checkedIn && (
-                      <Tag type="green" size="sm">
-                        Here
+                    <span className="kiosk-staff-table__person">
+                      <PersonPhoto person={person} personId={person.personId} />
+                      {person.displayName}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    {person.checkedInAt ? (
+                      <Tag type="green" size="md">
+                        Here since {formatTime(person.checkedInAt)}
                       </Tag>
+                    ) : (
+                      person.lastVisitOn && `Last here on ${formatDate(person.lastVisitOn)}`
                     )}
                   </TableCell>
                 </TableRow>

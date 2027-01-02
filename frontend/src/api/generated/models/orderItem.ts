@@ -22,6 +22,7 @@ import type { Decimal } from './decimal';
 import type { JobChargeSnapshot } from './jobChargeSnapshot';
 import type { Money } from './money';
 import type { OrderItemKind } from './orderItemKind';
+import type { OrderPriceChange } from './orderPriceChange';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
 
@@ -33,6 +34,9 @@ export interface OrderItem {
   quantity: Decimal;
   unit: string;
   unitPrice: Decimal;
+  /** Quantity times unit price, before the change. */
+  baseAmount: Money;
+  change: OrderPriceChange | null;
   amount: Money;
   sourceMachineJobId?: UUIDv7 | null;
   sourceJobVersion?: Version | null;

@@ -1,3 +1,4 @@
+import { Add } from '@carbon/icons-react';
 import { useMemo, useRef, useState } from 'react';
 import {
   Button,
@@ -27,8 +28,9 @@ import { DateInput } from '../../app/DateInput';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../app/components/DetailPanel';
 import { Fact, FactsGrid } from '../../app/components/Facts';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { Tile } from './TaskSummary';
 import { formatCents, fromCents, moneyInputText, parseMoneyInput, toCents } from '../orders/money';
 import { BudgetCard, type Figures } from './BudgetParts';
@@ -41,7 +43,6 @@ import { saveErrorText, taskErrorText, useWgMutation } from './useWgMutation';
 import './workinggroups.scss';
 
 const TITLE = 'Budget';
-const CRUMBS = [{ label: 'Working groups', to: '/working-groups' }];
 
 const percent = (part: number, whole: number) => (whole > 0 ? Math.max(0, Math.round((part / whole) * 100)) : 0);
 
@@ -69,27 +70,23 @@ export function BudgetPage() {
   );
 
   if (periodsQuery.isPending) {
-    return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
-        <InlineLoadingState label="Loading the budget" />
-      </PageShell>
-    );
+    return <PagePlaceholder label="Loading the budget" />;
   }
   if (periodsQuery.isError) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <ErrorState title="Budget unavailable" message="Reload the page to try again." />
       </PageShell>
     );
   }
   if (!period) {
     return (
-      <PageShell title={TITLE} breadcrumbs={CRUMBS}>
+      <PageShell title={TITLE}>
         <EmptyState
           title="No budget period yet"
           description="A period holds the budget from HTU and the shares of the groups."
           action={
-            <Button kind="primary" size="md" onClick={() => dialog.open('new')}>
+            <Button kind="primary" size="md" renderIcon={Add} onClick={() => dialog.open('new')}>
               New budget period
             </Button>
           }
@@ -132,7 +129,7 @@ export function BudgetPage() {
   );
 
   return (
-    <PageShell title={TITLE} width="wide" breadcrumbs={CRUMBS}>
+    <PageShell title={TITLE} width="wide">
       <div className={`wg-summary ${income ? 'wg-summary--three' : 'wg-summary--two'}`}>
         {figures ? (
           <BudgetCard
@@ -167,7 +164,9 @@ export function BudgetPage() {
               count={formatCents(incomeTotal)}
               rows={[
                 ['Deposited', formatCents(toCents(period.incomeDeposited))],
-                ['Booked ahead', formatCents(toCents(period.incomeBookedAhead))],
+                ...(toCents(period.incomeBookedAhead) > 0
+                  ? [['Booked ahead', formatCents(toCents(period.incomeBookedAhead))] as [string, string]]
+                  : []),
                 ...(canRegister
                   ? [['Register now', formatCents(toCents(register.data?.expected))] as [string, string]]
                   : []),
@@ -201,7 +200,7 @@ export function BudgetPage() {
             <div className="wg-toolbar__search">
               <Search
                 id="wg-budget-search"
-                size="md"
+                size="lg"
                 labelText="Search groups"
                 placeholder="Search"
                 value={search}
@@ -342,8 +341,8 @@ function SharePanel({ period, entry }: { period: WorkingGroupBudgetPeriod; entry
           onChange={(event) => setGiven(event.target.value)}
         />
         <div className="wg-panel-actions">
-          <CarbonLink as={Link} to={`/working-groups/purchases?group=${entry.groupId}`}>
-            Open purchases
+          <CarbonLink as={Link} to={`/working-groups/spending?group=${entry.groupId}`}>
+            Open projects and purchases
           </CarbonLink>
           <Button
             kind="primary"

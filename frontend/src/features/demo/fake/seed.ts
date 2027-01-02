@@ -50,12 +50,12 @@ const ID = {
 };
 
 const OTHER_PEOPLE: DemoPerson[] = [
-  { id: DEMO_IDS.customer, firstName: 'Robin', lastName: 'Sample' },
-  { id: sampleDemoId(0x702), firstName: 'Alex', lastName: 'Demo' },
-  { id: sampleDemoId(0x703), firstName: 'Jordan', lastName: 'Example' },
-  { id: sampleDemoId(0x704), firstName: 'Sam', lastName: 'Placeholder' },
-  { id: sampleDemoId(0x705), firstName: 'Kim', lastName: 'Testwell' },
-  { id: sampleDemoId(0x706), firstName: 'Noa', lastName: 'Fiction' },
+  { id: DEMO_IDS.customer, firstName: 'Robin', lastName: 'Sample', email: 'robin.sample@example.org' },
+  { id: sampleDemoId(0x702), firstName: 'Alex', lastName: 'Demo', email: 'alex.demo@example.org' },
+  { id: sampleDemoId(0x703), firstName: 'Jordan', lastName: 'Example', email: 'jordan.example@example.org' },
+  { id: sampleDemoId(0x704), firstName: 'Sam', lastName: 'Placeholder', email: 'sam.placeholder@example.org' },
+  { id: sampleDemoId(0x705), firstName: 'Kim', lastName: 'Testwell', email: 'kim.testwell@example.org' },
+  { id: sampleDemoId(0x706), firstName: 'Noa', lastName: 'Fiction', email: 'noa.fiction@example.org' },
 ];
 
 const role = (id: string, name: string, systemKey: Role['systemKey']): Role => ({
@@ -173,6 +173,7 @@ function material(
     unassignedQuantity: decimal(quantity - assigned, 3),
     filamentDiameterMm: type.kind === 'filament' ? '1.75' : null,
     averageUnitCost: decimal(unitCost, 4),
+    lastPurchase: { unitCost: decimal(unitCost, 6), occurredAt: T },
     inventoryValue: decimal(quantity * unitCost, 2),
     stockState: quantity <= 0 ? 'empty' : quantity <= lowStock ? 'low_stock' : 'in_stock',
     inventoryVersion: 1,
@@ -220,6 +221,7 @@ function spool(m: Material, id: string, displayId: string, remaining: number, lo
     mounted: false,
     mountedOn: null,
     identifiers: [],
+    acceptedReading: null,
     attention: [],
     version: 1,
     createdAt: T,
@@ -256,6 +258,7 @@ function pricingGroup(id: string, name: string, isDefault: boolean, factor: numb
     description: isDefault ? 'Rates for members and supervisors.' : 'Rates for outside organizations.',
     active: true,
     isDefault,
+    position: isDefault ? 2 : 1,
     rules: [],
     version: 1,
     createdAt: T,
@@ -481,7 +484,15 @@ export function createStore(user: CurrentUser, now: Date = new Date()): DemoStor
     now,
     sequence: 0,
     counters: {},
-    people: [me, ...OTHER_PEOPLE],
+    // Robin and Jordan are checked in, so that a picker offers them without a search.
+    people: [
+      me,
+      ...OTHER_PEOPLE.map((person, index) =>
+        index % 2 === 0 && index < 4
+          ? { ...person, checkedInAt: new Date(now.getTime() - (index + 1) * 1_800_000).toISOString() }
+          : person,
+      ),
+    ],
     organizations: [organization],
     roles: [
       role(ID.supervisorRole, 'Supervisor', 'supervisor'),
@@ -503,13 +514,23 @@ export function createStore(user: CurrentUser, now: Date = new Date()): DemoStor
     orders: [],
     payments: [],
     pricingGroups: [members, external],
-    rolePricingGroups: [ID.supervisorRole, ID.traineeRole, ID.memberRole].map((roleId, index) => ({
-      roleId,
-      roleName: ['Supervisor', 'Trainee', 'Member'][index],
-      pricingGroupId: members.id,
-      pricingGroupName: members.name,
-      priority: index + 1,
-    })),
+    pricingMembers: {
+      roles: [ID.supervisorRole, ID.traineeRole, ID.memberRole].map((roleId, index) => ({
+        roleId,
+        name: ['Supervisor', 'Trainee', 'Member'][index],
+        pricingGroupId: null,
+      })),
+      organizationKinds: [],
+      organizations: [
+        {
+          organizationId: organization.id,
+          name: organization.name,
+          kind: organization.kind,
+          pricingGroupId: external.id,
+          version: 1,
+        },
+      ],
+    },
     period: {
       id: DEMO_IDS.period,
       name: 'Demo semester',
@@ -537,9 +558,11 @@ export function createStore(user: CurrentUser, now: Date = new Date()): DemoStor
       countBy: 'timeslot',
       defaultDeadline: 'period_end',
       exceptions: [],
+      roomAccess: { trainees: true, openDays: true, labRules: true, profilePhoto: false },
       version: 1,
       updatedAt: T,
     },
+    roomAccess: [],
     // The welcome tour counts as handled, so demo mode does not offer it again.
     guideProgress: [{ guideId: 'welcome', status: 'dismissed', updatedAt: T }],
     accountPreferences: [],
@@ -585,6 +608,7 @@ export function createStore(user: CurrentUser, now: Date = new Date()): DemoStor
       consumptionStatus: null,
       hiddenFromSignage: false,
       jobHiddenFromSignage: false,
+      silent: false,
       version: 1,
       events: [],
     };
@@ -667,6 +691,11 @@ export function createStore(user: CurrentUser, now: Date = new Date()): DemoStor
       customerKind: party.kind,
       customer: { kind: party.kind, id: party.id },
       customerName: party.displayName,
+      customerEmail: party.email,
+      pricingGroupId: null,
+      automaticPricingGroupName: null,
+      itemsAmount: '0.00',
+      change: null,
       totalAmount: '0.00',
       netCharge: '0.00',
       settledAmount: '0.00',
@@ -696,6 +725,8 @@ export function createStore(user: CurrentUser, now: Date = new Date()): DemoStor
       quantity: '1',
       unit: 'job',
       unitPrice: tagsPrice,
+      baseAmount: tagsPrice,
+      change: null,
       amount: tagsPrice,
       sourceMachineJobId: tags.id,
       sourceJobVersion: tags.version,
@@ -712,6 +743,8 @@ export function createStore(user: CurrentUser, now: Date = new Date()): DemoStor
       quantity: '1',
       unit: 'pc',
       unitPrice: '15.00',
+      baseAmount: '15.00',
+      change: null,
       amount: '15.00',
       sourceChanged: false,
       createdAt: hoursAgo(store, 30),

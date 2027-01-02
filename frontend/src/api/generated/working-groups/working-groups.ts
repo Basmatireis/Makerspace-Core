@@ -24,7 +24,7 @@ import type {
   CompleteWorkingGroupProjectRequest,
   CreateWorkingGroupBookingRequest,
   CreateWorkingGroupBudgetPeriodRequest,
-  CreateWorkingGroupIncomeRequest,
+  CreateWorkingGroupInvoiceFormRequest,
   CreateWorkingGroupNoteRequest,
   CreateWorkingGroupProjectBody,
   CreateWorkingGroupPurchaseOrderRequest,
@@ -33,6 +33,7 @@ import type {
   CreateWorkingGroupTicketRequest,
   CreateWorkingGroupTodoRequest,
   DeclineWorkingGroupPurchaseRequest,
+  EventMoney,
   GetWorkingGroupBudgetParams,
   ListWorkingGroupActivityParams,
   ListWorkingGroupBookingsParams,
@@ -46,16 +47,20 @@ import type {
   PlanWorkingGroupTicketRequest,
   RedactWorkingGroupPurchaseRequest,
   ReorderWorkingGroupProjectItemsRequest,
-  SendWorkingGroupProjectToWiRefRequest,
+  SendWorkingGroupFormRequest,
+  SetEventMoneyRequest,
   SetWorkingGroupBudgetShareRequest,
   SetWorkingGroupColumnsRequest,
   SetWorkingGroupFinanceRulesRequest,
   SetWorkingGroupLinkRequest,
-  SetWorkingGroupMachinesRequest,
+  SetWorkingGroupProjectBudgetRequest,
+  SetWorkingGroupProjectEventRequest,
   SetWorkingGroupStatusRequest,
   UUIDv7,
   UpdateWorkingGroupBudgetPeriodRequest,
+  UpdateWorkingGroupFormRequest,
   UpdateWorkingGroupProjectBody,
+  UpdateWorkingGroupPurchaseRequest,
   UpdateWorkingGroupRequest,
   UpdateWorkingGroupTicketRequest,
   UpdateWorkingGroupTodoRequest,
@@ -69,26 +74,27 @@ import type {
   WorkingGroupBudgetPeriodList,
   WorkingGroupCommentRequest,
   WorkingGroupFinanceRules,
+  WorkingGroupForm,
+  WorkingGroupFormKind,
+  WorkingGroupFormTemplate,
+  WorkingGroupFormTemplateList,
   WorkingGroupGroupBudget,
-  WorkingGroupIncome,
   WorkingGroupIncomeList,
   WorkingGroupList,
-  WorkingGroupMachineOptionList,
   WorkingGroupNote,
   WorkingGroupNoteList,
   WorkingGroupPersonOptionList,
   WorkingGroupPersonRequest,
   WorkingGroupPlaceInput,
   WorkingGroupProject,
+  WorkingGroupProjectAdvanceRequest,
   WorkingGroupProjectItemInput,
   WorkingGroupProjectItemUpdateRequest,
   WorkingGroupProjectList,
   WorkingGroupProjectOfferInput,
   WorkingGroupProjectOffersWaiverRequest,
-  WorkingGroupProjectPaidFromRequest,
   WorkingGroupProjectReasonRequest,
   WorkingGroupProjectRequest,
-  WorkingGroupProjectRequestFormInput,
   WorkingGroupProjectRequestInput,
   WorkingGroupProjectVersionRequest,
   WorkingGroupProjectWiRefDecisionRequest,
@@ -96,6 +102,7 @@ import type {
   WorkingGroupPurchaseList,
   WorkingGroupPurchaseOrder,
   WorkingGroupPurchaseOrderList,
+  WorkingGroupReasonRequest,
   WorkingGroupStatusList,
   WorkingGroupTicketDetail,
   WorkingGroupTicketList,
@@ -189,36 +196,12 @@ export const getListWorkingGroupPeopleUrl = (params?: ListWorkingGroupPeoplePara
 }
 
 /**
- * Requires `working_groups.read` and either `working_groups.manage` or leading at least one working group. Minimal candidates for the member and lead pickers: id and display name only, at most 50.
+ * Requires `working_groups.read` and either `working_groups.manage` or leading at least one working group. Minimal candidates for the member and lead pickers, at most 50. The search matches a part of a name or a whole e-mail address; with `people.read.all` also a part of an address.
  * @summary Find people for a working group
  */
 export const listWorkingGroupPeople = async (params?: ListWorkingGroupPeopleParams, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupPersonOptionList> => {
 
   return apiFetch<WorkingGroupPersonOptionList>(getListWorkingGroupPeopleUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getListWorkingGroupMachinesUrl = () => {
-
-
-
-
-  return `/api/v1/working-groups/machines`
-}
-
-/**
- * Requires `working_groups.read` and either `working_groups.manage` or leading at least one working group. Every machine with the working group it is already assigned to, if any.
- * @summary List machines a working group can look after
- */
-export const listWorkingGroupMachines = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupMachineOptionList> => {
-
-  return apiFetch<WorkingGroupMachineOptionList>(getListWorkingGroupMachinesUrl(),
   {
     ...options,
     method: 'GET'
@@ -377,31 +360,6 @@ export const setWorkingGroupLead = async (groupId: string,
 );}
 
 
-export const getSetWorkingGroupMachinesUrl = (groupId: string,) => {
-
-
-
-
-  return `/api/v1/working-groups/${groupId}/machines`
-}
-
-/**
- * Requires `working_groups.manage` or leading this group. Replaces the set. A machine that belongs to another group answers 409 `machine_in_other_working_group` with `details.machineId`.
- * @summary Set the machines a group looks after
- */
-export const setWorkingGroupMachines = async (groupId: string,
-    setWorkingGroupMachinesRequest: SetWorkingGroupMachinesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroup> => {
-
-  return apiFetch<WorkingGroup>(getSetWorkingGroupMachinesUrl(groupId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(setWorkingGroupMachinesRequest)
-  }
-);}
-
-
 export const getAddWorkingGroupPlaceUrl = (groupId: string,) => {
 
 
@@ -411,7 +369,7 @@ export const getAddWorkingGroupPlaceUrl = (groupId: string,) => {
 }
 
 /**
- * Requires `working_groups.manage` or leading this group. A place is free text without a machine.
+ * Requires `working_groups.manage`. A place is free text without a machine.
  * @summary Add a place
  */
 export const addWorkingGroupPlace = async (groupId: string,
@@ -437,7 +395,7 @@ export const getRemoveWorkingGroupPlaceUrl = (groupId: string,
 }
 
 /**
- * Requires `working_groups.manage` or leading this group.
+ * Requires `working_groups.manage`.
  * @summary Remove a place
  */
 export const removeWorkingGroupPlace = async (groupId: string,
@@ -828,30 +786,6 @@ export const listWorkingGroupIncome = async (params?: ListWorkingGroupIncomePara
 );}
 
 
-export const getCreateWorkingGroupIncomeUrl = () => {
-
-
-
-
-  return `/api/v1/working-group-income`
-}
-
-/**
- * Requires `working_groups.read` and `working_group_finances.manage`. Books an amount that is still in the cash register into the budget of the current open period. The amount cannot exceed the register's expected amount minus what is already booked ahead (409 `insufficient_cash`); 409 `no_open_budget_period` without an open period.
- * @summary Book cash ahead to the budget
- */
-export const createWorkingGroupIncome = async (createWorkingGroupIncomeRequest: CreateWorkingGroupIncomeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupIncome> => {
-
-  return apiFetch<WorkingGroupIncome>(getCreateWorkingGroupIncomeUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(createWorkingGroupIncomeRequest)
-  }
-);}
-
-
 export const getDeleteWorkingGroupIncomeUrl = (incomeId: UUIDv7,) => {
 
 
@@ -892,7 +826,7 @@ export const getListWorkingGroupPurchasesUrl = (params?: ListWorkingGroupPurchas
 }
 
 /**
- * Requires `working_groups.read`. Only purchases of groups the caller is a member of, and every purchase for holders of `working_group_finances.manage`. Newest first, at most 500 (`truncated` tells when more matched).
+ * Requires `working_groups.read`. Only purchases of groups the caller is a member of and those of the caller's own projects without a group; every purchase for holders of `working_group_finances.manage`. Newest first, at most 500 (`truncated` tells when more matched).
  * @summary List purchases
  */
 export const listWorkingGroupPurchases = async (params?: ListWorkingGroupPurchasesParams, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupPurchaseList> => {
@@ -916,7 +850,7 @@ export const getCreateWorkingGroupPurchasesUrl = () => {
 }
 
 /**
- * Requires `working_groups.read` and being a member of the group (working_groups.manage is not enough). Creates one purchase per item in the open period that contains today (422 `budget_period_missing` when there is none), all with the same `how` and the caller as requester, status `wanted`.
+ * Requires `working_groups.read` and being a member of the group (working_groups.manage is not enough); for a project also being its requester. A purchase of a project belongs to the group of the project; `groupId` is needed without a project. Creates one purchase per item in the open period that contains today (422 `budget_period_missing` when there is none), all with the same `how` and the caller as requester, status `wanted`. Without a project, several items whose sum reaches the project threshold are refused (409 `purchase_needs_project`); a single item that reaches it is created and can be turned into a project. In a running project a purchase that fits into what is left of its plan is `approved` at once: the project was approved.
  * @summary Add purchases
  */
 export const createWorkingGroupPurchases = async (createWorkingGroupPurchasesRequest: CreateWorkingGroupPurchasesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupPurchaseList> => {
@@ -964,7 +898,7 @@ export const getDeleteWorkingGroupPurchaseUrl = (purchaseId: UUIDv7,) => {
 }
 
 /**
- * Requires `working_groups.read`. The requester deletes their own purchase while it is `wanted`; a holder of `working_group_finances.manage` deletes any purchase that is `wanted` or `declined`. The files of the purchase are deleted with it.
+ * Requires `working_groups.read`. The requester deletes their own purchase, and a holder of `working_group_finances.manage` any purchase, while nothing was bought yet: `planned`, `wanted`, `returned`, `declined` or `approved`. The files of the purchase are deleted with it.
  * @summary Delete a purchase
  */
 export const deleteWorkingGroupPurchase = async (purchaseId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
@@ -975,6 +909,56 @@ export const deleteWorkingGroupPurchase = async (purchaseId: UUIDv7, options?: P
     method: 'DELETE'
 
 
+  }
+);}
+
+
+export const getUpdateWorkingGroupPurchaseUrl = (purchaseId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-purchases/${purchaseId}`
+}
+
+/**
+ * Requires `working_groups.read`; the requester, the lead of the group or a finance manager while nothing was bought yet. A `returned` or `declined` purchase is asked for again (`wanted`). An `approved` one is asked for again when the item changes or the total grows, unless the plan of its running project covers it or a finance manager changes it.
+ * @summary Change a purchase
+ */
+export const updateWorkingGroupPurchase = async (purchaseId: UUIDv7,
+    updateWorkingGroupPurchaseRequest: UpdateWorkingGroupPurchaseRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupPurchase> => {
+
+  return apiFetch<WorkingGroupPurchase>(getUpdateWorkingGroupPurchaseUrl(purchaseId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateWorkingGroupPurchaseRequest)
+  }
+);}
+
+
+export const getReturnWorkingGroupPurchaseUrl = (purchaseId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-purchases/${purchaseId}/return`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`. Only `wanted` purchases; the reason is required. The requester changes the purchase and asks again.
+ * @summary Send a purchase back for changes
+ */
+export const returnWorkingGroupPurchase = async (purchaseId: UUIDv7,
+    workingGroupReasonRequest: WorkingGroupReasonRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupPurchase> => {
+
+  return apiFetch<WorkingGroupPurchase>(getReturnWorkingGroupPurchaseUrl(purchaseId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(workingGroupReasonRequest)
   }
 );}
 
@@ -1013,7 +997,7 @@ export const getDeclineWorkingGroupPurchaseUrl = (purchaseId: UUIDv7,) => {
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`. Only `wanted` purchases; the reason is optional.
+ * Requires `working_groups.read` and `working_group_finances.manage`. Only `wanted` purchases; the reason is optional. The requester can change the purchase and ask again.
  * @summary Decline a purchase
  */
 export const declineWorkingGroupPurchase = async (purchaseId: UUIDv7,
@@ -1063,7 +1047,7 @@ export const getRefundedWorkingGroupPurchaseUrl = (purchaseId: UUIDv7,) => {
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`. Only `bought` purchases ('self'); sets `refunded`.
+ * Requires `working_groups.read` and `working_group_finances.manage`. Only `bought` purchases ('self') whose receipt was handed in without a form for HTU; with a form the money is recorded there. Sets `refunded`.
  * @summary Mark the money of a receipt as returned
  */
 export const refundedWorkingGroupPurchase = async (purchaseId: UUIDv7,
@@ -1079,31 +1063,6 @@ export const refundedWorkingGroupPurchase = async (purchaseId: UUIDv7,
 );}
 
 
-export const getHandInWorkingGroupPurchaseReceiptUrl = (purchaseId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/working-group-purchases/${purchaseId}/receipt`
-}
-
-/**
- * Requires `working_groups.read`, an approved purchase with `how` self and being its requester, the lead of its group or holding `working_group_finances.manage`. The body is the receipt (PDF or image, at most 10 MiB); the actual total goes in `X-Receipt-Amount`. An amount that reaches the project threshold is refused (409 `receipt_needs_project`). Sets `bought`.
- * @summary Hand in the receipt of a purchase
- */
-export const handInWorkingGroupPurchaseReceipt = async (purchaseId: UUIDv7,
-    handInWorkingGroupPurchaseReceiptBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupPurchase> => {
-
-  return apiFetch<WorkingGroupPurchase>(getHandInWorkingGroupPurchaseReceiptUrl(purchaseId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
-    body: handInWorkingGroupPurchaseReceiptBody
-  }
-);}
-
-
 export const getDownloadWorkingGroupPurchaseReceiptUrl = (purchaseId: UUIDv7,) => {
 
 
@@ -1113,7 +1072,7 @@ export const getDownloadWorkingGroupPurchaseReceiptUrl = (purchaseId: UUIDv7,) =
 }
 
 /**
- * Requires `working_groups.read`. Budget figures and purchases are visible only to the members of the group and to holders of `working_group_finances.manage`; for everybody else the purchase does not exist (404).
+ * Requires `working_groups.read`. The file of the invoice the purchase was handed in with; 404 for a paper original. Budget figures and purchases are visible only to the members of the group and to holders of `working_group_finances.manage`; for everybody else the purchase does not exist (404).
  * @summary Download the receipt
  */
 export const downloadWorkingGroupPurchaseReceipt = async (purchaseId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
@@ -1137,7 +1096,7 @@ export const getUploadWorkingGroupPurchaseAttachmentUrl = (purchaseId: UUIDv7,) 
 }
 
 /**
- * Requires `working_groups.read` and being the requester, the lead of the group or holding `working_group_finances.manage`; only while the purchase is `wanted` (or `planned` in a project that is not locked yet), not once it is approved. PDF or image, at most 10 MiB. Replaces an earlier file.
+ * Requires `working_groups.read` and being the requester, the lead of the group or holding `working_group_finances.manage`; only while the purchase is `wanted`, `returned` or `declined` (or `planned` in a project that is not locked yet), not once it is approved. PDF or image, at most 10 MiB. Replaces an earlier file.
  * @summary Attach the offer or cart
  */
 export const uploadWorkingGroupPurchaseAttachment = async (purchaseId: UUIDv7,
@@ -1193,7 +1152,7 @@ export const getListWorkingGroupProjectsUrl = (params?: ListWorkingGroupProjects
 }
 
 /**
- * Requires `working_groups.read`. Projects are visible only to the members of the group and to holders of `working_group_finances.manage`; for everybody else a project does not exist (404). Newest first, at most 200 (`truncated` says when more matched). Rows carry no items.
+ * Requires `working_groups.read`. Projects are visible only to the members of their group (without a group: to their requester) and to holders of `working_group_finances.manage` or `working_groups.manage`; for everybody else a project does not exist (404). Newest first, at most 200 (`truncated` says when more matched). Rows carry no items.
  * @summary List projects
  */
 export const listWorkingGroupProjects = async (params?: ListWorkingGroupProjectsParams, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProjectList> => {
@@ -1217,7 +1176,7 @@ export const getCreateWorkingGroupProjectUrl = () => {
 }
 
 /**
- * Requires `working_groups.read` and membership of the group (403 for a finance manager who is not a member, 404 for everybody else). Creates a `draft` with the caller as requester.
+ * Requires `working_groups.read` and membership of the group (403 for a finance manager who is not a member, 404 for everybody else). Without a group: a member of any group or a finance manager, and with `eventId` also whoever holds `events.manage`. An event has at most one project (409 `event_has_project`) and linking one needs `events.manage`. Creates a `draft` with the caller as requester.
  * @summary Start a project draft
  */
 export const createWorkingGroupProject = async (createWorkingGroupProjectBody: CreateWorkingGroupProjectBody, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
@@ -1241,7 +1200,7 @@ export const getGetWorkingGroupProjectUrl = (projectId: UUIDv7,) => {
 }
 
 /**
- * Requires `working_groups.read`. Projects are visible only to the members of the group and to holders of `working_group_finances.manage`; for everybody else a project does not exist (404). The cost plan, the checklist, the totals, the history and the flags are part of the answer; `requestForm` only for finance managers.
+ * Requires `working_groups.read`. Projects are visible only to the members of their group (without a group: to their requester) and to holders of `working_group_finances.manage` or `working_groups.manage`; for everybody else a project does not exist (404). The cost plan, the checklist, the totals, the history and the flags are part of the answer.
  * @summary Read a project
  */
 export const getWorkingGroupProject = async (projectId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
@@ -1290,8 +1249,8 @@ export const getDeleteWorkingGroupProjectUrl = (projectId: UUIDv7,) => {
 }
 
 /**
- * Requires `working_groups.read`; the lead, the requester or a finance manager while the project is `draft`, `returned` or `declined`. Its planned purchases and files are deleted with it.
- * @summary Delete a draft
+ * Requires `working_groups.read`; the lead, the requester or a finance manager while the project is `draft`, `returned`, `declined` or `stopped` and none of its purchases was bought. Its purchases, forms and files are deleted with it. 409 `project_has_costs` once something was bought.
+ * @summary Delete a project
  */
 export const deleteWorkingGroupProject = async (projectId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
@@ -1314,7 +1273,7 @@ export const getCreateWorkingGroupProjectItemUrl = (projectId: UUIDv7,) => {
 }
 
 /**
- * Requires `working_groups.read`; the lead or the requester while `draft` or `returned`, a finance manager also afterwards (but not once completed or declined). At most 100 items.
+ * Requires `working_groups.read`; the lead or the requester while `draft` or `returned`, a finance manager also while `submitted` or `running` (not in `wiref`, where the plan is written on the Projektantrag). At most 100 items.
  * @summary Add a cost plan item
  */
 export const createWorkingGroupProjectItem = async (projectId: UUIDv7,
@@ -1471,7 +1430,7 @@ export const getSetWorkingGroupProjectItemOffersWaiverUrl = (projectId: UUIDv7,
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`; any state before `completed` or `declined`. An exempt item does not need three offers, even when its planned amount reaches the offers threshold; like an item below the threshold it needs a purchase with a link or a file before the hand-in. `waived: false` lifts the exemption. Recorded in the history.
+ * Requires `working_groups.read` and `working_group_finances.manage`; any state before `completed` or `declined`. An exempt item does not need three offers, even when its unit price reaches the offers threshold; like an item below the threshold it needs a purchase with a link or a file before the hand-in. `waived: false` lifts the exemption. Recorded in the history.
  * @summary Exempt an item from the three-offers rule
  */
 export const setWorkingGroupProjectItemOffersWaiver = async (projectId: UUIDv7,
@@ -1551,7 +1510,7 @@ export const getDownloadWorkingGroupProjectOfferFileUrl = (projectId: UUIDv7,
 }
 
 /**
- * Requires `working_groups.read`. Projects are visible only to the members of the group and to holders of `working_group_finances.manage`; for everybody else a project does not exist (404).
+ * Requires `working_groups.read`. Projects are visible only to the members of their group (without a group: to their requester) and to holders of `working_group_finances.manage` or `working_groups.manage`; for everybody else a project does not exist (404).
  * @summary Download the offer file
  */
 export const downloadWorkingGroupProjectOfferFile = async (projectId: UUIDv7,
@@ -1651,7 +1610,7 @@ export const getApproveWorkingGroupProjectUrl = (projectId: UUIDv7,) => {
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`; a `submitted` project. When the wiRef has to decide (paid from external, or a planned total at or above the project threshold) the project becomes `wiref` and the Projektantrag is mailed to the wiRef address; otherwise it becomes `running` and its planned purchases `approved`. A project that needs the wiRef cannot be approved without a signature (422).
+ * Requires `working_groups.read` and `working_group_finances.manage`; a `submitted` project. `budget` changes who pays in the same step. When HTU has to decide (paid from external, or a planned total at or above the project threshold) the project becomes `wiref` and gets a Projektantrag form to sign and send; otherwise it becomes `running` and its planned purchases `approved`.
  * @summary Approve a project
  */
 export const approveWorkingGroupProject = async (projectId: UUIDv7,
@@ -1676,7 +1635,7 @@ export const getRecordWorkingGroupProjectWiRefDecisionUrl = (projectId: UUIDv7,)
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`; a project in `wiref`. Sets the number, the chosen offer of every item that has offers and makes the item cost that offer; the project becomes `running` and its planned purchases `approved`.
+ * Requires `working_groups.read` and `working_group_finances.manage`; a project whose Projektantrag was sent. Sets the number, the chosen offer of every item that has offers and makes the item cost that offer; the project becomes `running` and its planned purchases `approved`.
  * @summary Record the decision of the wiRef
  */
 export const recordWorkingGroupProjectWiRefDecision = async (projectId: UUIDv7,
@@ -1692,81 +1651,6 @@ export const recordWorkingGroupProjectWiRefDecision = async (projectId: UUIDv7,
 );}
 
 
-export const getSetWorkingGroupProjectPaidFromUrl = (projectId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/working-group-projects/${projectId}/paid-from`
-}
-
-/**
- * Requires `working_groups.read` and `working_group_finances.manage`; any state before `completed`. Recorded in the history. When a running project starts to need the wiRef and no request was sent, `wirefRequestPending` is true.
- * @summary Change who pays
- */
-export const setWorkingGroupProjectPaidFrom = async (projectId: UUIDv7,
-    workingGroupProjectPaidFromRequest: WorkingGroupProjectPaidFromRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
-
-  return apiFetch<WorkingGroupProject>(getSetWorkingGroupProjectPaidFromUrl(projectId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(workingGroupProjectPaidFromRequest)
-  }
-);}
-
-
-export const getSendWorkingGroupProjectToWiRefUrl = (projectId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/working-group-projects/${projectId}/send-to-wiref`
-}
-
-/**
- * Requires `working_groups.read` and `working_group_finances.manage`; only while `wirefRequestPending` (409 otherwise). Mails the request stored with the project as one PDF rendered with the effective Projektantrag template (form, advance request when asked for, cost plan with offers, planned purchases), with the offer and purchase files. A project without a stored signature (`signatureMissing`) needs one in the body, or `useSavedSignature` with the caller's saved one (422 `signature_required` otherwise). Delivery is at least once: a crash between the mail and its record can send it again.
- * @summary Send the Projektantrag
- */
-export const sendWorkingGroupProjectToWiRef = async (projectId: UUIDv7,
-    sendWorkingGroupProjectToWiRefRequest: SendWorkingGroupProjectToWiRefRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
-
-  return apiFetch<WorkingGroupProject>(getSendWorkingGroupProjectToWiRefUrl(projectId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(sendWorkingGroupProjectToWiRefRequest)
-  }
-);}
-
-
-export const getMarkWorkingGroupProjectAdvanceReceivedUrl = (projectId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/working-group-projects/${projectId}/advance-received`
-}
-
-/**
- * Requires `working_groups.read` and `working_group_finances.manage`; the advance must have been asked for.
- * @summary Record the advance
- */
-export const markWorkingGroupProjectAdvanceReceived = async (projectId: UUIDv7,
-    workingGroupProjectVersionRequest: WorkingGroupProjectVersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
-
-  return apiFetch<WorkingGroupProject>(getMarkWorkingGroupProjectAdvanceReceivedUrl(projectId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(workingGroupProjectVersionRequest)
-  }
-);}
-
-
 export const getCompleteWorkingGroupProjectUrl = (projectId: UUIDv7,) => {
 
 
@@ -1776,7 +1660,7 @@ export const getCompleteWorkingGroupProjectUrl = (projectId: UUIDv7,) => {
 }
 
 /**
- * Requires `working_groups.read`; the lead of the group or a finance manager; a `running` project.
+ * Requires `working_groups.read`; the lead of the group or a finance manager; a `running` project. The lead can complete it only once every purchase is settled and the advance is settled (409 `project_unsettled`).
  * @summary Complete a project
  */
 export const completeWorkingGroupProject = async (projectId: UUIDv7,
@@ -1788,55 +1672,6 @@ export const completeWorkingGroupProject = async (projectId: UUIDv7,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(completeWorkingGroupProjectRequest)
-  }
-);}
-
-
-export const getPreviewWorkingGroupProjectRequestUrl = (projectId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/working-group-projects/${projectId}/request-preview`
-}
-
-/**
- * Requires `working_groups.read` and `working_group_finances.manage`. Renders the PDF with the effective Projektantrag template (published, else built-in; docs/pdf-templates.md) from the defaults of the rules and the project, overridden by the given fields; nothing is stored or sent.
- * @summary Preview the Projektantrag
- */
-export const previewWorkingGroupProjectRequest = async (projectId: UUIDv7,
-    workingGroupProjectRequestFormInput: WorkingGroupProjectRequestFormInput, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
-
-  return apiFetch<Blob>(getPreviewWorkingGroupProjectRequestUrl(projectId),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(workingGroupProjectRequestFormInput)
-  }
-);}
-
-
-export const getDownloadWorkingGroupProjectRequestPdfUrl = (projectId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/working-group-projects/${projectId}/request-pdf`
-}
-
-/**
- * Requires `working_groups.read` and `working_group_finances.manage`. The PDF that was (or is to be) mailed; 404 until the project was approved for the wiRef.
- * @summary Download the sent Projektantrag
- */
-export const downloadWorkingGroupProjectRequestPdf = async (projectId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
-
-  return apiFetch<Blob>(getDownloadWorkingGroupProjectRequestPdfUrl(projectId),
-  {
-    ...options,
-    method: 'GET'
-
-
   }
 );}
 
@@ -1866,45 +1701,245 @@ export const convertWorkingGroupPurchaseToProject = async (purchaseId: UUIDv7,
 );}
 
 
-export const getPutWorkingGroupFinanceSignatureUrl = () => {
+export const getReopenWorkingGroupProjectUrl = (projectId: UUIDv7,) => {
 
 
 
 
-  return `/api/v1/working-group-finance-signature`
+  return `/api/v1/working-group-projects/${projectId}/reopen`
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`. A PNG image of at most 512 KiB; replaces the earlier one. Only its owner can read it.
- * @summary Save the own signature
+ * Requires `working_groups.read`; the lead or the requester takes a `submitted` or `declined` project back to `draft`; a finance manager reopens a `completed` one (`running` again).
+ * @summary Take a project back
  */
-export const putWorkingGroupFinanceSignature = async (putWorkingGroupFinanceSignatureBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+export const reopenWorkingGroupProject = async (projectId: UUIDv7,
+    workingGroupProjectVersionRequest: WorkingGroupProjectVersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
 
-  return apiFetch<void>(getPutWorkingGroupFinanceSignatureUrl(),
+  return apiFetch<WorkingGroupProject>(getReopenWorkingGroupProjectUrl(projectId),
   {
     ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
-    body: putWorkingGroupFinanceSignatureBody
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(workingGroupProjectVersionRequest)
   }
 );}
 
 
-export const getDeleteWorkingGroupFinanceSignatureUrl = () => {
+export const getStopWorkingGroupProjectUrl = (projectId: UUIDv7,) => {
 
 
 
 
-  return `/api/v1/working-group-finance-signature`
+  return `/api/v1/working-group-projects/${projectId}/stop`
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`.
- * @summary Delete the own signature
+ * Requires `working_groups.read`; the lead or a finance manager; a project in `wiref` or `running`. Purchases that were not bought yet are declined with the reason; a Projektantrag or Vorschussantrag that was not sent yet is removed. What was bought is still paid.
+ * @summary Stop a project
  */
-export const deleteWorkingGroupFinanceSignature = async ( options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+export const stopWorkingGroupProject = async (projectId: UUIDv7,
+    workingGroupProjectReasonRequest: WorkingGroupProjectReasonRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
 
-  return apiFetch<void>(getDeleteWorkingGroupFinanceSignatureUrl(),
+  return apiFetch<WorkingGroupProject>(getStopWorkingGroupProjectUrl(projectId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(workingGroupProjectReasonRequest)
+  }
+);}
+
+
+export const getSetWorkingGroupProjectBudgetUrl = (projectId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-projects/${projectId}/budget`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`; any state. The purchases of the project move to the new budget; refused while one of them is in a closed period (409 `budget_period_closed`). Recorded in the history.
+ * @summary Change who pays
+ */
+export const setWorkingGroupProjectBudget = async (projectId: UUIDv7,
+    setWorkingGroupProjectBudgetRequest: SetWorkingGroupProjectBudgetRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
+
+  return apiFetch<WorkingGroupProject>(getSetWorkingGroupProjectBudgetUrl(projectId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setWorkingGroupProjectBudgetRequest)
+  }
+);}
+
+
+export const getSetWorkingGroupProjectEventUrl = (projectId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-projects/${projectId}/event`
+}
+
+/**
+ * Requires `working_groups.read` and `events.manage`, and being the requester, the lead or a finance manager. `eventId` null removes the link. An event has at most one project (409 `event_has_project`).
+ * @summary Link the project to an event
+ */
+export const setWorkingGroupProjectEvent = async (projectId: UUIDv7,
+    setWorkingGroupProjectEventRequest: SetWorkingGroupProjectEventRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
+
+  return apiFetch<WorkingGroupProject>(getSetWorkingGroupProjectEventUrl(projectId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setWorkingGroupProjectEventRequest)
+  }
+);}
+
+
+export const getCreateWorkingGroupProjectRequestFormUrl = (projectId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-projects/${projectId}/request-form`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`; only while `requestMissing` (409 otherwise): the project runs, but needs HTU since its budget or plan changed.
+ * @summary Prepare the Projektantrag of a running project
+ */
+export const createWorkingGroupProjectRequestForm = async (projectId: UUIDv7,
+    workingGroupProjectVersionRequest: WorkingGroupProjectVersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
+
+  return apiFetch<WorkingGroupProject>(getCreateWorkingGroupProjectRequestFormUrl(projectId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(workingGroupProjectVersionRequest)
+  }
+);}
+
+
+export const getRequestWorkingGroupProjectAdvanceUrl = (projectId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-projects/${projectId}/advance`
+}
+
+/**
+ * Requires `working_groups.read`; the requester, the lead or a finance manager. The money goes to the caller; any amount up to the plan. While HTU has not got the Projektantrag yet (`draft`, `returned`, `wiref` or `running` with an unsent one) the Vorschussantrag goes along with it (`withRequest`), sets `advanceRequested` and unsigns the Projektantrag; afterwards it takes a `running` project with a number. The caller signs first and the management afterwards. One open advance per project (409 `advance_open`).
+ * @summary Ask for an advance
+ */
+export const requestWorkingGroupProjectAdvance = async (projectId: UUIDv7,
+    workingGroupProjectAdvanceRequest: WorkingGroupProjectAdvanceRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
+
+  return apiFetch<WorkingGroupProject>(getRequestWorkingGroupProjectAdvanceUrl(projectId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(workingGroupProjectAdvanceRequest)
+  }
+);}
+
+
+export const getReturnWorkingGroupProjectAdvanceUrl = (projectId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-projects/${projectId}/advance-returned`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`; the project has an advance that was paid out.
+ * @summary Record that the rest of the advance went back
+ */
+export const returnWorkingGroupProjectAdvance = async (projectId: UUIDv7,
+    workingGroupProjectVersionRequest: WorkingGroupProjectVersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
+
+  return apiFetch<WorkingGroupProject>(getReturnWorkingGroupProjectAdvanceUrl(projectId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(workingGroupProjectVersionRequest)
+  }
+);}
+
+
+export const getUploadWorkingGroupProjectAwarenessConceptUrl = (projectId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-projects/${projectId}/awareness-concept`
+}
+
+/**
+ * Requires `working_groups.read`; the requester, the lead or a finance manager, until the project is completed, declined or stopped. A PDF of at most 10 MiB; replaces an earlier one. When the Projektantrag was sent already, the concept is mailed to HTU right away. 409 `awareness_not_mailed` when that mail failed; the concept is saved.
+ * @summary Attach the awareness concept
+ */
+export const uploadWorkingGroupProjectAwarenessConcept = async (projectId: UUIDv7,
+    uploadWorkingGroupProjectAwarenessConceptBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
+
+  return apiFetch<WorkingGroupProject>(getUploadWorkingGroupProjectAwarenessConceptUrl(projectId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: uploadWorkingGroupProjectAwarenessConceptBody
+  }
+);}
+
+
+export const getDownloadWorkingGroupProjectAwarenessConceptUrl = (projectId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-projects/${projectId}/awareness-concept`
+}
+
+/**
+ * Requires `working_groups.read`. For whoever sees the project.
+ * @summary Download the awareness concept
+ */
+export const downloadWorkingGroupProjectAwarenessConcept = async (projectId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getDownloadWorkingGroupProjectAwarenessConceptUrl(projectId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getDeleteWorkingGroupProjectAwarenessConceptUrl = (projectId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-projects/${projectId}/awareness-concept`
+}
+
+/**
+ * Same permission as attaching it. The file is deleted.
+ * @summary Remove the awareness concept
+ */
+export const deleteWorkingGroupProjectAwarenessConcept = async (projectId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupProject> => {
+
+  return apiFetch<WorkingGroupProject>(getDeleteWorkingGroupProjectAwarenessConceptUrl(projectId),
   {
     ...options,
     method: 'DELETE'
@@ -1914,26 +1949,473 @@ export const deleteWorkingGroupFinanceSignature = async ( options?: Parameters<t
 );}
 
 
-export const getDownloadWorkingGroupFinanceSignatureUrl = () => {
+export const getCreateWorkingGroupInvoiceFormUrl = () => {
 
 
 
 
-  return `/api/v1/working-group-finance-signature`
+  return `/api/v1/working-group-forms`
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`. Only the signature of the caller; 404 when none is saved.
- * @summary Read the own signature
+ * Requires `working_groups.read`. Creates an Eingangsrechnung form for HTU from one invoice and the `approved` purchases it covers (all of one group and project), or adds the invoice to `joinFormId`, an unsigned refund form of the same payee and project (at most 8 invoices per form). `self` purchases: the requester, the lead of the group or a finance manager; `direct` and `central` ones as well, `central` ones only finance managers once they are `ordered` or `received`. The purchases become `bought` (`central` ones keep their state) and take the amount in the ratio of their estimates. A digital original is uploaded afterwards; the form cannot be signed before.
+ * @summary Hand in an invoice
  */
-export const downloadWorkingGroupFinanceSignature = async ( options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+export const createWorkingGroupInvoiceForm = async (createWorkingGroupInvoiceFormRequest: CreateWorkingGroupInvoiceFormRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupForm> => {
 
-  return apiFetch<Blob>(getDownloadWorkingGroupFinanceSignatureUrl(),
+  return apiFetch<WorkingGroupForm>(getCreateWorkingGroupInvoiceFormUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createWorkingGroupInvoiceFormRequest)
+  }
+);}
+
+
+export const getGetWorkingGroupFormUrl = (formId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}`
+}
+
+/**
+ * Requires `working_groups.read`. Forms are visible to whoever sees their project or one of their purchases; for everybody else a form does not exist (404). `iban` only for the payee, whoever created the form and finance managers.
+ * @summary Read a form
+ */
+export const getWorkingGroupForm = async (formId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupForm> => {
+
+  return apiFetch<WorkingGroupForm>(getGetWorkingGroupFormUrl(formId),
   {
     ...options,
     method: 'GET'
 
 
+  }
+);}
+
+
+export const getUpdateWorkingGroupFormUrl = (formId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}`
+}
+
+/**
+ * Requires `working_groups.read`; whoever created it, its payee or a finance manager while it is `sign` or `returned`. A signed copy is dropped, because it would no longer match; the form is `sign` again. Fields that are left out stay. 409 `working_group_form_state` in any other state.
+ * @summary Correct a form
+ */
+export const updateWorkingGroupForm = async (formId: UUIDv7,
+    updateWorkingGroupFormRequest: UpdateWorkingGroupFormRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupForm> => {
+
+  return apiFetch<WorkingGroupForm>(getUpdateWorkingGroupFormUrl(formId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateWorkingGroupFormRequest)
+  }
+);}
+
+
+export const getDeleteWorkingGroupFormUrl = (formId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}`
+}
+
+/**
+ * Requires `working_groups.read`; whoever created it or a finance manager while it is `sign`, `returned` or `declined`. The invoices and files are deleted and the purchases are open again (`approved`). The Projektantrag of a project in `wiref` cannot be withdrawn (409): take the project back or stop it. 409 `working_group_form_state` in any other state.
+ * @summary Withdraw a form
+ */
+export const deleteWorkingGroupForm = async (formId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getDeleteWorkingGroupFormUrl(formId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+export const getDownloadWorkingGroupFormPdfUrl = (formId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}/pdf`
+}
+
+/**
+ * Requires `working_groups.read`. The signed copy when there is one, otherwise HTU's original form filled in. A form with an account number only for its payee, whoever created it and finance managers (403).
+ * @summary Download a form
+ */
+export const downloadWorkingGroupFormPdf = async (formId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getDownloadWorkingGroupFormPdfUrl(formId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getUploadWorkingGroupFormSignedUrl = (formId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}/signed`
+}
+
+/**
+ * Requires `working_groups.read`; the payee for the first signature of an advance, otherwise `working_group_finances.manage`. The PDF from the download with one more digital signature. Refused with 422: `form_not_signed`, `form_signature_broken`, `form_does_not_match` (other values than the form has now). 409 `form_responsible_missing` while the finance rules name no cost centre manager. A signature that is not a qualified one is accepted; `signatures` says so. 409 `working_group_form_state` in any other state.
+ * @summary Upload the signed form
+ */
+export const uploadWorkingGroupFormSigned = async (formId: UUIDv7,
+    uploadWorkingGroupFormSignedBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupForm> => {
+
+  return apiFetch<WorkingGroupForm>(getUploadWorkingGroupFormSignedUrl(formId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: uploadWorkingGroupFormSignedBody
+  }
+);}
+
+
+export const getSendWorkingGroupFormUrl = (formId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}/send`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`. Mails the signed form with its attachments to the wiRef address (delivery is at least once). `onPaper`: nothing is mailed, the signed paper is handed in by hand; for an advance the payee has not signed yet, or one that goes with the Projektantrag, it only records that signature. A Projektantrag takes the advance of its project along (`withRequest`); 409 `advance_unsigned` while that is not signed. 409 `form_unsigned` without the needed signature, 409 `form_responsible_missing` on paper while the finance rules name no cost centre manager, 409 `form_files_missing` while a digital invoice has no file. 409 `wiref_not_configured` while no wiRef address is set up, 409 `wiref_delivery_failed` when the mail was refused and `wiref_delivery_in_progress` while another delivery runs; the form then stays signed and can be sent again. 409 `working_group_form_state` in any other state.
+ * @summary Send a form to HTU
+ */
+export const sendWorkingGroupForm = async (formId: UUIDv7,
+    sendWorkingGroupFormRequest: SendWorkingGroupFormRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupForm> => {
+
+  return apiFetch<WorkingGroupForm>(getSendWorkingGroupFormUrl(formId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(sendWorkingGroupFormRequest)
+  }
+);}
+
+
+export const getReturnWorkingGroupFormUrl = (formId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}/returned`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`; a `sent` form. The Projektantrag of a project in `wiref` returns the project for changes. 409 `working_group_form_state` in any other state.
+ * @summary HTU sent the form back
+ */
+export const returnWorkingGroupForm = async (formId: UUIDv7,
+    workingGroupReasonRequest: WorkingGroupReasonRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupForm> => {
+
+  return apiFetch<WorkingGroupForm>(getReturnWorkingGroupFormUrl(formId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(workingGroupReasonRequest)
+  }
+);}
+
+
+export const getDeclineWorkingGroupFormUrl = (formId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}/declined`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`; a `sent` form. The Projektantrag of a project in `wiref` declines the project. The account number and the signed copy that shows it are deleted. 409 `working_group_form_state` in any other state.
+ * @summary HTU declined the form
+ */
+export const declineWorkingGroupForm = async (formId: UUIDv7,
+    workingGroupReasonRequest: WorkingGroupReasonRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupForm> => {
+
+  return apiFetch<WorkingGroupForm>(getDeclineWorkingGroupFormUrl(formId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(workingGroupReasonRequest)
+  }
+);}
+
+
+export const getFinishWorkingGroupFormUrl = (formId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}/done`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`; a `sent` Eingangsrechnung or Vorschussantrag, also in a closed period. Its bought purchases become `refunded`. The account number and the signed copy that shows it are deleted. A Projektantrag ends with the wiRef decision of its project (409). 409 `working_group_form_state` in any other state.
+ * @summary The money arrived
+ */
+export const finishWorkingGroupForm = async (formId: UUIDv7,
+    versionRequest: VersionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupForm> => {
+
+  return apiFetch<WorkingGroupForm>(getFinishWorkingGroupFormUrl(formId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(versionRequest)
+  }
+);}
+
+
+export const getDeleteWorkingGroupFormInvoiceUrl = (formId: UUIDv7,
+    invoiceId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}/invoices/${invoiceId}`
+}
+
+/**
+ * Same permission and states as correcting the form. Its purchases are open again; the last invoice of a form cannot be taken off (409), withdraw the form instead. 409 `working_group_form_state` in any other state.
+ * @summary Take an invoice off a form
+ */
+export const deleteWorkingGroupFormInvoice = async (formId: UUIDv7,
+    invoiceId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupForm> => {
+
+  return apiFetch<WorkingGroupForm>(getDeleteWorkingGroupFormInvoiceUrl(formId,invoiceId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+export const getUploadWorkingGroupFormInvoiceFileUrl = (formId: UUIDv7,
+    invoiceId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}/invoices/${invoiceId}/file`
+}
+
+/**
+ * Same permission and states as correcting the form. PDF or image, at most 10 MiB; replaces an earlier file. 409 `working_group_form_state` in any other state.
+ * @summary Attach the invoice file
+ */
+export const uploadWorkingGroupFormInvoiceFile = async (formId: UUIDv7,
+    invoiceId: UUIDv7,
+    uploadWorkingGroupFormInvoiceFileBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupForm> => {
+
+  return apiFetch<WorkingGroupForm>(getUploadWorkingGroupFormInvoiceFileUrl(formId,invoiceId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: uploadWorkingGroupFormInvoiceFileBody
+  }
+);}
+
+
+export const getDownloadWorkingGroupFormInvoiceFileUrl = (formId: UUIDv7,
+    invoiceId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-group-forms/${formId}/invoices/${invoiceId}/file`
+}
+
+/**
+ * Requires `working_groups.read`. Forms are visible to whoever sees their project or one of their purchases; for everybody else a form does not exist (404).
+ * @summary Download the invoice file
+ */
+export const downloadWorkingGroupFormInvoiceFile = async (formId: UUIDv7,
+    invoiceId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getDownloadWorkingGroupFormInvoiceFileUrl(formId,invoiceId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getListWorkingGroupFormTemplatesUrl = () => {
+
+
+
+
+  return `/api/v1/working-group-form-templates`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`. The original PDFs the app fills in, and whether a newer one was uploaded.
+ * @summary List the forms of HTU
+ */
+export const listWorkingGroupFormTemplates = async ( options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupFormTemplateList> => {
+
+  return apiFetch<WorkingGroupFormTemplateList>(getListWorkingGroupFormTemplatesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getUploadWorkingGroupFormTemplateUrl = (formKind: WorkingGroupFormKind,) => {
+
+
+
+
+  return `/api/v1/working-group-form-templates/${formKind}`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`. A PDF of at most 10 MiB with every field the app fills in (422 `form_fields_missing` lists the missing ones in `fields`).
+ * @summary Upload a newer form of HTU
+ */
+export const uploadWorkingGroupFormTemplate = async (formKind: WorkingGroupFormKind,
+    uploadWorkingGroupFormTemplateBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupFormTemplate> => {
+
+  return apiFetch<WorkingGroupFormTemplate>(getUploadWorkingGroupFormTemplateUrl(formKind),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: uploadWorkingGroupFormTemplateBody
+  }
+);}
+
+
+export const getResetWorkingGroupFormTemplateUrl = (formKind: WorkingGroupFormKind,) => {
+
+
+
+
+  return `/api/v1/working-group-form-templates/${formKind}`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`.
+ * @summary Go back to the built-in form
+ */
+export const resetWorkingGroupFormTemplate = async (formKind: WorkingGroupFormKind, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupFormTemplate> => {
+
+  return apiFetch<WorkingGroupFormTemplate>(getResetWorkingGroupFormTemplateUrl(formKind),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+export const getDownloadWorkingGroupFormTemplateUrl = (formKind: WorkingGroupFormKind,) => {
+
+
+
+
+  return `/api/v1/working-group-form-templates/${formKind}`
+}
+
+/**
+ * Requires `working_groups.read` and `working_group_finances.manage`.
+ * @summary Download the empty form
+ */
+export const downloadWorkingGroupFormTemplate = async (formKind: WorkingGroupFormKind, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getDownloadWorkingGroupFormTemplateUrl(formKind),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getGetEventMoneyUrl = (eventId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/money`
+}
+
+/**
+ * Requires `events.read` and `working_groups.read`. The working group of the event, the budget that pays and the project request. The project is part of the answer only for whoever sees it; `hasProject` says that there is one.
+ * @summary Read the money side of an event
+ */
+export const getEventMoney = async (eventId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<EventMoney> => {
+
+  return apiFetch<EventMoney>(getGetEventMoneyUrl(eventId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getSetEventMoneyUrl = (eventId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/events/${eventId}/money`
+}
+
+/**
+ * Requires `events.manage` and `working_groups.read`. Everything is optional and independent: the group, the budget and whether the event needs a project request.
+ * @summary Set the money side of an event
+ */
+export const setEventMoney = async (eventId: UUIDv7,
+    setEventMoneyRequest: SetEventMoneyRequest, options?: Parameters<typeof apiFetch>[1]): Promise<EventMoney> => {
+
+  return apiFetch<EventMoney>(getSetEventMoneyUrl(eventId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setEventMoneyRequest)
   }
 );}
 
@@ -1971,7 +2453,7 @@ export const getCreateWorkingGroupPurchaseOrderUrl = () => {
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`. All purchases must be `approved` with `how` central and belong to the same period (422 `purchases_mixed_periods`). A total that reaches the project threshold needs `projectRequestId` of a standing project request (422 `project_request_required`). The purchases become `ordered`.
+ * Requires `working_groups.read` and `working_group_finances.manage`. All purchases must be `approved` with `how` central and belong to the same period (422 `purchases_mixed_periods`). A total that reaches the project threshold needs `projectId` of a running project or `projectRequestId` of a standing project request (422 `project_request_required`). The purchases become `ordered`.
  * @summary Place a collective order
  */
 export const createWorkingGroupPurchaseOrder = async (createWorkingGroupPurchaseOrderRequest: CreateWorkingGroupPurchaseOrderRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupPurchaseOrder> => {
@@ -2035,31 +2517,6 @@ export const arrivedWorkingGroupPurchaseOrder = async (orderId: UUIDv7,
 );}
 
 
-export const getUploadWorkingGroupPurchaseOrderInvoiceUrl = (orderId: UUIDv7,) => {
-
-
-
-
-  return `/api/v1/working-group-purchase-orders/${orderId}/invoice`
-}
-
-/**
- * Requires `working_groups.read` and `working_group_finances.manage`. PDF or image, at most 10 MiB. Replaces an earlier file.
- * @summary Attach the invoice of an order
- */
-export const uploadWorkingGroupPurchaseOrderInvoice = async (orderId: UUIDv7,
-    uploadWorkingGroupPurchaseOrderInvoiceBody: Blob, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupPurchaseOrder> => {
-
-  return apiFetch<WorkingGroupPurchaseOrder>(getUploadWorkingGroupPurchaseOrderInvoiceUrl(orderId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
-    body: uploadWorkingGroupPurchaseOrderInvoiceBody
-  }
-);}
-
-
 export const getDeleteWorkingGroupPurchaseOrderInvoiceUrl = (orderId: UUIDv7,) => {
 
 
@@ -2069,7 +2526,7 @@ export const getDeleteWorkingGroupPurchaseOrderInvoiceUrl = (orderId: UUIDv7,) =
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`. Deletes the invoice file for good, also in a closed period. 404 when the order has no invoice.
+ * Requires `working_groups.read` and `working_group_finances.manage`. Deletes an invoice file from before the HTU forms for good, also in a closed period. Newer invoices belong to a form. 404 when the order has no invoice.
  * @summary Delete the invoice of an order
  */
 export const deleteWorkingGroupPurchaseOrderInvoice = async (orderId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
@@ -2093,7 +2550,7 @@ export const getDownloadWorkingGroupPurchaseOrderInvoiceUrl = (orderId: UUIDv7,)
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`.
+ * Requires `working_groups.read` and `working_group_finances.manage`. An invoice file from before the HTU forms.
  * @summary Download the invoice of an order
  */
 export const downloadWorkingGroupPurchaseOrderInvoice = async (orderId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
@@ -2220,7 +2677,7 @@ export const getSetWorkingGroupFinanceRulesUrl = () => {
 }
 
 /**
- * Requires `working_groups.read` and `working_group_finances.manage`. The project threshold decides which purchases need a project; the offers threshold is stored for later use.
+ * Requires `working_groups.read` and `working_group_finances.manage`. The project threshold decides from which total a purchase needs a project, the offers threshold from which unit price an item needs three offers.
  * @summary Set the finance rules
  */
 export const setWorkingGroupFinanceRules = async (setWorkingGroupFinanceRulesRequest: SetWorkingGroupFinanceRulesRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupFinanceRules> => {
@@ -2397,7 +2854,7 @@ export const getCreateWorkingGroupTicketUrl = () => {
 }
 
 /**
- * Requires `working_groups.read`. The machine, when given, must belong to the group (422 `machine_not_in_working_group`).
+ * Requires `working_groups.read`. A ticket for a machine or place goes to the group that looks after it, so groupId may be left out; a groupId that is not that group answers 422 `machine_not_in_working_group`. useStatus also sets the status of the machine or place.
  * @summary Write a ticket
  */
 export const createWorkingGroupTicket = async (createWorkingGroupTicketRequest: CreateWorkingGroupTicketRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTicketDetail> => {
@@ -2725,7 +3182,7 @@ export const getListWorkingGroupTodosUrl = (params?: ListWorkingGroupTodosParams
 }
 
 /**
- * Requires `working_groups.read`. Returns the to-dos of the groups the caller is inside (a member or `working_groups.manage`), optionally of one group. Everybody else gets an empty list.
+ * Requires `working_groups.read`. Returns the to-dos of the whole makerspace, which have no group, and those of the groups the caller is inside (a member or `working_groups.manage`); with `groupId` only those of that group.
  * @summary List to-dos
  */
 export const listWorkingGroupTodos = async (params?: ListWorkingGroupTodosParams, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoList> => {
@@ -2749,7 +3206,7 @@ export const getCreateWorkingGroupTodoUrl = () => {
 }
 
 /**
- * Requires being inside the group. Without a column the to-do goes to the group's first column. A machine must belong to the group (422 `machine_not_in_working_group`); usage thresholds need a machine (422 `machine_required`).
+ * Requires being inside the group. Without a group the to-do is for the whole makerspace: everybody with `working_groups.read` may add, change, tick off and delete it, it has no column, machine or link, needs a date only when it repeats, and stands on the workshop screens. Everybody may take it; giving it to somebody else requires `working_groups.manage` or leading a group. Without a column the to-do of a group goes to its first column. A machine must belong to the group (422 `machine_not_in_working_group`). Maintenance that comes back is a plan of `/machine-maintenance` instead.
  * @summary Add a to-do
  */
 export const createWorkingGroupTodo = async (createWorkingGroupTodoRequest: CreateWorkingGroupTodoRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoDetail> => {
@@ -2773,7 +3230,7 @@ export const getGetWorkingGroupTodoUrl = (todoId: string,) => {
 }
 
 /**
- * Requires being inside the group; for everybody else the to-do does not exist (404).
+ * Requires being inside the group of the to-do, if it has one; for everybody else the to-do does not exist (404).
  * @summary Get a to-do
  */
 export const getWorkingGroupTodo = async (todoId: string, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoDetail> => {
@@ -2797,7 +3254,7 @@ export const getUpdateWorkingGroupTodoUrl = (todoId: string,) => {
 }
 
 /**
- * Requires being inside the group (404 otherwise). Optimistic locking (409 `stale_write`).
+ * Requires being inside the group of the to-do, if it has one (404 otherwise). Optimistic locking (409 `stale_write`).
  * @summary Change a to-do
  */
 export const updateWorkingGroupTodo = async (todoId: string,
@@ -2846,7 +3303,7 @@ export const getMarkWorkingGroupTodoDoneUrl = (todoId: string,) => {
 }
 
 /**
- * Requires being inside the group (404 otherwise). A repeating to-do (by days, operating hours or runs) creates the next open one in the same transaction; `nextTodoId` names it. Its due date is today plus the interval in days, or without one the day its usage threshold is expected at the use so far (a year without use to go by); counting starts again now.
+ * Requires being inside the group (404 otherwise). A repeating to-do creates the next open one in the same transaction, due after its interval from today; `nextTodoId` names it.
  * @summary Mark a to-do as done
  */
 export const markWorkingGroupTodoDone = async (todoId: string, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoDetail> => {

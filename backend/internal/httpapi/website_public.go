@@ -9,6 +9,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ratelimit"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/trainings"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/website"
 	"github.com/google/uuid"
 	"github.com/oapi-codegen/nullable"
@@ -60,27 +61,48 @@ func (s *Server) GetPublicWebsiteNews(
 	if r.Params.Offset != nil {
 		offset = *r.Params.Offset
 	}
-	notice, posts, total, err := s.website.PublicNews(ctx, limit, offset)
+	posts, total, err := s.website.PublicNews(ctx, limit, offset)
 	if err != nil {
 		return nil, err
 	}
-	result := openapi.GetPublicWebsiteNews200JSONResponse{
-		Notice: nullable.NewNullNullable[openapi.PublicWebsiteNotice](), Total: total,
+	notice, err := s.publicWebsiteNotice(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.GetPublicWebsiteNews200JSONResponse{
+		Notice: nullableValue(notice), Total: total,
 		Posts: convertAll(posts, func(post website.PublicPost) openapi.PublicWebsitePostSummary {
 			return openapi.PublicWebsitePostSummary{
 				Slug: post.Slug, Title: websiteTextDTO(post.Title), Summary: websiteTextDTO(post.Summary), Color: post.Color,
-				CoverImage: publicWebsiteImage(post.Cover), PublishedAt: *post.PublishedAt,
+				CoverImage: publicWebsiteImage(post.Cover), Pattern: websitePatternDTO(post.Pattern),
+				PublishedAt: *post.PublishedAt,
 			}
 		}),
+	}, nil
+}
+
+// publicWebsiteNotice is the one announcement the website shows now, or nil.
+func (s *Server) publicWebsiteNotice(ctx context.Context) (*openapi.PublicWebsiteNotice, error) {
+	shown, err := s.announcements.ForWebsite(ctx)
+	if err != nil || shown == nil {
+		return nil, err
 	}
-	if notice != nil {
-		result.Notice = nullable.NewNullableWithValue(openapi.PublicWebsiteNotice{
-			Title: websiteTextDTO(notice.Title), Description: websiteTextDTO(notice.Description),
-			LinkLabel: websiteTextNullable(notice.LinkLabel), LinkUrl: nullableValue(notice.LinkURL), Color: notice.Color,
-			BannerImage: publicWebsiteImage(notice.Banner), StartsAt: notice.StartsAt, EndsAt: notice.EndsAt,
-		})
+	notice := &openapi.PublicWebsiteNotice{
+		Title: websiteTextDTO(shown.Title), LinkLabel: websiteTextNullable(shown.LinkLabel), LinkUrl: nullableValue(shown.LinkURL),
+		Color: shown.Color, BannerImage: publicWebsiteImage(nil), StartsAt: shown.StartsAt, EndsAt: nullableTimeValue(shown.EndsAt),
 	}
-	return result, nil
+	notice.Description.En = nullable.NewNullNullable[string]()
+	if shown.Text != nil {
+		notice.Description.De, notice.Description.En = shown.Text.De, nullableValue(shown.Text.En)
+	}
+	if shown.ImageID != nil {
+		image, err := s.website.AnnouncementImage(ctx, *shown.ImageID)
+		if err != nil {
+			return nil, err
+		}
+		notice.BannerImage = publicWebsiteImage(&image)
+	}
+	return notice, nil
 }
 
 func (s *Server) GetPublicWebsitePost(
@@ -97,8 +119,9 @@ func (s *Server) GetPublicWebsitePost(
 	return openapi.GetPublicWebsitePost200JSONResponse{
 		Slug: post.Slug, Title: websiteTextDTO(post.Title), Summary: websiteTextDTO(post.Summary), Body: websiteTextDTO(post.Body),
 		LinkLabel: websiteTextNullable(post.LinkLabel), LinkUrl: nullableValue(post.LinkURL), Color: post.Color,
-		BannerImage: publicWebsiteImage(post.Banner), CoverImage: publicWebsiteImage(post.Cover), PublishedAt: *post.PublishedAt,
-		UpdatedAt: post.UpdatedAt,
+		BannerImage: publicWebsiteImage(post.Banner), CoverImage: publicWebsiteImage(post.Cover), Pattern: websitePatternDTO(post.Pattern),
+		PublishedAt: *post.PublishedAt,
+		UpdatedAt:   post.UpdatedAt,
 	}, nil
 }
 
@@ -116,39 +139,14 @@ func (s *Server) GetPublicWebsiteMaterial(
 	return openapi.GetPublicWebsiteMaterial200JSONResponse{
 		Groups: convertAll(groups, func(group website.PublicMaterialGroup) openapi.PublicWebsiteMaterialGroup {
 			return openapi.PublicWebsiteMaterialGroup{
-				Slug: group.Slug, Name: websiteTextDTO(group.Name), Description: websiteTextNullable(group.Description),
-				Shape: openapi.WebsiteMaterialShape(group.Shape),
+				Slug: group.Slug, Name: websiteTextDTO(group.Name),
 				Items: convertAll(group.Items, func(item website.PublicMaterialItem) openapi.PublicWebsiteMaterialItem {
 					return openapi.PublicWebsiteMaterialItem{
 						Name: websiteTextDTO(item.Name), Type: item.Type, Variant: nullableValue(item.Variant),
-						ColorHex: nullableValue(item.ColorHex), Available: item.Available,
+						ColorHex: nullableValue(item.ColorHex), Available: item.Available, Low: item.Low,
 						TypeName: websiteTextDTO(item.TypeName), VariantName: websiteTextNullable(item.VariantName),
 					}
 				}),
-			}
-		}),
-	}, nil
-}
-
-func (s *Server) GetPublicWebsiteDevices(
-	ctx context.Context,
-	_ openapi.GetPublicWebsiteDevicesRequestObject,
-) (openapi.GetPublicWebsiteDevicesResponseObject, error) {
-	if err := s.allowWebsiteRequest(ctx); err != nil {
-		return nil, err
-	}
-	devices, err := s.website.PublicDevices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.GetPublicWebsiteDevices200JSONResponse{
-		Items: convertAll(devices, func(device website.PublicDevice) openapi.PublicWebsiteDevice {
-			return openapi.PublicWebsiteDevice{
-				Slug: *device.Slug, Name: device.Name, Category: websiteTextDTO(device.Category), Kind: websiteTextDTO(device.Kind),
-				Summary: websiteTextDTO(device.Summary), Specs: convertAll(device.Specs, websiteSpecDTO),
-				Ideas: convertAll(device.Ideas, websiteTextDTO), Steps: convertAll(device.Steps, websiteTextDTO),
-				Image: publicWebsiteImage(device.Image), SceneImage: publicWebsiteImage(device.SceneImage),
-				MaterialGroup: nullableValue(device.MaterialGroup),
 			}
 		}),
 	}, nil
@@ -178,15 +176,16 @@ func (s *Server) GetPublicWebsiteMachines(
 	return openapi.GetPublicWebsiteMachines200JSONResponse{
 		Items: convertAll(states, func(state signage.LiveMachine) openapi.PublicWebsiteMachine {
 			machine := machines[state.MachineID]
-			status := machine.Status
+			status, percent, minutes := machine.Status, machine.ProgressPercent, machine.RemainingMinutes
 			if state.Printing() {
-				status = machine.WhilePrinting()
+				// What the printer reports wins over the planned time of a run entered by hand.
+				status, percent, minutes = machine.WhilePrinting(), state.ProgressPercent, state.RemainingMinutes
 			}
 			return openapi.PublicWebsiteMachine{
-				Name: state.Name, Device: machine.Device, OnStartPage: machine.OnStartPage,
+				Name: state.Name, Device: machine.Device,
 				Status: openapi.PublicWebsiteMachineStatus(status), Limited: machine.Limited,
 				AvailableFrom: dateNullable(machine.AvailableFrom), State: openapi.SignagePlayerMachineState(state.State),
-				ProgressPercent: nullableValue(state.ProgressPercent), RemainingMinutes: nullableValue(state.RemainingMinutes),
+				ProgressPercent: nullableValue(percent), RemainingMinutes: nullableValue(minutes),
 			}
 		}),
 	}, nil
@@ -227,7 +226,13 @@ func (s *Server) GetPublicWebsiteCalendar(
 		return nil, err
 	}
 	result := openapi.GetPublicWebsiteCalendar200JSONResponse{
-		Competencies: competencyDTOs(competencies),
+		Competencies: convertAll(competencies, func(item trainings.WebsiteCompetency) openapi.PublicWebsiteCompetency {
+			return openapi.PublicWebsiteCompetency{
+				Id: item.ID, Label: item.Label,
+				Icon:    nullableEnum[openapi.CompetencyIcon](item.Icon),
+				Drawing: nullableEnum[openapi.EventDrawing](item.Drawing),
+			}
+		}),
 		Breaks: convertAll(breaks, func(item signage.CalendarBreak) openapi.PublicWebsiteBreak {
 			return openapi.PublicWebsiteBreak{
 				Name: item.Name, StartsOn: openapi_types.Date{Time: item.StartsOn}, EndsOn: openapi_types.Date{Time: item.EndsOn},

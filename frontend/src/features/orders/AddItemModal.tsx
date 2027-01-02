@@ -7,7 +7,7 @@ import { customerJobsQuery } from './queries';
 export type AddItemKind = 'job' | 'stock' | 'custom';
 
 /**
- * The first step of "Add item": a finished job of this customer, an article from inventory (priced by the customer's
+ * The first step of "Add item": finished jobs of this customer, an article from inventory (priced by the customer's
  * group) or a custom line. The chosen kind opens its own dialog.
  */
 export function AddItemModal({
@@ -32,7 +32,7 @@ export function AddItemModal({
   const options: { value: AddItemKind; title: string; detail: string; shown: boolean }[] = [
     {
       value: 'job',
-      title: 'A finished job',
+      title: 'Finished jobs',
       detail: jobs.isPending ? 'Looking for jobs…' : `${ready} ready for ${customer}`,
       shown: canJobs,
     },

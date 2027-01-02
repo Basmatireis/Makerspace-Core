@@ -20,36 +20,11 @@
  */
 import type {
   ListNotificationsParams,
-  ListSentNotificationMessagesParams,
   NotificationPage,
-  NotificationUnreadCount,
-  SendNotificationMessageRequest,
-  SentNotificationMessage,
-  SentNotificationMessagePage,
-  UpdateNotificationMessageRequest
+  NotificationUnreadCount
 } from '../models';
 
 import { apiFetch } from '../../http-client';
-
-const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | undefined>)[]) => {
-  const seen = new Set<string>();
-  const layers: [string, string | readonly string[]][][] = [];
-  for (const source of sources.reverse()) {
-    if (!source) continue;
-    const entries = source instanceof Headers
-      ? source.entries()
-      : Symbol.iterator in source
-        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
-        : Object.entries<string | readonly string[] | undefined>(source);
-    const layer: [string, string | readonly string[]][] = [];
-    for (const [name, value] of entries) {
-      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, value]);
-    }
-    for (const [name] of layer) seen.add(name.toLowerCase());
-    layers.push(layer);
-  }
-  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
-};
 
 export const getListNotificationsUrl = (params?: ListNotificationsParams,) => {
   const normalizedParams = new URLSearchParams();
@@ -123,110 +98,6 @@ export const markAllNotificationsRead = async ( options?: Parameters<typeof apiF
   {
     ...options,
     method: 'POST'
-
-
-  }
-);}
-
-
-export const getListSentNotificationMessagesUrl = (params?: ListSentNotificationMessagesParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/notifications/messages?${stringifiedParams}` : `/api/v1/notifications/messages`
-}
-
-/**
- * Requires `notifications.send`. Recipient and read counts only include recipients who have not dismissed the message.
- * @summary List the manual messages that were sent to roles
- */
-export const listSentNotificationMessages = async (params?: ListSentNotificationMessagesParams, options?: Parameters<typeof apiFetch>[1]): Promise<SentNotificationMessagePage> => {
-
-  return apiFetch<SentNotificationMessagePage>(getListSentNotificationMessagesUrl(params),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getSendNotificationMessageUrl = () => {
-
-
-
-
-  return `/api/v1/notifications/messages`
-}
-
-/**
- * Requires `notifications.send`. The recipients are the active accounts of the people holding any chosen role at this moment (a snapshot). Answers 422 `no_recipients` when that set is empty and 429 when the sender sends too many messages.
- * @summary Send an in-app message to the people who currently hold any of the chosen roles
- */
-export const sendNotificationMessage = async (sendNotificationMessageRequest: SendNotificationMessageRequest, options?: Parameters<typeof apiFetch>[1]): Promise<SentNotificationMessage> => {
-
-  return apiFetch<SentNotificationMessage>(getSendNotificationMessageUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(sendNotificationMessageRequest)
-  }
-);}
-
-
-export const getUpdateNotificationMessageUrl = (messageId: string,) => {
-
-
-
-
-  return `/api/v1/notifications/messages/${messageId}`
-}
-
-/**
- * Requires `notifications.send`. The change reaches every recipient, including those who already read the message; the recipients and roles stay as they were. Answers 404 for an expired message or one that is not a manual message.
- * @summary Change the title, text or link of a sent message
- */
-export const updateNotificationMessage = async (messageId: string,
-    updateNotificationMessageRequest: UpdateNotificationMessageRequest, options?: Parameters<typeof apiFetch>[1]): Promise<SentNotificationMessage> => {
-
-  return apiFetch<SentNotificationMessage>(getUpdateNotificationMessageUrl(messageId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(updateNotificationMessageRequest)
-  }
-);}
-
-
-export const getRetractNotificationMessageUrl = (messageId: string,) => {
-
-
-
-
-  return `/api/v1/notifications/messages/${messageId}`
-}
-
-/**
- * Requires `notifications.send`. Deletes the message together with every recipient's copy, read or not, and removes it from the sent list. Answers 404 for an expired message or one that is not a manual message.
- * @summary Retract a sent message from every recipient
- */
-export const retractNotificationMessage = async (messageId: string, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
-
-  return apiFetch<void>(getRetractNotificationMessageUrl(messageId),
-  {
-    ...options,
-    method: 'DELETE'
 
 
   }

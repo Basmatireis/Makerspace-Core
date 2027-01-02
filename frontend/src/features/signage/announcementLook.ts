@@ -41,13 +41,3 @@ export function announcementTextColor(color: string): string | null {
   const [best, ratio] = dark > light ? [TEXT_DARK, dark] : [TEXT_LIGHT, light];
   return ratio >= MIN_CONTRAST ? best : null;
 }
-
-/** What a rendered announcement needs of its look: colour, derived text colour (null without colour) and image URL. */
-export type AnnouncementLook = { color: string | null; textColor: string | null; imageUrl: string | null };
-
-/** The look of a chosen colour and image URL; an unreadable colour gives no text colour. */
-export const lookOf = (color: string | null, imageUrl: string | null): AnnouncementLook => ({
-  color,
-  textColor: color ? announcementTextColor(color) : null,
-  imageUrl,
-});

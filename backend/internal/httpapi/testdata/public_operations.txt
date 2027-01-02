@@ -14,6 +14,8 @@ GET /printer-connector/self/commands ListPrinterConnectorCommands
 GET /printer-connector/self/configuration GetPrinterConnectorConfiguration
 GET /printer-connector/self/stream-control ConnectPrinterConnectorStreamControl
 GET /printer-connector/self/stream-sessions/{sessionId} AcceptPrinterConnectorStreamSession
+GET /public/branding/app-icon GetPublicAppIcon
+GET /public/branding/app.webmanifest GetPublicAppManifest
 GET /public/branding/assets/{slot}/{sha256} GetPublicBrandingAsset
 GET /public/config GetPublicConfiguration
 GET /public/event-signups/current GetCurrentEventSignup
@@ -30,7 +32,6 @@ GET /public/surveys/{token} GetPublicSurvey
 GET /public/visit-uploads/{token} GetPublicVisitUpload
 GET /public/visit-uploads/{token}/files ListPublicVisitUploadFiles
 GET /public/website/calendar GetPublicWebsiteCalendar
-GET /public/website/devices GetPublicWebsiteDevices
 GET /public/website/events ListPublicWebsiteEvents
 GET /public/website/images/{imageId}/{sha256} GetPublicWebsiteImage
 GET /public/website/machines GetPublicWebsiteMachines
@@ -59,6 +60,7 @@ GET /terminal/staff/jobs/{jobId} GetTerminalStaffJob
 GET /terminal/staff/machines ListTerminalStaffMachines
 GET /terminal/staff/machines/{machineId}/materials ListTerminalStaffMaterials
 GET /terminal/staff/people ListTerminalStaffPeople
+GET /terminal/staff/people/{personId}/profile-image GetTerminalStaffPersonProfileImage
 GET /terminal/staff/printer-slots/{slotId}/spools ListTerminalStaffSlotSpools
 GET /terminal/staff/printers ListTerminalStaffPrinters
 GET /terminal/staff/session GetTerminalStaffSession
@@ -72,7 +74,10 @@ GET /website-account/profile GetWebsiteAccountProfile
 PATCH /public/event-signups/current UpdateCurrentEventSignup
 PATCH /scim/v2/Users/{scimUserId} PatchSCIMUser
 POST /auth/email-code RequestEmailLoginCode
+POST /auth/email-code/approve ApproveEmailLogin
+POST /auth/email-code/finish FinishEmailLogin
 POST /auth/email-code/login LoginWithEmailCode
+POST /auth/email-code/lookup ReadEmailLoginLink
 POST /auth/email-verification/complete CompleteEmailVerification
 POST /auth/invitations/complete CompleteInvitation
 POST /auth/login Login
@@ -122,9 +127,12 @@ POST /terminal/survey-offers/{token}/send-email TerminalSurveyOfferSendEmail
 POST /visitor-enrollment/submissions SubmitVisitorEnrollment
 POST /website-account/event-signups/{signupId}/cancel CancelWebsiteAccountEventSignup
 POST /website-account/events/{publicId}/attendance/{eventAttendanceId}/registrations CreateWebsiteAccountEventRegistration
+POST /website-account/events/{publicId}/sessions CreateWebsiteEventSession
 POST /website-account/events/{publicId}/signups CreateWebsiteAccountEventSignup
 POST /website-account/sessions CreateWebsiteSession
 POST /website-account/sign-in-links RequestWebsiteSignInLink
+POST /website-account/sign-in-links/approve ApproveWebsiteSignInLink
+POST /website-account/sign-in-links/lookup ReadWebsiteSignInLink
 PUT /managed-devices/self/hardware ReportOwnManagedDeviceHardware
 PUT /printer-connector/self/assignments/{assignmentId}/runs/{runId}/artifact UploadPrinterConnectorRunArtifact
 PUT /printer-connector/self/assignments/{assignmentId}/runs/{runId}/report ReportPrinterConnectorRun
@@ -135,3 +143,4 @@ PUT /scim/v2/Users/{scimUserId} ReplaceSCIMUser
 PUT /terminal/camera-calibration SaveTerminalCameraCalibration
 PUT /terminal/staff/jobs/{jobId} UpdateTerminalStaffJob
 PUT /terminal/staff/jobs/{jobId}/runs/{runId} UpdateTerminalStaffRun
+PUT /website/places SetWebsitePlaces

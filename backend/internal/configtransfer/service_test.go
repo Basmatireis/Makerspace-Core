@@ -180,7 +180,7 @@ func (e *env) seed() {
 	kiosk := must(e.s.ManagedDevices.CreateType(ctx, p, "Kiosk", ptr("Front desk tablet"), nil))
 	must(e.s.ManagedDevices.CreateSessionPolicy(ctx, p, manageddevices.SessionPolicyInput{
 		Name: "Kiosk", IdleTimeoutSeconds: 600, AbsoluteLifetimeSeconds: 3600,
-		PostSessionDestination: manageddevices.DestinationVisitorKiosk, IsDefault: true,
+		PostSessionDestination: manageddevices.DestinationVisitorKiosk, IsDefault: true, RememberedDays: ptr(int32(14)),
 	}, nil))
 	// The membership role Supervisor exists everywhere; only its description, behaviours and grants transfer.
 	supervisor := roleByName(e.t, e, "Supervisor")
@@ -239,13 +239,20 @@ func (e *env) seed() {
 	}
 	must(logbook.CreatePricingRule(ctx, p, group.ID, machinelogbook.PricingRuleMachineMeasure, &embroidery.ID,
 		nil, ptr("stitches"), "0.1", nil))
-	must(logbook.SetRolePricingGroups(ctx, p, []machinelogbook.RolePricingGroupInput{
-		{RoleID: supervisor.ID, PricingGroupID: group.ID, Priority: 10},
+	reduced := must(logbook.CreatePricingGroup(ctx, p, "Reduced", nil, false, nil))
+	early := must(logbook.CreatePricingGroup(ctx, p, "Early", nil, false, nil))
+	must(logbook.OrderPricingGroups(ctx, p, []uuid.UUID{early.ID, reduced.ID}, nil))
+	must(logbook.SetPricingMember(ctx, p, machinelogbook.PricingMemberInput{
+		RoleID: &supervisor.ID, PricingGroupID: &reduced.ID,
+	}, nil))
+	must(logbook.SetPricingMember(ctx, p, machinelogbook.PricingMemberInput{
+		Kind: ptr(machinelogbook.OrganizationInstitute), PricingGroupID: &early.ID,
 	}, nil))
 	must(e.s.Staffing.UpdateRules(ctx, p, staffing.UpdateInput{
 		ExpectedVersion: 1, SupervisorMinimum: 3, TraineeMinimum: 2, TraineeReadyAfter: 4, WarningWindowDays: 10,
 		CountBy: staffing.CountByOpenDay, DefaultDeadline: staffing.DeadlineTwoWeeksBeforeEnd,
 		Exceptions: []staffing.ExceptionInput{{RoleID: board.ID, Minimum: 1}},
+		RoomAccess: &staffing.RoomAccessRules{OpenDays: true, ProfilePhoto: true},
 	}, nil))
 	must(e.s.Visitor.UpdateConfiguration(ctx, p, visitor.ConfigurationInput{
 		Enabled: true, DeviceTypeIDs: []uuid.UUID{kiosk.ID}, ExpectedVersion: 1,
@@ -288,7 +295,8 @@ func (e *env) seed() {
 		ReplyToEmail: "lab@example.test", ExpectedVersion: wiref.Version,
 	}, nil))
 	printingCompetency := must(e.s.Trainings.CreateCompetencyCategory(ctx, p, trainings.CompetencyCategoryInput{
-		Name: "3D printing", Description: ptr("FDM and resin"), Active: true, ShowOnWebsite: ptr(false), SortOrder: 10,
+		Name: "3D printing", Description: ptr("FDM and resin"), Active: true, ShowOnWebsite: ptr(false),
+		WebsiteIcon: ptr("printer"), WebsiteDrawing: ptr("filament_printer_large"), SortOrder: 10,
 	}, nil))
 	electronics := must(e.s.Trainings.CreateCompetencyCategory(ctx, p, trainings.CompetencyCategoryInput{
 		Name: "Electronics", Active: false, SortOrder: 20,
@@ -534,7 +542,8 @@ func TestStaffingRulesTravelWithExceptionsByRoleName(t *testing.T) {
 	rules := must(target.s.Staffing.Rules(target.ctx, target.master))
 	if rules.SupervisorMinimum != 3 || rules.TraineeReadyAfter != 4 || rules.WarningWindowDays != 10 ||
 		rules.CountBy != staffing.CountByOpenDay || len(rules.Exceptions) != 1 || rules.Exceptions[0].RoleName != "Board" ||
-		rules.Exceptions[0].Minimum != 1 {
+		rules.Exceptions[0].Minimum != 1 ||
+		rules.RoomAccess != (staffing.RoomAccessRules{OpenDays: true, ProfilePhoto: true}) {
 		t.Fatalf("imported rules = %+v", rules)
 	}
 	if got := roleByName(t, target, "Supervisor"); got.Description == nil || *got.Description != "Runs open days" ||
@@ -553,6 +562,22 @@ func TestOlderRoleFilesWithStaffingFieldsStillImport(t *testing.T) {
 	target.importFile(target.master, ModeOverwrite, older, SectionDeviceTypes, SectionRoles)
 	if got := roleByName(t, target, "Board"); got.ID == uuid.Nil {
 		t.Fatal("the role of an older file was not imported")
+	}
+}
+
+func TestStaffingRulesOfOlderFilesKeepTheRoomAccessConditions(t *testing.T) {
+	source := newEnv(t)
+	source.seed()
+	data := source.export(source.master, SectionDeviceTypes, SectionRoles, SectionStaffingRules)
+	older := regexp.MustCompile(`,\s*"roomAccess": \{[^}]*\}`).ReplaceAll(data, nil)
+	if len(older) == len(data) {
+		t.Fatal("the export has no room access conditions")
+	}
+	target := newEnv(t)
+	before := must(target.s.Staffing.Rules(target.ctx, target.master)).RoomAccess
+	target.importFile(target.master, ModeOverwrite, older, SectionDeviceTypes, SectionRoles, SectionStaffingRules)
+	if got := must(target.s.Staffing.Rules(target.ctx, target.master)); got.RoomAccess != before || got.SupervisorMinimum != 3 {
+		t.Fatalf("imported rules = %+v, want room access %+v", got, before)
 	}
 }
 

@@ -8,7 +8,8 @@ import { useLatestCallback } from '../../../app/useLatestCallback';
 import { useUnsavedChanges } from '../../../app/useUnsavedChanges';
 import { ColorPicker } from '../components/ColorPicker';
 import { FormSection, FormSections } from '../components/FormSection';
-import { PersonCombo, type PersonChoice } from '../components/PersonCombo';
+import type { PersonChoice } from '../../users/personAddress';
+import { PersonCombo } from '../components/PersonCombo';
 import { eventMutationMessage } from '../errors';
 import { invalidateEvents } from '../queries';
 import { eventBody } from '../requestBodies';
@@ -30,7 +31,7 @@ export function EditDetailsDialog({ event, onClose }: { event: Event; onClose: (
       location: event.location ?? '',
       description: event.internalDescription ?? '',
       color: event.color ?? null,
-      owner: event.ownerPersonId ? { id: event.ownerPersonId, label: event.ownerName ?? 'Current owner' } : null,
+      owner: event.ownerPersonId ? { id: event.ownerPersonId, displayName: event.ownerName ?? 'Current owner' } : null,
     },
   });
   const guard = useUnsavedChanges({ isDirty: form.formState.isDirty });
@@ -114,6 +115,7 @@ export function EditDetailsDialog({ event, onClose }: { event: Event; onClose: (
               control={form.control}
               render={({ field }) => (
                 <PersonCombo
+                  teamOnly
                   id="ev-edit-owner"
                   titleText="Owner"
                   helperText="Needed to confirm the event and to put the public page live."

@@ -4,7 +4,6 @@ import { MachineProblemsNotice } from './components/MachineProblemsNotice';
 import { PageSectionTabs } from './components/machineParts';
 import { JobsWorkspace } from './jobs/JobsPanels';
 import { JobsRecycleBin } from './RecycleBinPage';
-import { machineLogbookPaths } from './shared/paths';
 import './styles/jobs.scss';
 
 type JobsTab = 'all' | 'attention' | 'bin';
@@ -22,7 +21,6 @@ export function JobsPage() {
     <PageShell
       title="Jobs"
       width="wide"
-      breadcrumbs={[{ label: 'Workshop', to: machineLogbookPaths.home() }, { label: 'Jobs' }]}
       tabs={
         <PageSectionTabs
           label="Jobs sections"

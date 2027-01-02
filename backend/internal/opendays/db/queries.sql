@@ -210,7 +210,11 @@ WHERE EXISTS (
           WHERE rr.requirement_id = r.id AND pr.person_id = p.id
       )
   )
-  AND (sqlc.arg(search)::text = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
+  AND (sqlc.arg(search)::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
+       OR lower(btrim(p.email)) = lower(sqlc.arg(search)::text)
+       OR (sqlc.arg(match_email_part)::boolean
+           AND strpos(lower(p.email), lower(sqlc.arg(search)::text)) > 0))
 ORDER BY p.last_name, p.first_name, p.id
 LIMIT sqlc.arg(page_limit);
 
@@ -301,12 +305,18 @@ WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version) RETURNING *;
 -- name: DeleteAcademicBreak :one
 DELETE FROM open_day_academic_breaks WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version) RETURNING id;
 
+-- name: DeleteExpiredAcademicBreaks :many
+-- Breaks whose last day is more than six months before today.
+DELETE FROM open_day_academic_breaks
+WHERE ends_on + interval '6 months' < sqlc.arg(today)::date RETURNING id;
+
 -- name: ListOwnComingUpOpenDays :many
 -- Upcoming (not yet ended) timeslots of scheduled open days the person is on, with the supervisor places still open
 -- in each.
 SELECT a.id AS assignment_id, d.id AS open_day_id, a.timeslot_id, d.period_id, p.name AS period_name,
-       t.starts_at, t.ends_at, COALESCE(sup.open_places, 0)::bigint AS open_supervisor_places
+       r.kind, t.starts_at, t.ends_at, COALESCE(sup.open_places, 0)::bigint AS open_supervisor_places
 FROM open_day_assignments a
+JOIN open_day_staff_requirements r ON r.id = a.requirement_id
 JOIN open_days d ON d.id = a.open_day_id AND d.status = 'scheduled'
 JOIN open_day_timeslots t ON t.id = a.timeslot_id
 JOIN open_day_periods p ON p.id = d.period_id AND p.status IN ('staffing', 'published')

@@ -28,9 +28,13 @@ export interface UpdateWorkingGroupTodoRequest {
      * @maxLength 160
      */
   title?: string;
-  /** `null` clears the assignee. */
+  /** `null` clears the assignee. In a to-do of the whole makerspace, changing somebody else's assignment needs `working_groups.manage` or the lead of a group. */
   assigneePersonId?: UUIDv7 | null;
-  dueOn?: string;
+  /**
+     * `null` removes the date, only without a group and without a repetition.
+     * @nullable
+     */
+  dueOn?: string | null;
   columnId?: UUIDv7;
   /**
      * `null` stops the repetition.
@@ -39,20 +43,6 @@ export interface UpdateWorkingGroupTodoRequest {
      * @nullable
      */
   repeatEveryDays?: number | null;
-  /** `null` removes the machine and its usage thresholds. A different machine starts counting again. */
+  /** `null` removes the machine. */
   machineId?: UUIDv7 | null;
-  /**
-     * `null` removes the threshold.
-     * @minimum 1
-     * @maximum 100000
-     * @nullable
-     */
-  repeatEveryRunHours?: number | null;
-  /**
-     * `null` removes the threshold.
-     * @minimum 1
-     * @maximum 100000
-     * @nullable
-     */
-  repeatEveryRuns?: number | null;
 }

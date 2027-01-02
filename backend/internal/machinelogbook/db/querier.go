@@ -13,6 +13,7 @@ import (
 )
 
 type Querier interface {
+	AcceptSpoolReading(ctx context.Context, arg AcceptSpoolReadingParams) (FilamentSpool, error)
 	ActivatePricingSnapshot(ctx context.Context, arg ActivatePricingSnapshotParams) (MachineJob, error)
 	ActiveOrganizationExists(ctx context.Context, id uuid.UUID) (bool, error)
 	ActiveSpoolLabelTaken(ctx context.Context, arg ActiveSpoolLabelTakenParams) (bool, error)
@@ -20,6 +21,9 @@ type Querier interface {
 	AddOrganizationMember(ctx context.Context, arg AddOrganizationMemberParams) (time.Time, error)
 	AllocatedMaterialQuantity(ctx context.Context, materialID uuid.UUID) (pgtype.Numeric, error)
 	AssignRunToJob(ctx context.Context, arg AssignRunToJobParams) (MachineRun, error)
+	// Only runs nothing accounts for yet; a line staff settled by hand keeps what they entered.
+	AssignUnregisteredItemsToSpool(ctx context.Context, arg AssignUnregisteredItemsToSpoolParams) error
+	AssignUnregisteredSegmentsToSpool(ctx context.Context, arg AssignUnregisteredSegmentsToSpoolParams) error
 	BillingPersonExists(ctx context.Context, id uuid.UUID) (bool, error)
 	// The connectors drop the machine's assignment on their next configuration pull.
 	BumpConnectorsOfDeletedMachine(ctx context.Context, machineID uuid.UUID) error
@@ -30,6 +34,7 @@ type Querier interface {
 	CancelManualRun(ctx context.Context, arg CancelManualRunParams) (MachineRun, error)
 	ClearDefaultPricingGroup(ctx context.Context, exceptID uuid.UUID) error
 	ClearMachineJobPriceAdjustment(ctx context.Context, arg ClearMachineJobPriceAdjustmentParams) (MachineJob, error)
+	ClearPricingGroupMembers(ctx context.Context, pricingGroupID uuid.UUID) error
 	// Usages of material the recipient brought, named only by type, count in the type's unit.
 	ConvertExternalRunUsagesUnit(ctx context.Context, arg ConvertExternalRunUsagesUnitParams) error
 	ConvertMaterialBalanceUnit(ctx context.Context, arg ConvertMaterialBalanceUnitParams) error
@@ -42,8 +47,9 @@ type Querier interface {
 	ConvertMaterialRunUsagesUnit(ctx context.Context, arg ConvertMaterialRunUsagesUnitParams) error
 	// A stock_article rate is per unit of the article.
 	ConvertStockArticleRulesUnit(ctx context.Context, arg ConvertStockArticleRulesUnitParams) error
+	CopyWebsiteGroupOfType(ctx context.Context, arg CopyWebsiteGroupOfTypeParams) error
+	CopyWebsiteNameOfVariantToType(ctx context.Context, arg CopyWebsiteNameOfVariantToTypeParams) error
 	CountAccountJobs(ctx context.Context, personID uuid.UUID) (int64, error)
-	CountActivePricingRulesOfMaterialType(ctx context.Context, id *uuid.UUID) (int64, error)
 	CountFilamentSpoolTransactions(ctx context.Context, spoolID *uuid.UUID) (int64, error)
 	CountFilamentSpools(ctx context.Context, arg CountFilamentSpoolsParams) (int64, error)
 	CountInventoryTransactions(ctx context.Context, materialID uuid.UUID) (int64, error)
@@ -72,6 +78,7 @@ type Querier interface {
 	CreateMachineJob(ctx context.Context, arg CreateMachineJobParams) (MachineJob, error)
 	CreateMaterial(ctx context.Context, arg CreateMaterialParams) (Material, error)
 	CreateMaterialBalance(ctx context.Context, materialID uuid.UUID) (MaterialBalance, error)
+	// A new type comes last in the order of the types.
 	CreateMaterialType(ctx context.Context, arg CreateMaterialTypeParams) (MaterialType, error)
 	CreateMaterialTypeVariant(ctx context.Context, arg CreateMaterialTypeVariantParams) (MaterialTypeVariant, error)
 	CreateOrganization(ctx context.Context, arg CreateOrganizationParams) (Organization, error)
@@ -105,10 +112,13 @@ type Querier interface {
 	// Members, the pricing group assignment and invoicing requirements go with it
 	// through ON DELETE CASCADE.
 	DeleteOrganization(ctx context.Context, arg DeleteOrganizationParams) (int64, error)
+	DeleteOrganizationKindPricingGroup(ctx context.Context, organizationKind string) error
 	DeleteOrganizationPricingAssignment(ctx context.Context, arg DeleteOrganizationPricingAssignmentParams) (uuid.UUID, error)
+	// Its rates and members go with it; snapshots of jobs keep their copy of the rates.
+	DeletePricingGroup(ctx context.Context, arg DeletePricingGroupParams) (int64, error)
 	DeletePricingRule(ctx context.Context, arg DeletePricingRuleParams) (int64, error)
 	DeletePricingRulesOfMaterialType(ctx context.Context, materialTypeID *uuid.UUID) (int64, error)
-	DeleteRolePricingGroups(ctx context.Context) error
+	DeleteRolePricingGroup(ctx context.Context, roleID uuid.UUID) error
 	DeleteRunMeasures(ctx context.Context, runID uuid.UUID) error
 	// Removes the timelapse rows of runs being deleted and returns their files; the
 	// caller deletes the file rows and queues the blobs in the same transaction.
@@ -121,6 +131,8 @@ type Querier interface {
 	EnableInventoryPurge(ctx context.Context) error
 	// Lets this transaction rewrite the quantities and unit costs of ledger rows; the immutability trigger checks the setting.
 	EnableInventoryUnitConversion(ctx context.Context) error
+	// Ends a recorded run whose printer went silent. The result is unknown.
+	EndSilentRun(ctx context.Context, arg EndSilentRunParams) (MachineRun, error)
 	FilamentSpoolIdentifierInUse(ctx context.Context, arg FilamentSpoolIdentifierInUseParams) (bool, error)
 	FilamentSpoolMounted(ctx context.Context, spoolID *uuid.UUID) (bool, error)
 	FindFilamentSpoolByIdentifier(ctx context.Context, arg FindFilamentSpoolByIdentifierParams) (uuid.UUID, error)
@@ -128,7 +140,10 @@ type Querier interface {
 	FindMaterialTypeByCode(ctx context.Context, code string) (uuid.UUID, error)
 	// Share-locks the variant so its name cannot change before the article that takes it commits.
 	FindMaterialTypeVariantByName(ctx context.Context, arg FindMaterialTypeVariantByNameParams) (MaterialTypeVariant, error)
+	// The remembered spool a new identifier belongs to, unless it was registered: by tray UUID or by the chip UID read.
+	FindUnregisteredSpoolByIdentifier(ctx context.Context, arg FindUnregisteredSpoolByIdentifierParams) (uuid.UUID, error)
 	ForgetFormerJobOfRuns(ctx context.Context, jobID *uuid.UUID) error
+	// The rates that count for the group: its own, and the normal ones for whatever it does not price itself.
 	GetActivePricingRulesByGroup(ctx context.Context, pricingGroupID uuid.UUID) ([]PricingRule, error)
 	GetArtifactReference(ctx context.Context, id uuid.UUID) (GetArtifactReferenceRow, error)
 	GetBillingOrganization(ctx context.Context, id uuid.UUID) (GetBillingOrganizationRow, error)
@@ -162,16 +177,18 @@ type Querier interface {
 	// Locks the variant FOR NO KEY UPDATE: articles reading its name (FOR SHARE) wait, foreign-key checks do not.
 	GetMaterialTypeVariantForRename(ctx context.Context, arg GetMaterialTypeVariantForRenameParams) (MaterialTypeVariant, error)
 	GetMaterialTypeVariantForUpdate(ctx context.Context, arg GetMaterialTypeVariantForUpdateParams) (MaterialTypeVariant, error)
+	GetOpenSpoolMountForUpdate(ctx context.Context, spoolID uuid.UUID) (uuid.UUID, error)
 	GetOrderItemSaleTransaction(ctx context.Context, orderItemID *uuid.UUID) (InventoryTransaction, error)
 	GetOrganization(ctx context.Context, id uuid.UUID) (Organization, error)
 	GetOrganizationDetail(ctx context.Context, id uuid.UUID) (GetOrganizationDetailRow, error)
 	GetOrganizationForUpdate(ctx context.Context, id uuid.UUID) (Organization, error)
+	// The group the organization is entered in by name, else the group of its kind.
 	GetOrganizationPricingGroup(ctx context.Context, organizationID uuid.UUID) (PricingGroup, error)
 	// The machine with most of the person's jobs; ties go to the one used last.
 	GetOwnFavouriteMachine(ctx context.Context, personID *uuid.UUID) (GetOwnFavouriteMachineRow, error)
 	// All-time figures of the jobs the person is the customer of; jobs without a run do not count.
 	GetOwnJobStatistics(ctx context.Context, personID *uuid.UUID) (GetOwnJobStatisticsRow, error)
-	// The active group of the person's highest-priority mapped role (larger priority wins).
+	// The first active group, in the order of the groups, that one of the person's roles is in.
 	GetPersonRolePricingGroup(ctx context.Context, personID uuid.UUID) (PricingGroup, error)
 	GetPricingGroup(ctx context.Context, id uuid.UUID) (PricingGroup, error)
 	GetPricingGroupForUpdate(ctx context.Context, id uuid.UUID) (PricingGroup, error)
@@ -185,12 +202,12 @@ type Querier interface {
 	// whether a machine report is currently active.
 	GetRunUsageProvenance(ctx context.Context, arg GetRunUsageProvenanceParams) (GetRunUsageProvenanceRow, error)
 	GetSpoolRemaining(ctx context.Context, id uuid.UUID) (pgtype.Numeric, error)
+	GetUnregisteredSpoolForUpdate(ctx context.Context, id uuid.UUID) (UnregisteredSpool, error)
 	InsertInventoryTransaction(ctx context.Context, arg InsertInventoryTransactionParams) (InventoryTransaction, error)
 	InsertManualRun(ctx context.Context, arg InsertManualRunParams) (MachineRun, error)
 	InsertMaterialTypeProcess(ctx context.Context, arg InsertMaterialTypeProcessParams) error
 	InsertPricingSnapshotRule(ctx context.Context, arg InsertPricingSnapshotRuleParams) (MachineJobPricingSnapshotRule, error)
 	InsertProcessMeasure(ctx context.Context, arg InsertProcessMeasureParams) error
-	InsertRolePricingGroup(ctx context.Context, arg InsertRolePricingGroupParams) error
 	// The usage keeps the unit of its article at the time, so a later unit change of the article converts it explicitly.
 	InsertRunUsage(ctx context.Context, arg InsertRunUsageParams) (MachineRunUsage, error)
 	InsertSpoolInventoryTransaction(ctx context.Context, arg InsertSpoolInventoryTransactionParams) (InventoryTransaction, error)
@@ -204,6 +221,9 @@ type Querier interface {
 	ListActiveJobRunIDs(ctx context.Context, jobID *uuid.UUID) ([]uuid.UUID, error)
 	ListActiveOrganizationsOfPeople(ctx context.Context, personIds []uuid.UUID) ([]ListActiveOrganizationsOfPeopleRow, error)
 	ListActiveRunUsagesForUpdate(ctx context.Context, runID uuid.UUID) ([]MachineRunUsage, error)
+	// The active pricing snapshots of jobs that used an article of the makerspace, removed usages included: a correction can
+	// add them again.
+	ListActiveSnapshotsUsingMaterial(ctx context.Context, materialID *uuid.UUID) ([]uuid.UUID, error)
 	ListActiveSpoolLabelsWithPrefix(ctx context.Context, prefix string) ([]string, error)
 	ListDeletedInventoryTransactions(ctx context.Context) ([]ListDeletedInventoryTransactionsRow, error)
 	ListDeletedMachineJobs(ctx context.Context) ([]ListDeletedMachineJobsRow, error)
@@ -227,8 +247,7 @@ type Querier interface {
 	// The jobs a kiosk's staff area created (new or claimed) since the given time, newest first.
 	ListKioskDeviceJobIDs(ctx context.Context, arg ListKioskDeviceJobIDsParams) ([]uuid.UUID, error)
 	ListKioskMachines(ctx context.Context) ([]ListKioskMachinesRow, error)
-	// People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. Only the name,
-	// the membership role and whether the person is here leave the database.
+	// People to pick on a kiosk: everyone checked in, and with search_all everyone whose name matches. No contact data.
 	ListKioskPeople(ctx context.Context, arg ListKioskPeopleParams) ([]ListKioskPeopleRow, error)
 	// Machines the price lookup of a kiosk may show: not retired, with an active process.
 	ListKioskPriceMachines(ctx context.Context) ([]ListKioskPriceMachinesRow, error)
@@ -236,6 +255,8 @@ type Querier interface {
 	ListKioskPriceMaterials(ctx context.Context) ([]ListKioskPriceMaterialsRow, error)
 	ListKioskPriceProcesses(ctx context.Context) ([]ListKioskPriceProcessesRow, error)
 	ListKioskPriceTypeProcesses(ctx context.Context) ([]MaterialTypeProcess, error)
+	// The latest purchase with a price per article.
+	ListLastPurchases(ctx context.Context, materialIds []string) ([]ListLastPurchasesRow, error)
 	ListLatestReportedUsageItemsForRuns(ctx context.Context, runIds []uuid.UUID) ([]MachineRunReportedUsageItem, error)
 	// The segments of the latest report revision, with the article of the spool each one resolved to.
 	ListLatestReportedUsageSegmentsForRuns(ctx context.Context, runIds []uuid.UUID) ([]ListLatestReportedUsageSegmentsForRunsRow, error)
@@ -248,8 +269,8 @@ type Querier interface {
 	ListMachineLastJobStarts(ctx context.Context, now time.Time) ([]ListMachineLastJobStartsRow, error)
 	ListMachineRunningRuns(ctx context.Context, now time.Time) ([]ListMachineRunningRunsRow, error)
 	ListMachines(ctx context.Context, arg ListMachinesParams) ([]ListMachinesRow, error)
-	// Sale prices of articles per active pricing group: the article's own stock_article rule, else the material rule of
-	// its variant, else the material rule of its machine-use type. Material rules are per the type's reference unit and are
+	// Sale prices of articles per active pricing group: the rate of the article, else of its variant, else of its type; at
+	// each level the group's own rate, else the normal one. Material rules are per the type's reference unit and are
 	// converted to the article's unit.
 	ListMaterialPrices(ctx context.Context, materialIds []string) ([]ListMaterialPricesRow, error)
 	ListMaterialTypeProcessNames(ctx context.Context, materialTypeID uuid.UUID) ([]uuid.UUID, error)
@@ -263,7 +284,14 @@ type Querier interface {
 	ListMaterialsOfVariantForUpdate(ctx context.Context, variantID *uuid.UUID) ([]ListMaterialsOfVariantForUpdateRow, error)
 	// Materials of the given ones whose type is not usable for the process.
 	ListMaterialsOutsideProcess(ctx context.Context, arg ListMaterialsOutsideProcessParams) ([]ListMaterialsOutsideProcessRow, error)
+	// The runs a not yet registered spool fed, with the grams nothing accounts for yet: lines and segments of the latest
+	// report revision with a usable quantity, of runs whose usage staff neither entered nor cleared.
+	ListOpenUnregisteredSpoolRuns(ctx context.Context, id *uuid.UUID) ([]ListOpenUnregisteredSpoolRunsRow, error)
+	ListOpenUnregisteredSpools(ctx context.Context) ([]ListOpenUnregisteredSpoolsRow, error)
+	ListOrganizationKindPricingGroups(ctx context.Context) ([]ListOrganizationKindPricingGroupsRow, error)
 	ListOrganizationMembers(ctx context.Context, organizationID uuid.UUID) ([]ListOrganizationMembersRow, error)
+	// The organizations entered by name, which do not pay what their kind pays.
+	ListOrganizationPricingExceptions(ctx context.Context) ([]ListOrganizationPricingExceptionsRow, error)
 	ListOrganizations(ctx context.Context, arg ListOrganizationsParams) ([]ListOrganizationsRow, error)
 	// The person's jobs per calendar month (UTC, by first run start) from from_time's month up to now's month.
 	ListOwnJobsPerMonth(ctx context.Context, arg ListOwnJobsPerMonthParams) ([]ListOwnJobsPerMonthRow, error)
@@ -277,6 +305,10 @@ type Querier interface {
 	// The person's own ended jobs that are priced completely, cost something and are on no order: what they still owe
 	// for jobs. The same conditions as the not_on_order billing state of the work table.
 	ListOwnUnbilledJobs(ctx context.Context, personID *uuid.UUID) ([]ListOwnUnbilledJobsRow, error)
+	// The articles of the price list: active, not deleted, of active types. With the names and sections of the website,
+	// which are the only ones in two languages.
+	ListPriceListArticles(ctx context.Context) ([]ListPriceListArticlesRow, error)
+	// In the order they are checked: the default group last, because it takes everybody else.
 	ListPricingGroups(ctx context.Context) ([]PricingGroup, error)
 	// Rules of articles in the recycle bin are left out.
 	ListPricingRulesByGroup(ctx context.Context, pricingGroupID uuid.UUID) ([]ListPricingRulesByGroupRow, error)
@@ -288,6 +320,7 @@ type Querier interface {
 	ListRecentJobIDs(ctx context.Context, pageLimit int32) ([]uuid.UUID, error)
 	// Archived spools of articles that are not in the bin, most recently retired first.
 	ListRetiredSpoolIDs(ctx context.Context) ([]uuid.UUID, error)
+	// Every role with the group it is in, or none: then its holders pay the normal prices.
 	ListRolePricingGroups(ctx context.Context) ([]ListRolePricingGroupsRow, error)
 	// What Core knows about why a recorded run has (no) consumption: the latest
 	// connector report and the reason of the run's last terminal outcome event.
@@ -301,13 +334,27 @@ type Querier interface {
 	ListRuns(ctx context.Context, arg ListRunsParams) ([]ListRunsRow, error)
 	// The runs that went into the bin together with the job (same moment), locked for the restore.
 	ListRunsDeletedWithJob(ctx context.Context, arg ListRunsDeletedWithJobParams) ([]MachineRun, error)
+	// Jobs before their runs, the order every job operation locks in.
+	ListRunsInLockOrder(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)
+	// Every run whose recorded material comes from a spool now, with what it used; jobs before their runs.
+	ListRunsOnSpool(ctx context.Context, spoolID uuid.UUID) ([]ListRunsOnSpoolRow, error)
+	// The runs whose recorded material comes from a spool now, the latest first.
+	ListSpoolPrints(ctx context.Context, spoolID uuid.UUID) ([]ListSpoolPrintsRow, error)
+	// Active rates of one type in the pricing groups where the other type has none, neither the group's own nor a normal one.
+	ListTypeRatesMissingInType(ctx context.Context, arg ListTypeRatesMissingInTypeParams) ([]PricingRule, error)
+	ListUnregisteredSpoolsByIDs(ctx context.Context, ids []uuid.UUID) ([]UnregisteredSpool, error)
 	// Material of jobs (their runs that are not replaced) and of unassigned runs, summed per material type and unit.
 	ListWorkItemMaterialTotals(ctx context.Context, itemIds []uuid.UUID) ([]ListWorkItemMaterialTotalsRow, error)
 	ListWorkItemMeasureTotals(ctx context.Context, itemIds []uuid.UUID) ([]ListWorkItemMeasureTotalsRow, error)
 	ListWorkItems(ctx context.Context, arg ListWorkItemsParams) ([]ListWorkItemsRow, error)
-	LockRolePricingGroups(ctx context.Context) error
+	LockMaterialTypes(ctx context.Context) ([]uuid.UUID, error)
+	LockPricingMembers(ctx context.Context) error
 	// Serializes label numbering per prefix so two registrations cannot pick the same free number.
 	LockSpoolLabelPrefix(ctx context.Context, prefix string) error
+	// Serialises the registration of a tag with prints that report it; the key is the same as in the printer connectors.
+	LockSpoolTag(ctx context.Context, value string) error
+	// Whether a connector assigned to the machine has reported since a moment.
+	MachineConnectorHeardSince(ctx context.Context, arg MachineConnectorHeardSinceParams) (bool, error)
 	MachineHasActiveWork(ctx context.Context, machineID uuid.UUID) (bool, error)
 	MachineHasConnectorAssignments(ctx context.Context, machineID uuid.UUID) (bool, error)
 	MachineHasMountedSpool(ctx context.Context, machineID uuid.UUID) (bool, error)
@@ -320,6 +367,12 @@ type Querier interface {
 	MaterialTypeIsReferenced(ctx context.Context, id uuid.UUID) (bool, error)
 	// True while an article (deleted ones included) or an active pricing rule uses the variant.
 	MaterialTypeVariantIsReferenced(ctx context.Context, id uuid.UUID) (bool, error)
+	// Mounts a spool where another one was unmounted in the same transaction.
+	MountSpoolInFreedSlot(ctx context.Context, arg MountSpoolInFreedSlotParams) error
+	// The active rates of a variant become the rates of the type it is made into.
+	MovePricingRulesOfVariantToType(ctx context.Context, arg MovePricingRulesOfVariantToTypeParams) (int64, error)
+	MoveSpoolIdentifiers(ctx context.Context, arg MoveSpoolIdentifiersParams) error
+	MoveVariantMaterialToType(ctx context.Context, arg MoveVariantMaterialToTypeParams) error
 	NextMachineJobSequence(ctx context.Context) (int64, error)
 	NextMachineRunSequence(ctx context.Context) (int64, error)
 	NextMaterialSequence(ctx context.Context) (int64, error)
@@ -330,6 +383,9 @@ type Querier interface {
 	// jobs count: their foreign key would otherwise be nulled out by the delete.
 	OrganizationIsReferenced(ctx context.Context, id uuid.UUID) (bool, error)
 	OverviewDailyActivity(ctx context.Context) ([]OverviewDailyActivityRow, error)
+	// Types with the same position are listed by name, so the type stands next to the other one. It is
+	// as active as the other one.
+	PlaceMaterialTypeBeside(ctx context.Context, arg PlaceMaterialTypeBesideParams) error
 	PurgeInventoryTransaction(ctx context.Context, id uuid.UUID) (int64, error)
 	PurgeMachineJob(ctx context.Context, id uuid.UUID) (int64, error)
 	// Usages, measures, reported items, reports and timelapse rows cascade; the inventory ledger keeps its copies.
@@ -356,15 +412,21 @@ type Querier interface {
 	RetireFilamentSpool(ctx context.Context, arg RetireFilamentSpoolParams) (FilamentSpool, error)
 	RetireSpoolIdentifiers(ctx context.Context, arg RetireSpoolIdentifiersParams) error
 	RoleExists(ctx context.Context, id uuid.UUID) (bool, error)
+	// A whole first or last name that equals the search leads, so short names are not lost behind the limit.
 	SearchBillingParties(ctx context.Context, arg SearchBillingPartiesParams) ([]SearchBillingPartiesRow, error)
 	SearchMachineJobOperators(ctx context.Context, arg SearchMachineJobOperatorsParams) ([]SearchMachineJobOperatorsRow, error)
 	SetInventoryTransactionDeleted(ctx context.Context, arg SetInventoryTransactionDeletedParams) (int64, error)
 	SetMachineJobPriceAdjustment(ctx context.Context, arg SetMachineJobPriceAdjustmentParams) (MachineJob, error)
 	// The job's signage flag is presentation only: it never changes the job version, so orders do not see it as a change.
 	SetMachineJobSignageHidden(ctx context.Context, arg SetMachineJobSignageHiddenParams) error
+	SetMaterialTypeOrder(ctx context.Context, ids []string) error
+	SetPricingGroupPosition(ctx context.Context, arg SetPricingGroupPositionParams) error
 	SetRecordedRunOutcomeFromMachine(ctx context.Context, id uuid.UUID) (MachineRun, error)
+	// The run's single-line summary names the spool too, when the report has one line fed by one spool.
+	SetReportedSpoolOfRuns(ctx context.Context, arg SetReportedSpoolOfRunsParams) error
 	SetRunSignageHidden(ctx context.Context, arg SetRunSignageHiddenParams) (MachineRun, error)
 	SetRunUsageMaterialType(ctx context.Context, arg SetRunUsageMaterialTypeParams) error
+	SettleUnregisteredSpool(ctx context.Context, arg SettleUnregisteredSpoolParams) error
 	// Run usages keep the article's name and unit before a purge detaches them.
 	SnapshotRunUsagesOfMaterial(ctx context.Context, materialID *uuid.UUID) error
 	SoftDeleteMachineJob(ctx context.Context, arg SoftDeleteMachineJobParams) (MachineJob, error)
@@ -373,7 +435,7 @@ type Querier interface {
 	SoftDeleteMaterial(ctx context.Context, arg SoftDeleteMaterialParams) (Material, error)
 	StatisticAcquisitionCost(ctx context.Context, arg StatisticAcquisitionCostParams) ([]StatisticAcquisitionCostRow, error)
 	StatisticAdjustmentLoss(ctx context.Context, arg StatisticAdjustmentLossParams) ([]StatisticAdjustmentLossRow, error)
-	// How much price adjustments took off the period's jobs, and the effective price of its ended jobs that no order
+	// How much price adjustments on the period's jobs and price changes of their order items took off, and the effective price of its ended jobs that no order
 	// item refers to.
 	StatisticBillingTotals(ctx context.Context, arg StatisticBillingTotalsParams) (StatisticBillingTotalsRow, error)
 	StatisticCustomerCharges(ctx context.Context, arg StatisticCustomerChargesParams) ([]StatisticCustomerChargesRow, error)
@@ -390,7 +452,7 @@ type Querier interface {
 	StatisticMaterialByMonth(ctx context.Context, arg StatisticMaterialByMonthParams) ([]StatisticMaterialByMonthRow, error)
 	// Makerspace material of the period's jobs at the material rates of each job's active pricing snapshot, by the
 	// article's type. A usage takes the most specific entry of the snapshot that covers it, as job pricing does: the
-	// article's own rate, else its variant's, else its type's.
+	// article's own rate, else its variant's, else its type's. An entry of the article counts whatever type it had then.
 	StatisticMaterialChargesByType(ctx context.Context, arg StatisticMaterialChargesByTypeParams) ([]StatisticMaterialChargesByTypeRow, error)
 	StatisticMaterialCostByType(ctx context.Context, arg StatisticMaterialCostByTypeParams) ([]StatisticMaterialCostByTypeRow, error)
 	// Inventory value consumed by failed or cancelled runs (net of their corrections) plus disposals and negative stock
@@ -407,6 +469,8 @@ type Querier interface {
 	StatisticUsageByWeekdayHour(ctx context.Context, arg StatisticUsageByWeekdayHourParams) ([]StatisticUsageByWeekdayHourRow, error)
 	// The net quantity and value the ledger holds for a run usage.
 	SumRunUsageLedger(ctx context.Context, runUsageID *uuid.UUID) (SumRunUsageLedgerRow, error)
+	// What was added to a spool because the usage took more than it had on record, less what was taken back.
+	SumRunUsageTopUps(ctx context.Context, runUsageID *uuid.UUID) (SumRunUsageTopUpsRow, error)
 	TotalInventoryValue(ctx context.Context) (pgtype.Numeric, error)
 	UnmountFilamentSpool(ctx context.Context, arg UnmountFilamentSpoolParams) (int64, error)
 	UnmountSpoolsOfMaterial(ctx context.Context, arg UnmountSpoolsOfMaterialParams) error
@@ -425,7 +489,9 @@ type Querier interface {
 	UpdateProcess(ctx context.Context, arg UpdateProcessParams) (Process, error)
 	UpdateRecordedRunOutcome(ctx context.Context, arg UpdateRecordedRunOutcomeParams) (MachineRun, error)
 	UpsertMaterialFilamentProperties(ctx context.Context, arg UpsertMaterialFilamentPropertiesParams) (MaterialFilamentProperty, error)
+	UpsertOrganizationKindPricingGroup(ctx context.Context, arg UpsertOrganizationKindPricingGroupParams) error
 	UpsertOrganizationPricingAssignment(ctx context.Context, arg UpsertOrganizationPricingAssignmentParams) (OrganizationPricingGroupAssignment, error)
+	UpsertRolePricingGroup(ctx context.Context, arg UpsertRolePricingGroupParams) error
 	UpsertRunMeasure(ctx context.Context, arg UpsertRunMeasureParams) error
 }
 

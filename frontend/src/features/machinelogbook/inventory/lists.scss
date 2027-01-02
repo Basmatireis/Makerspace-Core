@@ -1,0 +1,186 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+// The lists of Inventory: headings per material that stay on the screen, product colours, and numbers in line.
+
+.inv-list .mj-table-container {
+  &,
+  .cds--data-table-content {
+    overflow: visible;
+  }
+
+  .cds--data-table thead th {
+    // Carbon positions sortable headers relative.
+    position: sticky !important;
+    inset-block-start: var(--app-top);
+    z-index: 3;
+  }
+
+  .cds--data-table tbody tr.mj-group-row td {
+    position: sticky;
+    inset-block-start: calc(var(--app-top) + 3rem);
+    z-index: 2;
+  }
+}
+
+.inv-head {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  min-block-size: 3.5rem;
+
+  h2 {
+    color: theme.$text-primary;
+    @include type-style('heading-03');
+  }
+
+  h2 button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  span {
+    color: theme.$text-secondary;
+    @include type-style('body-compact-01');
+  }
+}
+
+.inv-list .cds--data-table {
+  --inv-field: 7rem;
+
+  td.inv-named {
+    position: relative;
+    block-size: 3.5rem;
+  }
+
+  td.inv-named:has(.inv-field) {
+    padding-inline-start: calc(var(--inv-field) + #{$spacing-05});
+  }
+
+  th.inv-named {
+    inline-size: 40%;
+  }
+
+  tr:has(td.inv-named) td {
+    vertical-align: middle;
+  }
+
+  .inv-named .inv-field {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: var(--inv-field);
+  }
+
+  tr:has(.inv-named .inv-row-selected) .inv-field {
+    inset-inline-start: 3px;
+  }
+}
+
+.cds--data-table.inv-processes :is(td, th) {
+  vertical-align: middle;
+}
+
+.inv-processes .inv-name svg {
+  flex: none;
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+
+.inv-measure {
+  display: block;
+}
+
+.inv-figure {
+  position: relative;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  > span:nth-last-child(2) {
+    display: inline-block;
+    text-align: end;
+  }
+
+  > span:last-child {
+    white-space: pre;
+
+    > span {
+      display: inline-block;
+    }
+  }
+
+  em {
+    color: theme.$text-secondary;
+    font-style: normal;
+  }
+
+  > svg {
+    position: absolute;
+    inset-block-start: 1px;
+    inset-inline-start: -1.25rem;
+    fill: theme.$support-warning;
+  }
+}
+
+.inv-noprice {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+  white-space: nowrap;
+
+  svg {
+    flex: none;
+    fill: theme.$support-warning;
+  }
+}
+
+// Between the panel and the open navigation the list keeps what matters.
+@media (max-width: 92rem) {
+  .cds--data-table :is(th, td).inv-roomy {
+    display: none;
+  }
+}
+
+@media (max-width: 82rem) {
+  .inv-list .cds--data-table {
+    --inv-field: 4rem;
+
+    td.inv-named {
+      overflow-wrap: anywhere;
+    }
+
+    th.inv-named {
+      inline-size: auto;
+    }
+
+    td,
+    th .cds--table-sort {
+      padding-inline: $spacing-04;
+    }
+
+    td .inv-figure em {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 41.98rem) {
+  .inv-list .cds--data-table {
+    --inv-field: 2.5rem;
+
+    td,
+    th .cds--table-sort {
+      padding-inline: $spacing-03;
+    }
+  }
+}

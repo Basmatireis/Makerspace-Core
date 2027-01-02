@@ -27,6 +27,8 @@ import type {
   OrderDraftInput,
   OrderItemInput,
   OrderPage,
+  SetOrderPriceChangeInput,
+  SetOrderPricingGroupInput,
   UUIDv7,
   UpdateOrderDraftInput
 } from '../models';
@@ -240,6 +242,80 @@ export const removeOrderItem = async (orderId: UUIDv7,
     method: 'DELETE',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(orderCommand)
+  }
+);}
+
+
+export const getSetOrderItemPriceChangeUrl = (orderId: UUIDv7,
+    itemId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/orders/${orderId}/items/${itemId}/price-change`
+}
+
+/**
+ * Sets the discount, extra charge or fixed amount of one item of a draft order, with a reason; a null change takes it away. Needs orders.read, orders.write and machine_jobs.override_price.
+ */
+export const setOrderItemPriceChange = async (orderId: UUIDv7,
+    itemId: UUIDv7,
+    setOrderPriceChangeInput: SetOrderPriceChangeInput, options?: Parameters<typeof apiFetch>[1]): Promise<Order> => {
+
+  return apiFetch<Order>(getSetOrderItemPriceChangeUrl(orderId,itemId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setOrderPriceChangeInput)
+  }
+);}
+
+
+export const getSetOrderPriceChangeUrl = (orderId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/orders/${orderId}/price-change`
+}
+
+/**
+ * Sets the discount, extra charge or fixed amount on the total of a draft order, with a reason; a null change takes it away. It applies to the sum of the items after their own changes. Needs orders.read, orders.write and machine_jobs.override_price.
+ */
+export const setOrderPriceChange = async (orderId: UUIDv7,
+    setOrderPriceChangeInput: SetOrderPriceChangeInput, options?: Parameters<typeof apiFetch>[1]): Promise<Order> => {
+
+  return apiFetch<Order>(getSetOrderPriceChangeUrl(orderId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setOrderPriceChangeInput)
+  }
+);}
+
+
+export const getSetOrderPricingGroupUrl = (orderId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/orders/${orderId}/pricing-group`
+}
+
+/**
+ * Sets the pricing group a draft order pays as and prices its jobs and articles with it; null returns to the group of the customer. Articles with a price entered by hand keep it. Needs orders.read, orders.write and machine_jobs.override_price.
+ */
+export const setOrderPricingGroup = async (orderId: UUIDv7,
+    setOrderPricingGroupInput: SetOrderPricingGroupInput, options?: Parameters<typeof apiFetch>[1]): Promise<Order> => {
+
+  return apiFetch<Order>(getSetOrderPricingGroupUrl(orderId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setOrderPricingGroupInput)
   }
 );}
 

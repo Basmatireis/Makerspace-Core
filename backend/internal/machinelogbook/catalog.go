@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
@@ -14,6 +16,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/database"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func (s *Service) ListProcesses(ctx context.Context, p authorization.Principal) ([]Process, error) {
@@ -319,6 +322,12 @@ func machineFromGet(row machinelogbookdb.GetMachineRow) Machine {
 		RuntimeSeconds:             row.RuntimeSeconds,
 		FailureRate:                decimalString(row.FailureRate),
 		Attention:                  []Attention{},
+		WorkingGroupID:             row.WorkingGroupID,
+		WorkingGroupName:           row.WorkingGroupName,
+		SerialNumber:               row.SerialNumber,
+		InventoryNumber:            row.InventoryNumber,
+		BoughtOn:                   spoolDate(row.BoughtOn),
+		WarrantyUntil:              spoolDate(row.WarrantyUntil),
 		CreatedAt:                  row.CreatedAt,
 		UpdatedAt:                  row.UpdatedAt,
 	}
@@ -521,6 +530,7 @@ func (s *Service) UpdateMachine(
 	status MachineStatus,
 	external *string,
 	automatic bool,
+	details MachineDetails,
 	requestID *uuid.UUID,
 ) (Machine, error) {
 	if err := require(p, authorization.MachinesManage); err != nil {
@@ -528,10 +538,57 @@ func (s *Service) UpdateMachine(
 	}
 	var result Machine
 	err := database.InTx(ctx, s.pool, func(tx pgx.Tx) (err error) {
-		result, err = s.UpdateMachineTx(ctx, tx, p, id, expected, processID, name, status, external, automatic, requestID)
+		result, err = s.UpdateMachineTx(ctx, tx, p, id, expected, processID, name, status, external, automatic, details, requestID)
 		return err
 	})
 	return result, err
+}
+
+// Change is an optional field of an update: not Set keeps the stored value, a nil Value clears it.
+type Change[T any] struct {
+	Set   bool
+	Value *T
+}
+
+// MachineDetails are the changes to what the makerspace knows about a machine itself.
+type MachineDetails struct {
+	SerialNumber, InventoryNumber Change[string]
+	BoughtOn, WarrantyUntil       Change[time.Time]
+}
+
+const maxMachineNumberRunes = 100
+
+func (d MachineDetails) apply(row *machinelogbookdb.Machine, fields *[]string) error {
+	for _, text := range []struct {
+		field  string
+		change Change[string]
+		target **string
+	}{{"serialNumber", d.SerialNumber, &row.SerialNumber}, {"inventoryNumber", d.InventoryNumber, &row.InventoryNumber}} {
+		if !text.change.Set {
+			continue
+		}
+		value := optional.Trimmed(text.change.Value)
+		if value != nil && utf8.RuneCountInString(*value) > maxMachineNumberRunes {
+			return apperror.InvalidField(text.field)
+		}
+		*text.target = value
+		*fields = append(*fields, text.field)
+	}
+	for _, day := range []struct {
+		field  string
+		change Change[time.Time]
+		target *pgtype.Date
+	}{{"boughtOn", d.BoughtOn, &row.BoughtOn}, {"warrantyUntil", d.WarrantyUntil, &row.WarrantyUntil}} {
+		if !day.change.Set {
+			continue
+		}
+		*day.target = pgtype.Date{}
+		if day.change.Value != nil {
+			*day.target = pgtype.Date{Time: *day.change.Value, Valid: true}
+		}
+		*fields = append(*fields, day.field)
+	}
+	return nil
 }
 
 // UpdateMachineTx is UpdateMachine inside the caller's transaction; the configuration import uses it.
@@ -546,6 +603,7 @@ func (s *Service) UpdateMachineTx(
 	status MachineStatus,
 	external *string,
 	automatic bool,
+	details MachineDetails,
 	requestID *uuid.UUID,
 ) (Machine, error) {
 	if err := require(p, authorization.MachinesManage); err != nil {
@@ -578,6 +636,10 @@ func (s *Service) UpdateMachineTx(
 	if !processRow.Active && processID != current.ProcessID {
 		return Machine{}, apperror.Conflicting("process_inactive", "Process is inactive")
 	}
+	fields := []string{"processId", "name", "status", "externalIdentifier", "automaticCollectionEnabled"}
+	if err = details.apply(&current, &fields); err != nil {
+		return Machine{}, err
+	}
 	_, err = q.UpdateMachine(
 		ctx,
 		machinelogbookdb.UpdateMachineParams{
@@ -586,6 +648,10 @@ func (s *Service) UpdateMachineTx(
 			Status:                     string(status),
 			ExternalIdentifier:         external,
 			AutomaticCollectionEnabled: automatic,
+			SerialNumber:               current.SerialNumber,
+			InventoryNumber:            current.InventoryNumber,
+			BoughtOn:                   current.BoughtOn,
+			WarrantyUntil:              current.WarrantyUntil,
 			ID:                         id,
 			ExpectedVersion:            expected,
 		},
@@ -604,7 +670,7 @@ func (s *Service) UpdateMachineTx(
 		"machine",
 		id,
 		requestID,
-		[]string{"processId", "name", "status", "externalIdentifier", "automaticCollectionEnabled"},
+		fields,
 	); err != nil {
 		return Machine{}, err
 	}

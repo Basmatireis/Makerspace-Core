@@ -64,6 +64,7 @@ type Rules struct {
 	CountBy           CountBy
 	DefaultDeadline   DefaultDeadline
 	Exceptions        []Exception
+	RoomAccess        RoomAccessRules
 	Version           int64
 	UpdatedAt         time.Time
 }
@@ -112,6 +113,8 @@ type UpdateInput struct {
 	CountBy           CountBy
 	DefaultDeadline   DefaultDeadline
 	Exceptions        []ExceptionInput
+	// RoomAccess stays unchanged when nil.
+	RoomAccess *RoomAccessRules
 }
 
 // Limits of the rules, mirrored by the table constraints.
@@ -142,6 +145,15 @@ type Counts struct {
 	Booked int
 	// StaffedAsTrainee are the ended timeslots or open days staffed in a trainee place.
 	StaffedAsTrainee int
+}
+
+// CountedDay is one timeslot or open day (as the rules count) behind a person's Counts.
+type CountedDay struct {
+	OpenDayID uuid.UUID
+	StartsAt  time.Time
+	// Ended tells staffed from booked.
+	Ended     bool
+	AsTrainee bool
 }
 
 // Standing is the evaluated status with the number of open days still missing.

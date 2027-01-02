@@ -6,6 +6,7 @@ import type {
   SignageWidget,
 } from '../../api/generated/models';
 import { defaultPoster, type PosterBrand, posterError } from './poster';
+import { defaultWorkshop, workshopError } from './workshop';
 import { isMediaWidget } from './render/style';
 
 // The widget and block model shared by the scene editor, the media page and previews: defaults, the references a scene
@@ -30,6 +31,7 @@ export const WIDGET_LABELS: Record<WidgetType, string> = {
   timelapse: 'Timelapses',
   announcement: 'Announcement',
   poster: 'Poster',
+  workshop: 'Workshop screen',
 };
 export const WIDGET_TYPES = Object.keys(WIDGET_LABELS) as WidgetType[];
 
@@ -109,7 +111,7 @@ export function defaultBlockStyle(type: WidgetType): SignageBlockStyle {
   };
 }
 
-/** The settings a new widget starts with; a poster takes the name and colours of `brand`. */
+/** The settings a new widget starts with; a poster or workshop screen takes the name and colours of `brand`. */
 export function defaultWidget(type: WidgetType, brand?: PosterBrand): SignageWidget {
   switch (type) {
     case 'empty':
@@ -188,6 +190,8 @@ export function defaultWidget(type: WidgetType, brand?: PosterBrand): SignageWid
       };
     case 'poster':
       return defaultPoster(brand);
+    case 'workshop':
+      return defaultWorkshop(brand);
   }
 }
 
@@ -217,47 +221,6 @@ export function withRichText<W extends RichTextWidget>(
   return next;
 }
 
-/** Asset ids a widget points at, fonts of its rich text CSS included (a font cannot be deleted while it is referenced). */
-export function widgetAssetIds(widget: SignageWidget): string[] {
-  const fonts = isRichTextWidget(widget) ? (widget.fontAssetIds ?? []) : [];
-  switch (widget.type) {
-    case 'image':
-    case 'video':
-      return [...(widget.mediaId ? [widget.mediaId] : []), ...fonts];
-    case 'slideshow':
-      return [...widget.mediaIds, ...fonts];
-    case 'camera':
-      return [...(widget.fallback === 'image' && widget.fallbackMediaId ? [widget.fallbackMediaId] : []), ...fonts];
-    case 'poster':
-      return [...(widget.logoMediaId ? [widget.logoMediaId] : []), ...widget.photos.map((photo) => photo.mediaId)];
-    default:
-      return fonts;
-  }
-}
-
-/** Asset ids of a block: its widget's and its style's background image and custom font. */
-export const blockAssetIds = (block: Pick<SignageBlock, 'widget' | 'style'>): string[] => [
-  ...widgetAssetIds(block.widget),
-  ...(block.style.backgroundAssetId ? [block.style.backgroundAssetId] : []),
-  ...(block.style.fontAssetId ? [block.style.fontAssetId] : []),
-];
-
-/**
- * Asset ids a scene points at: background, scene font and every block, hidden ones included (the scene still
- * references them, so they cannot be deleted).
- */
-export const sceneAssetIds = (scene: {
-  backgroundAssetId: string | null;
-  fontAssetId?: string | null;
-  blocks: readonly Pick<SignageBlock, 'widget' | 'style'>[];
-}): string[] => [
-  ...new Set([
-    ...(scene.backgroundAssetId ? [scene.backgroundAssetId] : []),
-    ...(scene.fontAssetId ? [scene.fontAssetId] : []),
-    ...scene.blocks.flatMap(blockAssetIds),
-  ]),
-];
-
 /** Widgets of the blocks a display shows (hidden blocks are left out). */
 export const visibleWidgets = (blocks: readonly Pick<SignageBlock, 'widget' | 'hidden'>[]): SignageWidget[] =>
   blocks.filter((block) => !block.hidden).map((block) => block.widget);
@@ -266,6 +229,7 @@ export const visibleWidgets = (blocks: readonly Pick<SignageBlock, 'widget' | 'h
 export const usesCameraContent = (widget: SignageWidget): boolean =>
   widget.type === 'camera' ||
   widget.type === 'timelapse' ||
+  (widget.type === 'workshop' && widget.machines.length > 0) ||
   (widget.type === 'poster' && widget.scenes.some(({ kind }) => kind === 'live' || kind === 'timelapse'));
 
 /** Machines a scene's widgets point at, so previews can show them even without access to the machine list. */
@@ -274,6 +238,7 @@ export const sceneMachineIds = (blocks: readonly Pick<SignageBlock, 'widget'>[])
     blocks.flatMap(({ widget }) => {
       if (widget.type === 'camera')
         return [...(widget.machineId ? [widget.machineId] : []), ...(widget.machineIds ?? [])];
+      if (widget.type === 'workshop') return widget.machines.map(({ machineId }) => machineId);
       return widget.type === 'status' || widget.type === 'poster' ? widget.machineIds : [];
     }),
   ),
@@ -438,6 +403,8 @@ export function widgetError(widget: SignageWidget): string | null {
       return widget.fallbackText.length > 500 ? 'The fallback text is limited to 500 characters.' : null;
     case 'poster':
       return posterError(widget);
+    case 'workshop':
+      return workshopError(widget);
     default:
       return null;
   }

@@ -114,7 +114,7 @@ func (s *Service) KioskPriceCatalogue(
 			ProcessIDs: ids, Rates: []KioskPriceRate{},
 		}
 	}
-	for _, group := range groups {
+	for _, group := range defaultGroupFirst(groups) {
 		if !group.Active {
 			continue
 		}
@@ -132,7 +132,7 @@ func (s *Service) KioskPriceCatalogue(
 		}
 		for i, material := range materials {
 			typeID, id := material.MaterialTypeID, material.ID
-			rule, _ := articleRuleFor(rules, &id, &typeID, material.VariantID, material.Unit, material.MachineUse)
+			rule, _ := articleRuleFor(rules, &id, &typeID, material.VariantID, material.Unit)
 			if rule != nil {
 				catalogue.Materials[i].Rates = append(catalogue.Materials[i].Rates, KioskPriceRate{
 					GroupID: group.ID, Rate: *decimalPointer(ruleRateIn(rule, material.Unit)),

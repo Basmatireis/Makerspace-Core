@@ -42,6 +42,15 @@ func (r Reader) CurrentSemester(ctx context.Context, rules Rules, now time.Time)
 	return ResolveSemester(candidates, DateOf(now, r.location)), nil
 }
 
+// SemesterOf returns the period as a semester, whatever its status.
+func (r Reader) SemesterOf(ctx context.Context, rules Rules, periodID uuid.UUID) (Semester, error) {
+	row, err := staffingdb.New(r.db).GetSemesterPeriod(ctx, periodID)
+	if err != nil {
+		return Semester{}, err
+	}
+	return semesterOf(rules, row.ID, row.Name, row.Status, row.StartsOn, row.EndsOn, row.SignUpDeadline), nil
+}
+
 // Counts returns the open-day counts of the semester per person; onlyPerson narrows it to one person. People without
 // any assignment are absent. A nil semester yields no counts.
 func (r Reader) Counts(
@@ -65,6 +74,33 @@ func (r Reader) Counts(
 		result[row.PersonID] = Counts{
 			Staffed: int(row.Staffed), Booked: int(row.Booked), StaffedAsTrainee: int(row.StaffedAsTrainee),
 		}
+	}
+	return result, nil
+}
+
+// CountedDays returns what Counts counts for one person in the semester, in the order they start. A nil semester
+// yields none.
+func (r Reader) CountedDays(
+	ctx context.Context,
+	rules Rules,
+	semester *Semester,
+	now time.Time,
+	personID uuid.UUID,
+) ([]CountedDay, error) {
+	if semester == nil {
+		return nil, nil
+	}
+	rows, err := staffingdb.New(r.db).ListCountedDays(ctx, staffingdb.ListCountedDaysParams{
+		PeriodID: semester.ID, Now: now, CountBy: string(rules.CountBy), PersonID: personID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	result := make([]CountedDay, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, CountedDay{
+			OpenDayID: row.OpenDayID, StartsAt: row.StartsAt, Ended: row.Ended, AsTrainee: row.AsTrainee,
+		})
 	}
 	return result, nil
 }

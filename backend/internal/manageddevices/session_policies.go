@@ -19,7 +19,7 @@ import (
 func policyFromRow(row manageddevicesdb.SessionPolicy) SessionPolicy {
 	return SessionPolicy{ID: row.ID, Name: row.Name, IdleTimeoutSeconds: row.IdleTimeoutSeconds,
 		AbsoluteLifetimeSeconds: row.AbsoluteLifetimeSeconds, PostSessionDestination: Destination(row.PostSessionDestination),
-		IsDefault: row.IsDefault, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
+		IsDefault: row.IsDefault, RememberedDays: row.RememberedDays, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}
 }
 
 func (s *Service) ListSessionPolicies(ctx context.Context, principal authorization.Principal) ([]SessionPolicy, error) {
@@ -46,6 +46,9 @@ func validateSessionPolicy(input SessionPolicyInput) (SessionPolicyInput, error)
 		input.AbsoluteLifetimeSeconds > 7776000 ||
 		input.IdleTimeoutSeconds > input.AbsoluteLifetimeSeconds {
 		return input, apperror.InvalidField("session lifetimes are invalid")
+	}
+	if input.RememberedDays != nil && (*input.RememberedDays < 1 || *input.RememberedDays > 90) {
+		return input, apperror.InvalidField("rememberedDays must be between 1 and 90")
 	}
 	if input.PostSessionDestination != DestinationLogin && input.PostSessionDestination != DestinationVisitorKiosk {
 		return input, apperror.InvalidField("postSessionDestination is invalid")
@@ -106,7 +109,8 @@ func (s *Service) CreateSessionPolicyTx(
 	}
 	row, err := q.CreateSessionPolicy(ctx, manageddevicesdb.CreateSessionPolicyParams{ID: id, Name: input.Name,
 		IdleTimeoutSeconds: input.IdleTimeoutSeconds, AbsoluteLifetimeSeconds: input.AbsoluteLifetimeSeconds,
-		PostSessionDestination: string(input.PostSessionDestination), IsDefault: input.IsDefault})
+		PostSessionDestination: string(input.PostSessionDestination), IsDefault: input.IsDefault,
+		RememberedDays: input.RememberedDays})
 	if err != nil {
 		return SessionPolicy{}, databaseError(err)
 	}
@@ -204,6 +208,7 @@ func (s *Service) UpdateSessionPolicyTx(
 		IdleTimeoutSeconds: input.IdleTimeoutSeconds, AbsoluteLifetimeSeconds: input.AbsoluteLifetimeSeconds,
 		PostSessionDestination: string(input.PostSessionDestination),
 		IsDefault:              input.IsDefault,
+		RememberedDays:         input.RememberedDays,
 		ExpectedVersion:        input.ExpectedVersion})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SessionPolicy{}, apperror.StaleWrite
@@ -230,6 +235,7 @@ func (s *Service) UpdateSessionPolicyTx(
 				"absoluteLifetimeSeconds",
 				"postSessionDestination",
 				"isDefault",
+				"rememberedDays",
 			},
 		},
 	); err != nil {

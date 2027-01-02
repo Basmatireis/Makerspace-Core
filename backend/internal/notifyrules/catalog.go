@@ -103,6 +103,12 @@ type Trigger struct {
 	// RecipientsNeedPermission delivers the event to people other than its "self" recipients only while their
 	// account holds Permission, so that a central rule addressing a role cannot show the data to anyone else.
 	RecipientsNeedPermission bool
+	// SelfStaffs says the "self" recipient is somebody who staffs open days. The settings of a visitor, who cannot, leave
+	// such rules out.
+	SelfStaffs bool
+	// SelfNeedsPermission says the feature only names a "self" recipient who holds Permission, so the settings of
+	// everybody else leave such rules out.
+	SelfNeedsPermission bool
 }
 
 // Collection is a set of things a rule can loop over.
@@ -353,9 +359,10 @@ func openDayChange(key, label, help string, extra ...Placeholder) Trigger {
 		{"day", "Date of the open day", "Tue 11 Nov 2026"},
 		{"time", "Times of your timeslots (a moved one says what it was)", "16:00–20:00"},
 		{"slots", "\"timeslot\" or \"timeslots\"", "timeslot"},
+		{"by", "Who made the change", "Lukas Wagner"},
 	}, extra...)
 	return Trigger{
-		Key: key, Area: "Open Days", Label: label, Help: help, Subject: SubjectSelf,
+		Key: key, Area: "Open Days", Label: label, Help: help, Subject: SubjectSelf, SelfStaffs: true,
 		Fields: []Field{
 			{Key: "daysUntil", Label: "Days until the open day", Type: FieldNumber, Unit: "days"},
 			{Key: "weekday", Label: "Weekday", Type: FieldEnum, Options: weekdayOptions},

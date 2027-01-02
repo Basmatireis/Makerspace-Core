@@ -211,12 +211,7 @@ func (s *Service) CompletePasswordResetCode(
 		return err
 	}
 	if s.notifier != nil && target.DeliveryAddress != nil {
-		_ = s.notifier.SendSecurityNotice(
-			ctx,
-			*target.DeliveryAddress,
-			"Makerspace password reset",
-			"Your Makerspace password was reset. If this was not you, contact an administrator immediately.",
-		)
+		_ = s.notifier.SendPasswordChanged(ctx, *target.DeliveryAddress)
 	}
 	return nil
 }
@@ -335,12 +330,7 @@ func (s *Service) CompleteInvitation(
 		return err
 	}
 	if s.notifier != nil && target.DeliveryAddress != nil {
-		_ = s.notifier.SendSecurityNotice(
-			ctx,
-			*target.DeliveryAddress,
-			"Makerspace account activated",
-			"Your Makerspace invitation was completed and your password was set.",
-		)
+		_ = s.notifier.SendAccountActivated(ctx, *target.DeliveryAddress)
 	}
 	return nil
 }

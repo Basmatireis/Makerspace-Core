@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/announcements"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/auth"
@@ -28,17 +29,18 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/opendays"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ratelimit"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/scheduler"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/printerconnectors"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/privacy"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/push"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/runrecordings"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/surveys"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitfiles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/visitor"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/workinggroups"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -155,13 +157,6 @@ func NewApplicationWithRelay(
 		},
 	})
 	jobs.Add(scheduler.Job{
-		ID: "workinggroups.todo_usage", Interval: workinggroups.TodoUsageInterval, RunAtStart: true,
-		Run: func(ctx context.Context) (scheduler.Summary, error) {
-			due, err := server.workingGroups.MakeUsageDueTodos(ctx)
-			return scheduler.Summary{"todos_due": due}, err
-		},
-	})
-	jobs.Add(scheduler.Job{
 		ID: "visitfiles.maintenance", Interval: visitfiles.MaintenanceInterval, RunAtStart: true,
 		Run: func(ctx context.Context) (scheduler.Summary, error) {
 			result, err := server.visitFiles.Maintain(ctx)
@@ -206,6 +201,27 @@ func NewApplicationWithRelay(
 		})
 	}
 	jobs.Add(scheduler.Job{
+		ID: "announcements.app", Interval: announcements.DeliveryInterval, RunAtStart: true,
+		Run: func(ctx context.Context) (scheduler.Summary, error) {
+			sent, err := server.announcements.DeliverPlanned(ctx)
+			if sent == 0 {
+				// Most runs send nothing; only sent ones are worth a log line.
+				return scheduler.Summary{}, err
+			}
+			return scheduler.Summary{"sent": sent}, err
+		},
+	})
+	jobs.Add(scheduler.Job{
+		ID: "opendays.expired_breaks", Interval: opendays.BreakCleanupInterval, RunAtStart: true,
+		Run: func(ctx context.Context) (scheduler.Summary, error) {
+			deleted, err := server.opendays.DeleteExpiredBreaks(ctx, time.Now())
+			if deleted == 0 {
+				return scheduler.Summary{}, err
+			}
+			return scheduler.Summary{"deleted": deleted}, err
+		},
+	})
+	jobs.Add(scheduler.Job{
 		ID: "laborordnung.announce", Interval: laborordnung.AnnounceInterval, RunAtStart: true,
 		Run: func(ctx context.Context) (scheduler.Summary, error) {
 			announced, err := server.laborordnung.Announce(ctx)
@@ -219,6 +235,17 @@ func NewApplicationWithRelay(
 		ID: "inbox.mail_delivery", Interval: inbox.MailDeliveryInterval, RunAtStart: true,
 		Run: func(ctx context.Context) (scheduler.Summary, error) {
 			sent, err := server.noticeMail.Deliver(ctx, inbox.MailDeliveryBatch)
+			return scheduler.Summary{"sent": sent}, err
+		},
+	})
+	jobs.Add(scheduler.Job{
+		ID: "push.delivery", Interval: push.DeliveryInterval,
+		Enabled: func(ctx context.Context) (bool, time.Duration, error) {
+			due, err := server.push.HasDue(ctx)
+			return due, 0, err
+		},
+		Run: func(ctx context.Context) (scheduler.Summary, error) {
+			sent, err := server.push.Deliver(ctx)
 			return scheduler.Summary{"sent": sent}, err
 		},
 	})
@@ -237,6 +264,13 @@ func NewApplicationWithRelay(
 		ID: "notifyrules.schedule", Interval: notifyrules.ScheduleInterval, RunAtStart: true,
 		Run: func(ctx context.Context) (scheduler.Summary, error) {
 			handled, err := server.notifyDispatcher.RunSchedules(ctx, notifyrules.ScheduleBatch)
+			return scheduler.Summary{"handled": handled}, err
+		},
+	})
+	jobs.Add(scheduler.Job{
+		ID: "notifyrules.privacy_due", Interval: notifyrules.PrivacyReminderInterval, RunAtStart: true,
+		Run: func(ctx context.Context) (scheduler.Summary, error) {
+			handled, err := server.notifyDispatcher.RunPrivacyReminders(ctx, notifyrules.ScheduleBatch)
 			return scheduler.Summary{"handled": handled}, err
 		},
 	})
@@ -383,8 +417,8 @@ func newHandler(server *Server, logger *slog.Logger) (http.Handler, error) {
 func (s *Server) authenticationMiddleware(next http.Handler, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isSignagePlayerPath(r.URL.Path) || isSignagePairingPath(r.URL.Path) || isDevicePairingPath(r.URL.Path) ||
-			isRunTimelapsePath(r.URL.Path) {
-			// The generated request objects carry neither cookies nor Range headers; these handlers read them from the raw request.
+			isRunTimelapsePath(r.URL.Path) || strings.HasPrefix(r.URL.Path, apiBasePath+"/auth/email-code") {
+			// The generated request objects carry neither cookies nor Range and User-Agent headers; these handlers read them from the raw request.
 			r = r.WithContext(context.WithValue(r.Context(), httpRequestContextKey, r))
 		}
 		if cookie, err := r.Cookie(s.config.OIDCFlowCookieName); err == nil {
@@ -564,6 +598,7 @@ func (s *Server) authenticationMiddleware(next http.Handler, logger *slog.Logger
 			ctx = context.WithValue(ctx, visitorDeviceContextKey, *device)
 		}
 		ctx = auth.WithManagedDeviceContext(ctx, managedDeviceID)
+		ctx = auth.WithDeviceLabel(ctx, deviceName(r.UserAgent()))
 		r = r.WithContext(ctx)
 		if isSignagePlayerPath(r.URL.Path) {
 			// Player routes accept the credential of a signage player device and nothing else: never a user session.
@@ -759,6 +794,10 @@ func (s *Server) authenticationMiddleware(next http.Handler, logger *slog.Logger
 				),
 				logger,
 			)
+			return
+		}
+		if authenticated.Principal.RoomAccessWithdrawn && !s.routes.allowsWithoutRoomAccess(r.Context(), r.Method) {
+			writeAPIError(w, r, authorization.RoomAccessRequired(), logger)
 			return
 		}
 		ctx = context.WithValue(r.Context(), authenticatedContextKey, authenticated)

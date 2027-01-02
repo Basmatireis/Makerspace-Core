@@ -37,6 +37,7 @@ type Querier interface {
 	ClearMaterialNotes(ctx context.Context) error
 	ClearOpenDayNotes(ctx context.Context) error
 	ClearOrderAdjustmentReasons(ctx context.Context) error
+	ClearOrderChangeReasons(ctx context.Context) error
 	// Slicer metadata carries designer names, project paths and printer serials.
 	ClearPrintArtifactMetadata(ctx context.Context) error
 	ClearPrinterConnectorSecrets(ctx context.Context) error
@@ -44,6 +45,7 @@ type Querier interface {
 	// Runs and usage items keep pointing at their events; the raw payloads (file names, printer messages) go.
 	ClearPrinterEventPayloads(ctx context.Context) error
 	ClearPrivacyContact(ctx context.Context) error
+	ClearRoomAccessNotes(ctx context.Context) error
 	ClearSpoolTexts(ctx context.Context) error
 	ClearStaffingExcusalReasons(ctx context.Context) error
 	// An answer holds exactly one value; free text becomes a neutral marker instead of NULL.
@@ -55,6 +57,8 @@ type Querier interface {
 	CreatePasswordIdentity(ctx context.Context, arg CreatePasswordIdentityParams) error
 	DeleteAccountDevicePresence(ctx context.Context) error
 	DeleteAccountPresence(ctx context.Context) error
+	// They were written to people like the messages in the app; those only for the website, screens and tablets stay.
+	DeleteAppAnnouncements(ctx context.Context) error
 	DeleteAuditEvents(ctx context.Context) error
 	DeleteAuthChallenges(ctx context.Context) error
 	DeleteAuthRateLimits(ctx context.Context) error
@@ -94,6 +98,9 @@ type Querier interface {
 	DeletePrinterLiveStatuses(ctx context.Context) error
 	DeletePrivacySubjectRequestSteps(ctx context.Context) error
 	DeletePrivacySubjectRequests(ctx context.Context) error
+	DeletePushKeys(ctx context.Context) error
+	// Staging must never reach people's phones.
+	DeletePushSubscriptions(ctx context.Context) error
 	DeleteRecoveryCodes(ctx context.Context) error
 	DeleteSCIMConnectorTokens(ctx context.Context) error
 	DeleteSCIMConnectors(ctx context.Context) error
@@ -134,6 +141,8 @@ type Querier interface {
 	EnableInvoiceEventGuards(ctx context.Context) error
 	EnableOrderAdjustmentGuards(ctx context.Context) error
 	EnableOrderItemGuards(ctx context.Context) error
+	// Staging's connector does not know a print that was running on production when the copy was made and would never end it.
+	EndRunningRecordedRuns(ctx context.Context) error
 	ListMasterAccountsWithoutPasswordIdentity(ctx context.Context) ([]ListMasterAccountsWithoutPasswordIdentityRow, error)
 	ListMasterLoginEmails(ctx context.Context) ([]string, error)
 	// Files that belong to people: profile images, event attachments, visit uploads, offers, receipts and invoices of working group purchases and subject request exports. They are
@@ -147,7 +156,7 @@ type Querier interface {
 	NeutralizePrivacyRetentionHolds(ctx context.Context) error
 	// Item texts, shop links, decline reasons, shop names and booking texts often name people and shops.
 	NeutralizeWorkingGroupFinances(ctx context.Context) error
-	// Ticket subjects, descriptions, to-do titles, comments, pinboard notes and status notes often name people.
+	// Ticket subjects, descriptions, to-do titles, comments, pinboard notes, status notes and maintenance often name people.
 	NeutralizeWorkingGroupTasks(ctx context.Context) error
 	// The SMTP password is encrypted with production's keys and staging must never reach real inboxes.
 	PointMailAtMailpit(ctx context.Context, baseUrl string) error

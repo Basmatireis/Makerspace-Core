@@ -50,6 +50,12 @@ const bodyOf = (error: unknown): ErrorBody | undefined =>
 export const isStaleWrite = (error: unknown) =>
   error instanceof ApiError && error.status === 409 && bodyOf(error)?.code === 'stale_write';
 
+/** Displays share their names with all managed devices, revoked ones included; another one has this name. */
+export const isNameTaken = (error: unknown) =>
+  error instanceof ApiError && error.status === 409 && bodyOf(error)?.code === 'managed_device_name_taken';
+export const NAME_TAKEN =
+  'Another display or device already has this name, perhaps a revoked one. Choose another name, or see Settings › Devices & sessions › Managed devices.';
+
 export type SignageReference = { kind: string; id: string; name: string };
 
 /** The references that block a delete (409 `signage_in_use`), or null for any other error. */
@@ -93,13 +99,13 @@ export const referenceLabel = (reference: SignageReference) =>
     }) as Record<string, string>
   )[reference.kind] ?? reference.kind;
 
-/** "just now", "5 min ago", "2 h ago", "3 days ago". */
+/** "just now", "5 min ago", "2 h ago", "1 day ago", "3 days ago". */
 export function relativeTime(iso: string, nowMs: number): string {
   const seconds = Math.max(0, Math.round((nowMs - Date.parse(iso)) / 1000));
   if (seconds < 45) return 'just now';
   if (seconds < 3600) return `${Math.max(1, Math.round(seconds / 60))} min ago`;
   if (seconds < 86_400) return `${Math.round(seconds / 3600)} h ago`;
-  return `${Math.round(seconds / 86_400)} days ago`;
+  return `${pluralize(Math.round(seconds / 86_400), 'day')} ago`;
 }
 
 /** "Mon 21 Oct, 14:30" in the viewer's zone, for announcement windows. */

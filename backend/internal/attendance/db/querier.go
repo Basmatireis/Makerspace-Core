@@ -33,7 +33,8 @@ type Querier interface {
 	// The full last name only feeds the shortening in Go; the public list shows as few letters of it as tell people apart.
 	ListPublicPresence(ctx context.Context) ([]ListPublicPresenceRow, error)
 	ListTerminalCapabilities(ctx context.Context, managedDeviceID uuid.UUID) ([]string, error)
-	// Only open visits exist: check-out deletes the visit.
+	// Only open visits exist: check-out deletes the visit. lab_rules_open says whether the person still has to confirm the
+	// current Lab Rules, which they can do at any time during the visit.
 	ListVisits(ctx context.Context) ([]ListVisitsRow, error)
 	LockEnabledAttendanceAccount(ctx context.Context, arg LockEnabledAttendanceAccountParams) (uuid.UUID, error)
 	LockPerson(ctx context.Context, id uuid.UUID) (uuid.UUID, error)

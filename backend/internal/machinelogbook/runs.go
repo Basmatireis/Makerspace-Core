@@ -34,6 +34,10 @@ type RunReportedUsageItem struct {
 	// CustomerAssignmentID is the customer filament mount that fed the line: it has no spool and is booked as
 	// customer material.
 	CustomerAssignmentID *uuid.UUID
+	// UnregisteredSpoolID is the tagged spool nobody had registered when it fed the line; Unregistered describes it
+	// while that is still so.
+	UnregisteredSpoolID *uuid.UUID
+	Unregistered        *UnregisteredSpoolReference
 	// Segments are the spools that fed the line, in time order, when it was fed by two or more during the
 	// print; the line then has no spool of its own and each segment is booked on its own spool.
 	Segments []RunReportedUsageSegment
@@ -50,6 +54,9 @@ type RunReportedUsageSegment struct {
 	SpoolID, SpoolMaterialID            *uuid.UUID
 	// CustomerAssignmentID is the customer filament mount that fed the segment instead of a spool.
 	CustomerAssignmentID *uuid.UUID
+	// UnregisteredSpoolID and Unregistered are like those of a line.
+	UnregisteredSpoolID *uuid.UUID
+	Unregistered        *UnregisteredSpoolReference
 }
 
 // segmentsFromRows groups the segment rows of the latest report revisions by their line.
@@ -65,6 +72,7 @@ func segmentsFromRows(rows []machinelogbookdb.ListLatestReportedUsageSegmentsFor
 			SpoolID:              row.SpoolID,
 			SpoolMaterialID:      row.SpoolMaterialID,
 			CustomerAssignmentID: row.CustomerAssignmentID,
+			UnregisteredSpoolID:  row.UnregisteredSpoolID,
 		}
 		if row.StartLayer != nil {
 			layer := int(*row.StartLayer)
@@ -134,7 +142,9 @@ type MachineRun struct {
 	HiddenFromSignage bool
 	// JobHiddenFromSignage: the run's job is kept off signage, which hides the run whatever its own flag says.
 	JobHiddenFromSignage bool
-	Version              int64
+	// Silent: a recorded run that should be over and whose printer no longer reports it; EndSilentRun ends it.
+	Silent  bool
+	Version int64
 }
 
 // RunEvent exposes what a machine event reported, never its raw payload.
@@ -313,6 +323,8 @@ func runFromRow(row machinelogbookdb.ListRunsRow, now time.Time) MachineRun {
 			effective = *run.EstimatedEndAt
 		}
 		run.DurationSeconds = max(0, int64(effective.Sub(started).Seconds()))
+		run.Silent = run.State == RunStateRunning &&
+			runSilent(run.EstimatedEndAt, nullableTime(row.LastObservedAt), &row.LastHeartbeatAt, now)
 		run.OutcomeFromMachine = row.Outcome != nil && RunOutcome(*row.Outcome) == machineOutcome(RunState(row.RunState))
 	}
 	if row.ProgressPercent != nil {
@@ -426,6 +438,7 @@ func (s *Service) queryRuns(
 				CalculationVersion:       item.CalculationVersion,
 				Quality:                  item.Quality,
 				CustomerAssignmentID:     item.CustomerAssignmentID,
+				UnregisteredSpoolID:      item.UnregisteredSpoolID,
 				Segments:                 segments[item.ID],
 			},
 		)
@@ -435,6 +448,9 @@ func (s *Service) queryRuns(
 			runs[i].ReportedUsageItems = list
 			runs[i].MaterialChangedDuringRun = materialChangedDuringRun(list)
 		}
+	}
+	if err = attachUnregisteredSpools(ctx, q, runs); err != nil {
+		return nil, 0, err
 	}
 	if err = s.attachConsumptionStatuses(ctx, q, runs, ids, now); err != nil {
 		return nil, 0, err

@@ -182,8 +182,20 @@
   gap: $spacing-03;
 }
 
+.kiosk-staff-table__person {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+}
+
 .kiosk-staff-table__row {
   cursor: pointer;
+}
+
+// Beside the photo everything stands on one line; Carbon aligns extra large rows to the top.
+.kiosk-staff-table .kiosk-staff-table__row:has(.kiosk-staff-table__person) > td {
+  padding-block: 0;
+  vertical-align: middle;
 }
 
 // Screens with a table fit the main area (the job page scrolls like the app's): the page does not scroll, only the

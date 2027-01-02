@@ -16,24 +16,24 @@ import {
   setAccountPassword,
   updateAccountLoginEmail,
 } from '../../../api/generated/accounts/accounts';
-import type {
-  AccountSummary,
-  AuthIdentitySummary,
-  Person,
-  Role,
-  UpdatePersonRequest,
-} from '../../../api/generated/models';
-import { assignPersonRole, deletePerson, removePersonRole, updatePerson } from '../../../api/generated/people/people';
+import type { AccountSummary, AuthIdentitySummary, Person, Role } from '../../../api/generated/models';
+import { apiErrorCode } from '../../../api/http-client';
+import { assignPersonRole, deletePerson, removePersonRole } from '../../../api/generated/people/people';
 import { useSecretMutation } from '../../../api/use-secret-mutation';
+import { formatDateTime } from '../../../app/dateTime';
+import { useNotify } from '../../../app/toasts';
 import { useLatestCallback } from '../../../app/useLatestCallback';
 import { authQueryKey, useCurrentUser } from '../../auth/auth';
 import { canManageRoleMembership } from '../../auth/permissions';
 import { fullRoleCatalogOptions } from '../../roles/queries';
 import { deletionFailureReasons } from '../deletionErrors';
-import { type PersonFormValues, toPersonPatch } from '../PersonForm';
 import { peopleKeys, refreshPersonData } from '../queries';
 import type { getPersonDetailAccess } from './personDetailAccess';
 import type { AccountEmailForm, AccountPasswordForm, ConfirmKind } from './types';
+
+/** Supervisor, trainee or visitor: everybody has exactly one of these, so it is changed and never removed. */
+export const isMembershipRole = (role: { systemKey?: string | null }) =>
+  role.systemKey === 'supervisor' || role.systemKey === 'trainee' || role.systemKey === 'visitor';
 
 /** Dialog state, forms and mutations of the person detail page. */
 export function usePersonDetailActions({
@@ -48,38 +48,27 @@ export function usePersonDetailActions({
   const currentUser = useCurrentUser();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { passwordIdentity, canEditMatriculation, canEditMemberSince, canEditLoginEmail, canReadRoles } = access;
-  const [editingPerson, setEditingPerson] = useState(false);
+  const { passwordIdentity, canReadRoles } = access;
+  const notify = useNotify();
   const [loginEmailModalOpen, setLoginEmailModalOpen] = useState(false);
-  const [assignRoleOpen, setAssignRoleOpen] = useState(false);
+  /** Which roles the role dialog offers: the membership to change to, or one more role. */
+  const [roleChoice, setRoleChoice] = useState<'membership' | 'role' | null>(null);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [createAccountOpen, setCreateAccountOpen] = useState(false);
   const [confirmKind, setConfirmKind] = useState<ConfirmKind>(null);
   const [authIdentityToRemove, setAuthIdentityToRemove] = useState<AuthIdentitySummary | null>(null);
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
   const [roleToRemove, setRoleToRemove] = useState<Person['roles'][number] | null>(null);
-  const [resetSent, setResetSent] = useState(false);
   const [resetExpiresAt, setResetExpiresAt] = useState<string | null>(null);
   const [manualSetupUrl, setManualSetupUrl] = useState<string | null>(null);
   const [resetPending, setResetPending] = useState(false);
   const [resetFailed, setResetFailed] = useState(false);
 
   const clearResetIssue = () => {
-    setResetSent(false);
     setResetExpiresAt(null);
     setManualSetupUrl(null);
   };
 
-  const personForm = useForm<PersonFormValues>({
-    defaultValues: {
-      firstName: person.firstName,
-      lastName: person.lastName,
-      email: person.email ?? '',
-      phone: person.phone ?? '',
-      matriculationNumber: person.matriculationNumber ?? '',
-      memberSince: person.memberSince,
-    },
-  });
   // The person's email doubles as the default login email of a new account.
   const accountCreateForm = useForm<AccountEmailForm>({ defaultValues: { loginEmail: person.email ?? '' } });
   const accountEmailForm = useForm<AccountEmailForm>({
@@ -96,27 +85,6 @@ export function usePersonDetailActions({
   const refresh = async () => {
     await refreshPersonData(queryClient, person.id);
   };
-  // An account holder's email is the login email: it is saved through the login-email operation and never through
-  // the plain person update. That operation runs first (a rejected address then saves nothing) and raises the
-  // person's version by one because it mirrors the address into the person.
-  const personMutation = useMutation({
-    mutationFn: async ({ request, loginEmail }: { request: UpdatePersonRequest; loginEmail: string | null }) => {
-      if (loginEmail && account) {
-        await updateAccountLoginEmail(account.id, { loginEmail, expectedVersion: account.version });
-      }
-      const hasFieldChanges = Object.keys(request).length > 1;
-      const updated = hasFieldChanges
-        ? await updatePerson(person.id, { ...request, expectedVersion: request.expectedVersion + (loginEmail ? 1 : 0) })
-        : null;
-      return { updated, loginEmailChanged: Boolean(loginEmail) };
-    },
-    onSuccess: async ({ updated, loginEmailChanged }) => {
-      if (updated && !loginEmailChanged) queryClient.setQueryData(peopleKeys.detail(person.id), updated);
-      await queryClient.invalidateQueries({ queryKey: peopleKeys.lists() });
-      if (loginEmailChanged) await refresh();
-      setEditingPerson(false);
-    },
-  });
   const createAccountMutation = useMutation({
     mutationFn: ({ loginEmail }: AccountEmailForm) => {
       const normalizedLoginEmail = loginEmail.trim();
@@ -145,8 +113,21 @@ export function usePersonDetailActions({
         : disableAccountEmailCode(account!.id, { expectedVersion: account!.version }),
     onSuccess: () => refresh(),
   });
-  // Not part of mutationError: its outcome (sent, failed, rate limited) is shown beside the Email code row.
-  const sendEmailCodeMutation = useMutation({ mutationFn: () => sendAccountEmailCode(account!.id) });
+  // Not part of mutationError: its outcome (sent, failed, rate limited) is reported on its own.
+  const sendEmailCodeMutation = useMutation({
+    mutationFn: () => sendAccountEmailCode(account!.id),
+    onSuccess: ({ delivery, address }) =>
+      notify(
+        delivery === 'sent'
+          ? { kind: 'success', title: 'Code sent', subtitle: `Sign-in code sent to ${address ?? 'the login email'}` }
+          : {
+              kind: 'error',
+              title: 'Code not delivered',
+              subtitle: 'The mail could not be sent. Check the mail settings and try again.',
+            },
+      ),
+    onError: (error) => notify({ kind: 'error', title: 'Code not sent', subtitle: sendCodeProblem(error) }),
+  });
   const passwordMutation = useSecretMutation(
     async ({ loginEmail, newPassword }: AccountPasswordForm) => {
       let version = account!.version;
@@ -215,7 +196,7 @@ export function usePersonDetailActions({
     onSuccess: async () => {
       setSelectedRole(null);
       setRoleToRemove(null);
-      setAssignRoleOpen(false);
+      setRoleChoice(null);
       await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: authQueryKey })]);
     },
   });
@@ -224,24 +205,12 @@ export function usePersonDetailActions({
   const rolesById = new Map((rolesQuery.data ?? []).map((role) => [role.id, role]));
   const assignedRoleIds = new Set(person.roles.map((role) => role.id));
   const assignableRoles = (rolesQuery.data ?? []).filter(
-    (role) => !assignedRoleIds.has(role.id) && canManageRoleMembership(currentUser, role),
+    (role) =>
+      !assignedRoleIds.has(role.id) &&
+      canManageRoleMembership(currentUser, role) &&
+      isMembershipRole(role) === (roleChoice === 'membership'),
   );
 
-  const submitPerson = personForm.handleSubmit(async (values) => {
-    try {
-      const { dirtyFields } = personForm.formState;
-      const request = toPersonPatch(values, dirtyFields, person.version, canEditMatriculation, {
-        includeEmail: !account,
-        canWriteMemberSince: canEditMemberSince,
-      });
-      const newEmail = values.email.trim();
-      const loginEmail =
-        account && dirtyFields.email && canEditLoginEmail && newEmail !== person.email ? newEmail : null;
-      await personMutation.mutateAsync({ request, loginEmail });
-    } catch {
-      /* rendered below */
-    }
-  });
   const submitCreateAccount = accountCreateForm.handleSubmit(async (values) => {
     try {
       await createAccountMutation.mutateAsync(values);
@@ -264,6 +233,17 @@ export function usePersonDetailActions({
     }
   });
 
+  // The link itself is only shown when mail is not set up; otherwise it went to the login email.
+  const reportIssue = ({ expiresAt, setupUrl }: { expiresAt: string; setupUrl?: string | null }) => {
+    setResetExpiresAt(expiresAt);
+    setManualSetupUrl(setupUrl ?? null);
+    if (!setupUrl)
+      notify({
+        kind: 'success',
+        title: 'Message sent',
+        subtitle: `The one-time link was sent by email. It expires ${formatDateTime(expiresAt)}.`,
+      });
+  };
   const confirmAction = async () => {
     try {
       if (confirmKind === 'delete-person') await deletePersonMutation.mutateAsync();
@@ -277,9 +257,7 @@ export function usePersonDetailActions({
         setResetFailed(false);
         const issue = await issueAccountPasswordReset(account.id, { expectedVersion: account.version });
         setConfirmKind(null);
-        setResetSent(true);
-        setResetExpiresAt(issue.expiresAt);
-        setManualSetupUrl(issue.setupUrl ?? null);
+        reportIssue(issue);
         if (issue.account) {
           queryClient.setQueryData(['accounts', 'detail', issue.account.id], issue.account);
         }
@@ -290,9 +268,7 @@ export function usePersonDetailActions({
         setResetFailed(false);
         const issue = await issueAccountInvitation(account.id, { expectedVersion: account.version });
         setConfirmKind(null);
-        setResetSent(true);
-        setResetExpiresAt(issue.expiresAt);
-        setManualSetupUrl(issue.setupUrl ?? null);
+        reportIssue(issue);
         if (issue.account) {
           queryClient.setQueryData(['accounts', 'detail', issue.account.id], issue.account);
         }
@@ -317,9 +293,9 @@ export function usePersonDetailActions({
       'Delete account',
     ],
     'disable-account': [
-      'Disable this account?',
-      'The user will be signed out and will not be able to sign in. The person record, assigned roles, and authentication methods remain.',
-      'Disable account',
+      'Block this account?',
+      'They are signed out and cannot sign in until you unblock the account. The person, their roles and their ways to sign in stay.',
+      'Block account',
     ],
     'reset-password': [
       'Send a password reset code?',
@@ -337,8 +313,8 @@ export function usePersonDetailActions({
       ? authIdentityToRemove
         ? ([
             `Remove ${authenticationMethodName(authIdentityToRemove.kind)}?`,
-            'This removes the login method and signs out existing account sessions. The account remains active or inactive independently.',
-            'Remove method',
+            'They can no longer sign in this way and are signed out everywhere. The account itself stays.',
+            'Remove',
           ] as const)
         : null
       : confirmKind
@@ -364,10 +340,9 @@ export function usePersonDetailActions({
       : confirmKind === 'delete-account' && deleteAccountMutation.isError
         ? deletionFailureReasons(deleteAccountMutation.error, 'account')
         : confirmKind === 'disable-account' && disableMutation.isError
-          ? ['The account may have changed or cannot be disabled. Reload and try again.']
+          ? ['The account may have changed or cannot be blocked. Reload and try again.']
           : [];
   const mutationError =
-    personMutation.isError ||
     createAccountMutation.isError ||
     emailMutation.isError ||
     emailCodeMutation.isError ||
@@ -381,12 +356,10 @@ export function usePersonDetailActions({
     resetFailed;
 
   return {
-    editingPerson,
-    setEditingPerson,
     loginEmailModalOpen,
     setLoginEmailModalOpen,
-    assignRoleOpen,
-    setAssignRoleOpen,
+    roleChoice,
+    setRoleChoice,
     passwordModalOpen,
     setPasswordModalOpen,
     createAccountOpen,
@@ -399,16 +372,13 @@ export function usePersonDetailActions({
     setSelectedRole,
     roleToRemove,
     setRoleToRemove,
-    resetSent,
     resetExpiresAt,
     manualSetupUrl,
     resetFailed,
     clearResetIssue,
-    personForm,
     accountCreateForm,
     accountEmailForm,
     accountPasswordForm,
-    personMutation,
     createAccountMutation,
     emailMutation,
     emailCodeMutation,
@@ -420,7 +390,6 @@ export function usePersonDetailActions({
     rolesQuery,
     rolesById,
     assignableRoles,
-    submitPerson,
     submitCreateAccount,
     submitEmail,
     submitPassword,
@@ -436,6 +405,20 @@ export function usePersonDetailActions({
 export type PersonDetailActions = ReturnType<typeof usePersonDetailActions>;
 
 function authenticationMethodName(kind: AuthIdentitySummary['kind']) {
-  if (kind === 'password') return 'local password';
-  return 'OIDC identity';
+  return kind === 'password' ? 'the password' : 'the single sign-on connection';
+}
+
+function sendCodeProblem(error: unknown): string {
+  switch (apiErrorCode(error)) {
+    case 'email_code_rate_limited':
+      return 'Five codes were already requested for this address. Try again in 15 minutes.';
+    case 'email_code_not_enabled':
+      return 'Sign-in with an emailed code is off for this account.';
+    case 'email_code_unavailable':
+      return 'The account is blocked, must reset its password or has used up its codes.';
+    case 'login_email_required':
+      return 'The account needs a login email first.';
+    default:
+      return 'The code could not be sent. Reload the person and try again.';
+  }
 }

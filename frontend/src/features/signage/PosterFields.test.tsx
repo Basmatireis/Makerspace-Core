@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { SignagePosterWidget, SignageWidget } from '../../api/generated/models';
 import { renderRoute } from '../../test/render';
 import { defaultPoster, posterError } from './poster';
 import { starterBlocks, STARTERS } from './sceneStarters';
-import { assetFixture, ids, mockSignage } from './testFixtures';
+import { assetFixture, folderFixture, ids, mockSignage } from './testFixtures';
 import { WidgetFields } from './WidgetFields';
-import { sceneAssetIds, usesCameraContent } from './widgets';
+import { usesCameraContent } from './widgets';
 
 vi.mock('../auth/auth', () => ({
   useCurrentUser: () => ({ permissions: [], authentication: { reauthenticationRequired: [] } }),
@@ -17,7 +17,11 @@ vi.mock('../auth/auth', () => ({
 const brand = { name: 'Open Workshop', colors: { primary: '#112233', secondary: '#445566', accent: '#FFCC00' } };
 const photo = (word: string) => ({ mediaId: ids.asset, caption: { de: word, en: '' } });
 
-function setup(initial: SignagePosterWidget) {
+function setup(
+  initial: SignagePosterWidget,
+  content: Parameters<typeof mockSignage>[1] = {},
+  assets = [assetFixture()],
+) {
   const seen = { current: initial };
   function Harness() {
     const [widget, setWidget] = useState<SignageWidget>(initial);
@@ -25,9 +29,9 @@ function setup(initial: SignagePosterWidget) {
       setWidget(next);
       seen.current = next as SignagePosterWidget;
     };
-    return <WidgetFields widget={widget} assets={[assetFixture()]} templates={[]} machines={[]} onChange={onChange} />;
+    return <WidgetFields widget={widget} assets={assets} machines={[]} onChange={onChange} />;
   }
-  mockSignage([]);
+  mockSignage([], content);
   renderRoute(<Harness />);
   return seen;
 }
@@ -70,6 +74,33 @@ describe('Poster fields', () => {
     expect(screen.getByText('The QR code needs an https:// address without credentials.')).toBeInTheDocument();
   });
 
+  it('takes the photos from a folder and goes back to single ones', async () => {
+    const start = { ...defaultPoster(brand), photos: [photo('Nähen.')] };
+    const seen = setup(start, { assets: [assetFixture({ folderId: ids.folder })], folders: [folderFixture()] });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('radio', { name: 'From a folder' }));
+    await user.click(await screen.findByRole('combobox', { name: 'Folder' }));
+    await user.click(await screen.findByRole('option', { name: 'Open lab' }));
+    expect(seen.current).toEqual({ ...start, photoFolderId: ids.folder, photos: [] });
+    expect(posterError(seen.current)).toBeNull();
+    expect(within(screen.getByRole('list', { name: 'Pictures of the folder' })).getAllByRole('listitem')).toHaveLength(
+      1,
+    );
+    await user.click(screen.getByRole('radio', { name: 'Single pictures' }));
+    // The server takes a folder only with an id, so the field is gone, not empty.
+    expect(seen.current).toEqual({ ...start, photos: [] });
+  });
+
+  it('starts the word of a photo with its caption in Media', async () => {
+    const picture = assetFixture({ caption: { de: 'Sticken.', en: 'Stitch.' } });
+    const seen = setup(defaultPoster(brand), { assets: [picture] }, [picture]);
+    const user = userEvent.setup();
+    await user.click(screen.getAllByRole('button', { name: /Choose picture/ })[0]);
+    await user.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /^poster.png/ }));
+    await user.click(screen.getByRole('button', { name: /^Use/ }));
+    expect(seen.current.photos).toEqual([{ mediaId: ids.asset, caption: { de: 'Sticken.', en: 'Stitch.' } }]);
+  });
+
   it('asks for the dark hours only when they are scheduled', async () => {
     const seen = setup(defaultPoster(brand));
     fireEvent.change(screen.getByLabelText('Dark from'), { target: { value: '18:30' } });
@@ -97,14 +128,8 @@ describe('poster settings', () => {
     expect(posterError({ ...defaultPoster(brand), ...patch })).not.toBeNull();
   });
 
-  it('counts logo and photos as used media, and the livestream as camera content', () => {
-    const widget = { ...defaultPoster(brand), logoMediaId: ids.video, photos: [photo('')] };
-    const [block] = starterBlocks(
-      STARTERS.find(({ id }) => id === 'poster')!,
-      { width: 9, height: 16 },
-      brand,
-    );
-    expect(sceneAssetIds({ backgroundAssetId: null, blocks: [{ ...block, widget }] })).toEqual([ids.video, ids.asset]);
+  it('counts the livestream as camera content', () => {
+    const widget = defaultPoster(brand);
     expect(usesCameraContent(widget)).toBe(true);
     expect(usesCameraContent({ ...widget, scenes: [{ kind: 'photos', seconds: 10 }] })).toBe(false);
   });

@@ -10,8 +10,10 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
+	machinelogbookdb "github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
 )
@@ -285,8 +287,12 @@ func (f *jobFixture) retime(t *testing.T, job MachineJob, startsAt, endsAt time.
 	return *result.Job
 }
 
+// adjust sets a price on the job. What only older jobs still have, such as a discount, is stored directly.
 func (f *jobFixture) adjust(t *testing.T, job MachineJob, kind PriceAdjustmentKind, value string) MachineJob {
 	t.Helper()
+	if kind != AdjustmentFixed || (value != "0" && job.PricingStatus != PricingIncomplete) {
+		return f.storeOldAdjustment(t, job, kind, value)
+	}
 	adjusted, err := f.s.SetJobPriceAdjustment(
 		t.Context(),
 		f.p,
@@ -554,8 +560,8 @@ func TestAdditionalRunsSumUpAndDeriveTheOutcome(t *testing.T) {
 		outcomePtr("failed"),
 		f.use("20"),
 	)
-	if len(job.Runs) != 2 || job.DurationSeconds != 3*3600 || job.Outcome != "partial_failure" ||
-		job.Status != "partial_failure" {
+	if len(job.Runs) != 2 || job.DurationSeconds != 3*3600 || job.Outcome != "successful" ||
+		job.Status != "successful" {
 		t.Fatalf("after reprint: runs=%d duration=%d outcome=%s", len(job.Runs), job.DurationSeconds, job.Outcome)
 	}
 	// 3 h at 10 plus 70 g at 0.1.
@@ -570,12 +576,16 @@ func TestAdditionalRunsSumUpAndDeriveTheOutcome(t *testing.T) {
 		t.Fatalf("material quantity = %s", got)
 	}
 
-	// Derived outcome rules over the runs' outcomes.
+	// Derived outcome rules over the runs' outcomes: runs are attempts at the same work, so one success is enough.
 	cases := []struct{ first, second, want RunOutcome }{
 		{"successful", "successful", "successful"},
 		{"cancelled", "cancelled", "cancelled"},
 		{"failed", "failed", "failed"},
-		{"successful", "cancelled", "partial_failure"},
+		{"failed", "successful", "successful"},
+		{"successful", "failed", "successful"},
+		{"successful", "cancelled", "successful"},
+		{"partial_failure", "successful", "successful"},
+		{"partial_failure", "failed", "partial_failure"},
 		{"failed", "cancelled", "partial_failure"},
 	}
 	for _, c := range cases {
@@ -600,17 +610,17 @@ func TestAdditionalRunsSumUpAndDeriveTheOutcome(t *testing.T) {
 		RunUpdate{Outcome: outcomePtr("failed")},
 		&f.request,
 	)
-	if err != nil || result.Job.Status != "partial_failure" {
+	if err != nil || result.Job.Status != "successful" {
 		t.Fatalf("outcome on the second run: %v %+v", err, result.Job)
 	}
 
 	// The outcome override replaces the derived outcome and can be cleared.
-	overridden := f.edit(t, *result.Job, func(u *JobUpdate) { u.OutcomeOverride = outcomePtr("successful") })
-	if overridden.Outcome != "successful" || overridden.Status != "successful" || !overridden.OutcomeOverridden {
+	overridden := f.edit(t, *result.Job, func(u *JobUpdate) { u.OutcomeOverride = outcomePtr("partial_failure") })
+	if overridden.Outcome != "partial_failure" || overridden.Status != "partial_failure" || !overridden.OutcomeOverridden {
 		t.Fatalf("override: %+v", overridden)
 	}
 	cleared := f.edit(t, overridden, func(u *JobUpdate) { u.OutcomeOverride = nil })
-	if cleared.Outcome != "partial_failure" || cleared.OutcomeOverridden {
+	if cleared.Outcome != "successful" || cleared.OutcomeOverridden {
 		t.Fatalf("cleared override: %s overridden=%v", cleared.Outcome, cleared.OutcomeOverridden)
 	}
 	if _, err = f.s.AddManualRun(
@@ -825,6 +835,35 @@ func TestReplaceRunUsagesCompensatesInventory(t *testing.T) {
 	}
 }
 
+func (f *jobFixture) storeOldAdjustment(t *testing.T, job MachineJob, kind PriceAdjustmentKind, value string) MachineJob {
+	t.Helper()
+	q := machinelogbookdb.New(f.pool)
+	row, err := q.GetMachineJobForUpdate(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, reason := string(kind), "test adjustment"
+	row.PriceAdjustmentKind = &stored
+	row.PriceAdjustmentValue = numericFromDecimal(decimal.RequireFromString(value))
+	if _, err = q.SetMachineJobPriceAdjustment(t.Context(), machinelogbookdb.SetMachineJobPriceAdjustmentParams{
+		Kind:            &stored,
+		Value:           row.PriceAdjustmentValue,
+		Reason:          &reason,
+		ActorAccountID:  &f.p.AccountID,
+		AdjustedAt:      pgtype.Timestamptz{Time: time.Now(), Valid: true},
+		EffectivePrice:  effectivePriceForRow(row, row.CalculatedPrice),
+		ID:              job.ID,
+		ExpectedVersion: job.Version,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := f.s.loadJob(t.Context(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return updated
+}
+
 func TestPriceAdjustmentKinds(t *testing.T) {
 	f := newJobFixture(t)
 	ctx := t.Context()
@@ -898,6 +937,18 @@ func TestPriceAdjustmentKinds(t *testing.T) {
 			t.Fatalf("%+v accepted: %v", invalid, err)
 		}
 	}
+	// Discounts and other prices belong to the order; a job can only be free or get a price it lacks.
+	for _, moved := range []struct {
+		kind  PriceAdjustmentKind
+		value string
+	}{{"fixed", "7.5"}, {"discount_percent", "15"}, {"discount_amount", "1"}, {"multiplier", "2"}} {
+		if _, err := f.s.SetJobPriceAdjustment(
+			ctx, f.p, job.ID, job.Version, moved.kind, moved.value, "r", &f.request,
+		); !apperror.IsCode(err, "price_change_on_order") {
+			t.Fatalf("%+v on a priced job: %v", moved, err)
+		}
+	}
+	job = f.adjust(t, job, "fixed", "0")
 	if _, err := f.s.SetJobPriceAdjustment(
 		ctx,
 		f.p,

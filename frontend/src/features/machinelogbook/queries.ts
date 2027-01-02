@@ -7,7 +7,6 @@ import {
 import {
   getMachineJob,
   listMachineJobRecordings,
-  listMachineJobs,
   searchMachineJobOperators,
 } from '../../api/generated/machine-jobs/machine-jobs';
 import { getMachine, listMachines, listProcesses } from '../../api/generated/machines/machines';
@@ -18,6 +17,7 @@ import {
   getFilamentSpool,
   listFilamentSpoolTransactions,
   listFilamentSpools,
+  listUnregisteredFilamentSpools,
 } from '../../api/generated/filament-spools/filament-spools';
 import {
   getMachineRun,
@@ -34,19 +34,20 @@ import {
 } from '../../api/generated/printing/printing';
 import { getPrintArtifact } from '../../api/generated/print-artifacts/print-artifacts';
 import type {
+  BillingParty,
   GetMachineLogbookStatisticsParams,
   ListFilamentSpoolsParams,
-  ListMachineJobsParams,
   ListMachineLogbookWorkItemsParams,
   ListMachinesParams,
   ListPrinterErrorCodesParams,
   ListMaterialsParams,
   ListMachineRunsParams,
+  Operator,
 } from '../../api/generated/models';
+import type { PickerSource } from '../users/PersonPicker';
 
 export const machineLogbookKeys = {
   all: ['machine-logbook'] as const,
-  jobs: (params: ListMachineJobsParams) => [...machineLogbookKeys.all, 'jobs', params] as const,
   job: (id: string) => [...machineLogbookKeys.all, 'job', id] as const,
   machines: (params: ListMachinesParams) => [...machineLogbookKeys.all, 'machines', params] as const,
   machine: (id: string) => [...machineLogbookKeys.all, 'machine', id] as const,
@@ -58,6 +59,7 @@ export const machineLogbookKeys = {
   spool: (id: string) => [...machineLogbookKeys.all, 'spool', id] as const,
   spoolTransactions: (id: string, page: number) => [...machineLogbookKeys.all, 'spool-transactions', id, page] as const,
   detectedSpoolTags: () => [...machineLogbookKeys.all, 'detected-spool-tags'] as const,
+  unregisteredSpools: () => [...machineLogbookKeys.all, 'unregistered-spools'] as const,
   printer: (machineId: string) => [...machineLogbookKeys.all, 'printer', machineId] as const,
   workItems: (params: ListMachineLogbookWorkItemsParams) => [...machineLogbookKeys.all, 'work-items', params] as const,
   machineActivity: () => [...machineLogbookKeys.all, 'machine-activity'] as const,
@@ -79,8 +81,6 @@ export const machineLogbookKeys = {
 
 export const recycleBinQuery = () =>
   queryOptions({ queryKey: machineLogbookKeys.recycleBin(), queryFn: () => getRecycleBin() });
-export const jobsQuery = (params: ListMachineJobsParams) =>
-  queryOptions({ queryKey: machineLogbookKeys.jobs(params), queryFn: () => listMachineJobs(params) });
 export const jobQuery = (id: string) =>
   queryOptions({ queryKey: machineLogbookKeys.job(id), queryFn: () => getMachineJob(id) });
 export const machinesQuery = (params: ListMachinesParams) =>
@@ -113,6 +113,12 @@ export const detectedSpoolTagsQuery = () =>
   queryOptions({
     queryKey: machineLogbookKeys.detectedSpoolTags(),
     queryFn: ({ signal }) => listDetectedSpoolTags({ signal }),
+  });
+/** Tagged spools that printed before anybody registered them. */
+export const unregisteredSpoolsQuery = () =>
+  queryOptions({
+    queryKey: machineLogbookKeys.unregisteredSpools(),
+    queryFn: ({ signal }) => listUnregisteredFilamentSpools({ signal }),
   });
 export const workItemsQuery = (params: ListMachineLogbookWorkItemsParams) =>
   queryOptions({
@@ -171,8 +177,13 @@ export const billingPartySearchQuery = (search: string) =>
     queryKey: [...machineLogbookKeys.all, 'billing-parties', search],
     queryFn: () => searchBillingParties({ search, limit: 25 }),
   });
-export const operatorSearchQuery = (search: string) =>
-  queryOptions({
-    queryKey: [...machineLogbookKeys.all, 'operators', search],
-    queryFn: () => searchMachineJobOperators({ search, limit: 25 }),
-  });
+export const billingPartySource: PickerSource<BillingParty> = {
+  queryKey: [...machineLogbookKeys.all, 'billing-parties'],
+  search: searchBillingParties,
+  itemKey: (party) => party.id,
+};
+export const operatorSource: PickerSource<Operator> = {
+  queryKey: [...machineLogbookKeys.all, 'operators'],
+  search: searchMachineJobOperators,
+  itemKey: (operator) => operator.personId,
+};

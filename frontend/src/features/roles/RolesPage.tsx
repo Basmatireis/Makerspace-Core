@@ -22,7 +22,8 @@ import type {
 import { createRole, deleteRole, replaceRolePermissions, updateRole } from '../../api/generated/roles/roles';
 import { ApiError } from '../../api/http-client';
 import { SettingsPageLayout } from '../settings/SettingsPageLayout';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { ErrorState } from '../../app/PageState';
 import { authQueryKey, useCurrentUser } from '../auth/auth';
 import {
   grantCoveredBy,
@@ -310,7 +311,7 @@ export function RolesPage() {
   };
   const isPending = rolesQuery.isPending || permissionQuery.isPending || deviceTypesQuery.isPending;
   const loadError = rolesQuery.error ?? permissionQuery.error ?? deviceTypesQuery.error;
-  if (isPending) return <InlineLoadingState label="Loading roles and permissions" />;
+  if (isPending) return <LoadingSkeleton kind="table" label="Loading roles and permissions" />;
   if (loadError) {
     return (
       <ErrorState
@@ -340,6 +341,7 @@ export function RolesPage() {
         <div className="roles-toolbar" role="toolbar" aria-label="Roles and permissions actions">
           <div className="roles-toolbar__search-slot">
             <TableToolbarSearch
+              persistent
               id="role-permission-search"
               className="roles-toolbar__search"
               size="lg"

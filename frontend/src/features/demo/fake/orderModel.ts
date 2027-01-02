@@ -23,6 +23,7 @@ export function recalculateOrder(store: DemoStore, order: Order): Order {
   const total = order.items.filter((item) => !item.removedAt).reduce((sum, item) => sum + toCents(item.amount), 0);
   const adjustments = order.adjustments.reduce((sum, item) => sum + toCents(item.amount), 0);
   const settled = order.allocations.reduce((sum, item) => sum + toCents(item.amount), 0);
+  order.itemsAmount = money(total);
   order.totalAmount = money(total);
   order.netCharge = money(total + adjustments);
   order.settledAmount = money(settled);
@@ -51,6 +52,14 @@ export function newOrder(store: DemoStore, customer: { kind: 'person' | 'organiz
     customerKind: party ? party.kind : 'anonymous',
     customer: party ? { kind: party.kind, id: party.id } : null,
     customerName: party?.displayName ?? null,
+    customerEmail: party?.email,
+    pricingGroupId: null,
+    automaticPricingGroupName:
+      store.pricingGroups.find((group) => group.id === party?.pricingGroup?.id)?.name ??
+      store.pricingGroups.find((group) => group.isDefault)?.name ??
+      null,
+    itemsAmount: '0.00',
+    change: null,
     totalAmount: '0.00',
     netCharge: '0.00',
     settledAmount: '0.00',
@@ -74,6 +83,7 @@ export function buildOrderItem(store: DemoStore, order: Order, input: OrderItemI
   const base = {
     id: nextId(store),
     position: order.items.length + 1,
+    change: null,
     sourceChanged: false,
     createdAt: store.now.toISOString(),
   };
@@ -88,6 +98,7 @@ export function buildOrderItem(store: DemoStore, order: Order, input: OrderItemI
       quantity: '1',
       unit: 'job',
       unitPrice: amount,
+      baseAmount: amount,
       amount,
       sourceMachineJobId: job.id,
       sourceJobVersion: job.version,
@@ -99,6 +110,7 @@ export function buildOrderItem(store: DemoStore, order: Order, input: OrderItemI
     const material = store.materials.find((item) => item.id === input.materialId);
     if (!material) return undefined;
     const unitPrice = input.unitPrice ?? material.prices[0]?.rate ?? '0.00';
+    const amount = money(Math.round(quantity * toCents(unitPrice)));
     return {
       ...base,
       kind: 'inventory_item',
@@ -106,11 +118,13 @@ export function buildOrderItem(store: DemoStore, order: Order, input: OrderItemI
       quantity: decimal(quantity),
       unit: material.unit,
       unitPrice,
-      amount: money(Math.round(quantity * toCents(unitPrice))),
+      baseAmount: amount,
+      amount,
       sourceMaterialId: material.id,
     };
   }
   const unitPrice = input.unitPrice ?? '0.00';
+  const amount = money(Math.round(quantity * toCents(unitPrice)));
   return {
     ...base,
     kind: 'manual',
@@ -118,7 +132,8 @@ export function buildOrderItem(store: DemoStore, order: Order, input: OrderItemI
     quantity: decimal(quantity),
     unit: input.unit ?? 'pc',
     unitPrice,
-    amount: money(Math.round(quantity * toCents(unitPrice))),
+    baseAmount: amount,
+    amount,
   };
 }
 

@@ -830,9 +830,10 @@ func (q *Queries) RestorePasswordIdentity(ctx context.Context, id uuid.UUID) err
 }
 
 const revokeSessionsForAccount = `-- name: RevokeSessionsForAccount :exec
+WITH ended_push AS (DELETE FROM push_subscriptions p WHERE p.account_id = $2)
 UPDATE sessions
 SET revoked_at = COALESCE(revoked_at, now()), revocation_reason = COALESCE(revocation_reason, $1)
-WHERE account_id = $2 AND revoked_at IS NULL
+WHERE sessions.account_id = $2 AND revoked_at IS NULL
 `
 
 type RevokeSessionsForAccountParams struct {
@@ -953,7 +954,7 @@ ON CONFLICT (account_id, kind) DO UPDATE SET
     expires_at = EXCLUDED.expires_at, used_at = NULL, cancelled_at = NULL,
     delivery_status = 'pending', delivery_attempted_at = NULL,
     delivery_failure_code = NULL, created_at = now()
-RETURNING id, kind, account_id, auth_identity_id, code_digest, delivery_address, attempt_count, created_by_account_id, expires_at, used_at, cancelled_at, delivery_status, delivery_attempted_at, delivery_failure_code, created_at
+RETURNING id, kind, account_id, auth_identity_id, code_digest, delivery_address, attempt_count, created_by_account_id, expires_at, used_at, cancelled_at, delivery_status, delivery_attempted_at, delivery_failure_code, created_at, request_digest, request_device, approved_at
 `
 
 type UpsertAuthChallengeParams struct {
@@ -995,6 +996,9 @@ func (q *Queries) UpsertAuthChallenge(ctx context.Context, arg UpsertAuthChallen
 		&i.DeliveryAttemptedAt,
 		&i.DeliveryFailureCode,
 		&i.CreatedAt,
+		&i.RequestDigest,
+		&i.RequestDevice,
+		&i.ApprovedAt,
 	)
 	return i, err
 }

@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { PermissionId, type Visit } from '../../api/generated/models';
@@ -48,37 +48,58 @@ function serve(permissions: PermissionId[]) {
   return requested;
 }
 
-describe('Attendance files column', () => {
-  it('counts the uploaded files and lists them with Download for people holding visit_files.read', async () => {
+describe('Uploaded files on the attendance page', () => {
+  it('counts them in the list and offers them for download to people holding visit_files.read', async () => {
     serve([PermissionId.attendanceread, PermissionId.visit_filesread]);
     const user = userEvent.setup();
     renderRoute(<App />, '/attendance');
 
-    expect(await screen.findByRole('columnheader', { name: 'Files' })).toBeInTheDocument();
     const row = (await screen.findByText('Grace Hopper')).closest('tr') as HTMLElement;
-    expect(await within(row).findByText('1')).toBeInTheDocument();
-    await user.click(within(row).getByRole('button', { name: 'Show files of Grace Hopper' }));
+    expect(await within(row).findByText('1 file')).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: /Grace Hopper/ }));
 
     const files = await screen.findByRole('list', { name: 'Files of Grace Hopper' });
     expect(within(files).getByText('rocket.stl')).toBeInTheDocument();
     expect(within(files).getByText(/3\.5 MB/)).toBeInTheDocument();
-    expect(within(files).getByRole('link', { name: 'Download' })).toHaveAttribute(
+    expect(within(files).getByRole('link', { name: 'Download rocket.stl' })).toHaveAttribute(
       'href',
       `/api/v1/visit-files/${fileId}/content`,
     );
   });
 
-  it('has no Files column and asks for no files without the permission', async () => {
+  it('asks for no files without the permission', async () => {
     const requested = serve([PermissionId.attendanceread]);
     renderRoute(<App />, '/attendance');
 
     expect(await screen.findByText('Grace Hopper')).toBeInTheDocument();
-    expect(screen.queryByRole('columnheader', { name: 'Files' })).not.toBeInTheDocument();
+    expect(screen.queryByText('1 file')).not.toBeInTheDocument();
     expect(requested.files).toBe(0);
   });
 
-  it('shows the files as unknown, not as 0, when they cannot be loaded', async () => {
-    serve([PermissionId.attendanceread, PermissionId.visit_filesread]);
+  it('asks before a check-out that deletes files and names them', async () => {
+    serve([PermissionId.attendanceread, PermissionId.attendanceassist, PermissionId.visit_filesread]);
+    let checkedOut = false;
+    server.use(
+      http.post('*/api/v1/visits/:visitId/check-out', () => {
+        checkedOut = true;
+        return HttpResponse.json({ ...visit, status: 'checked_out' });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, '/attendance');
+
+    expect(await screen.findByText('1 file')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check out Grace Hopper' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Check out Grace Hopper?' });
+    expect(within(dialog).getByText('1 file will be deleted: rocket.stl.')).toBeInTheDocument();
+    expect(checkedOut).toBe(false);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Check out' }));
+    await waitFor(() => expect(checkedOut).toBe(true));
+  });
+
+  it('says that the files are unknown and still asks when they cannot be loaded', async () => {
+    serve([PermissionId.attendanceread, PermissionId.attendanceassist, PermissionId.visit_filesread]);
     server.use(
       http.get('*/api/v1/visit-files', () =>
         HttpResponse.json(
@@ -93,12 +114,8 @@ describe('Attendance files column', () => {
     expect(
       await screen.findByText('Uploaded files could not be loaded', undefined, { timeout: 5_000 }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: 'Files' })).toBeInTheDocument();
-    const row = (await screen.findByText('Grace Hopper')).closest('tr') as HTMLElement;
-    expect(within(row).getByText('Files unknown')).toBeInTheDocument();
-    expect(within(row).queryByText('0')).not.toBeInTheDocument();
-    await user.click(within(row).getByRole('button', { name: 'Show files of Grace Hopper' }));
-    expect(await screen.findByText('Files could not be loaded.')).toBeInTheDocument();
-    expect(screen.queryByText('No files.')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Check out Grace Hopper' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Check out Grace Hopper?' });
+    expect(within(dialog).getByText(/Files they uploaded during this visit will be deleted/)).toBeInTheDocument();
   });
 });

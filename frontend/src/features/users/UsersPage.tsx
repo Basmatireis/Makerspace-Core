@@ -7,9 +7,7 @@ import {
   InlineNotification,
   ListItem,
   UnorderedList,
-  Pagination,
   Stack,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -22,14 +20,17 @@ import {
   TableToolbarContent,
   TableToolbarSearch,
 } from '@carbon/react';
+import { ListPagination } from '../../app/components/ListPagination';
+import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { Add, UserRole } from '@carbon/icons-react';
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ListPeopleSort, type Person } from '../../api/generated/models';
 import { getPersonMakerspaceStatus } from '../../api/generated/people/people';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { canManageRoleMembership, hasPermission, PermissionId } from '../auth/permissions';
 import { fullRoleCatalogOptions } from '../roles/queries';
@@ -41,7 +42,6 @@ import {
   EMPTY_PEOPLE,
   formatLabRulesStatus,
   LAB_RULES_STATUS_OPTIONS,
-  PAGE_SIZES,
   positiveInteger,
 } from './people/peopleList';
 import { useBatchPeopleActions } from './people/useBatchPeopleActions';
@@ -254,8 +254,8 @@ export function UsersPage() {
   };
 
   return (
-    <PageShell title="People" breadcrumbs={[{ label: 'Directory' }, { label: 'People' }]} width="wide">
-      {peopleQuery.isPending && <InlineLoadingState label="Loading people" />}
+    <PageShell title="People" width="wide">
+      {peopleQuery.isPending && <LoadingSkeleton kind="table" label="Loading people" />}
       {peopleQuery.isError && (
         <ErrorState
           title="Unable to load people"
@@ -310,7 +310,7 @@ export function UsersPage() {
               .filter((person): person is Person => Boolean(person));
 
             return (
-              <TableContainer className="people-table-container">
+              <TableContainer className="people-table-container list-table">
                 <TableToolbar className="people-table-toolbar" aria-label="People table toolbar">
                   {canBatchManage && (
                     <PeopleBatchActions
@@ -330,6 +330,7 @@ export function UsersPage() {
                   )}
                   <TableToolbarContent>
                     <TableToolbarSearch
+                      persistent
                       id="people-search"
                       labelText="Search people"
                       placeholder="Search people"
@@ -347,19 +348,19 @@ export function UsersPage() {
                         onReset={clearFilters}
                       />
                     )}
+                    {mayViewSupervisorStaffing && (
+                      <Button kind="ghost" renderIcon={UserRole} onClick={() => void navigate('/people/staffing')}>
+                        Members
+                      </Button>
+                    )}
                     {mayCreate && (
                       <Button kind="primary" renderIcon={Add} onClick={() => void navigate('/people/new')}>
                         Add person
                       </Button>
                     )}
-                    {mayViewSupervisorStaffing && (
-                      <Button kind="tertiary" renderIcon={UserRole} onClick={() => void navigate('/people/staffing')}>
-                        Members
-                      </Button>
-                    )}
                   </TableToolbarContent>
                 </TableToolbar>
-                <Table {...getTableProps()}>
+                <StickyHeadTable {...getTableProps()}>
                   <TableHead>
                     <TableRow>
                       {canBatchManage && <TableSelectAll {...getSelectionProps()} />}
@@ -397,7 +398,9 @@ export function UsersPage() {
                                 ? 'people-table__avatar-cell'
                                 : cell.info.header === 'status'
                                   ? 'people-table__status-column'
-                                  : undefined
+                                  : cell.info.header === 'name'
+                                    ? 'list-name'
+                                    : undefined
                             }
                           >
                             <PeopleCell
@@ -418,7 +421,7 @@ export function UsersPage() {
                       </TableRow>
                     ))}
                   </TableBody>
-                </Table>
+                </StickyHeadTable>
                 {rows.length === 0 && (
                   <div className="empty-state">
                     <h2>No people found</h2>
@@ -429,11 +432,10 @@ export function UsersPage() {
                     </p>
                   </div>
                 )}
-                <Pagination
+                <ListPagination
                   page={peopleQuery.data.page}
                   pageSize={peopleQuery.data.pageSize}
                   totalItems={peopleQuery.data.total}
-                  pageSizes={PAGE_SIZES}
                   onChange={({ page: nextPage, pageSize: nextPageSize }) => {
                     const next = new URLSearchParams(searchParams);
                     next.set('page', String(nextPage));

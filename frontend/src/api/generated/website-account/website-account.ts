@@ -19,6 +19,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
+  ApproveWebsiteSignInLinkRequest,
+  CreateWebsiteEventSessionRequest,
   CreateWebsiteSessionRequest,
   ListWebsiteAccountJobsParams,
   UUIDv7,
@@ -30,7 +32,10 @@ import type {
   WebsiteAccountJobList,
   WebsiteAccountProfile,
   WebsiteSession,
-  WebsiteSignInLinkRequest
+  WebsiteSignInLink,
+  WebsiteSignInLinkLookup,
+  WebsiteSignInLinkRequest,
+  WebsiteSignInRequest
 } from '../models';
 
 import { apiFetch } from '../../http-client';
@@ -64,17 +69,65 @@ export const getRequestWebsiteSignInLinkUrl = () => {
 }
 
 /**
- * For the server of the website. Answers 202 for every address, known or not. An enabled account gets a mail with a link to `<address>/account/sign-in#token=<token>` at the registered address of the website. The link works once and for 15 minutes; a new one replaces it. At most five mails per address within 15 minutes.
+ * For the server of the website. Answers 202 for every address, known or not. An enabled account gets a mail with a link to `<address>/account/sign-in#token=<token>` at the registered address of the website. The link works once and for 15 minutes; a new one replaces it. At most five mails per address within 15 minutes. The browser that asked is signed in with `requestToken` once the link was approved, on whatever device; every address gets one, also without an account.
  * @summary Mail a visitor a link to sign in on the website
  */
-export const requestWebsiteSignInLink = async (websiteSignInLinkRequest: WebsiteSignInLinkRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+export const requestWebsiteSignInLink = async (websiteSignInLinkRequest: WebsiteSignInLinkRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteSignInRequest> => {
 
-  return apiFetch<void>(getRequestWebsiteSignInLinkUrl(),
+  return apiFetch<WebsiteSignInRequest>(getRequestWebsiteSignInLinkUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(websiteSignInLinkRequest)
+  }
+);}
+
+
+export const getReadWebsiteSignInLinkUrl = () => {
+
+
+
+
+  return `/api/v1/website-account/sign-in-links/lookup`
+}
+
+/**
+ * For the server of the website. Tells which device asked for the link and when, without using it up. A link that cannot be used answers 401 `invalid_credentials`.
+ * @summary Who asked for a link
+ */
+export const readWebsiteSignInLink = async (websiteSignInLinkLookup: WebsiteSignInLinkLookup, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteSignInLink> => {
+
+  return apiFetch<WebsiteSignInLink>(getReadWebsiteSignInLinkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(websiteSignInLinkLookup)
+  }
+);}
+
+
+export const getApproveWebsiteSignInLinkUrl = () => {
+
+
+
+
+  return `/api/v1/website-account/sign-in-links/approve`
+}
+
+/**
+ * For the server of the website. Call it only after the visitor confirmed with a press, never when the link is opened: mail scanners open links too, and somebody else may have asked for it. Approving again changes nothing. A link that cannot be used answers 401 `invalid_credentials`.
+ * @summary Let the browser that asked for the link sign in
+ */
+export const approveWebsiteSignInLink = async (approveWebsiteSignInLinkRequest: ApproveWebsiteSignInLinkRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getApproveWebsiteSignInLinkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(approveWebsiteSignInLinkRequest)
   }
 );}
 
@@ -88,8 +141,8 @@ export const getCreateWebsiteSessionUrl = () => {
 }
 
 /**
- * For the server of the website. Every token that cannot be used answers 401 `invalid_credentials`. The session is only for the website and only reaches what is the visitor's own, whatever permissions the account has, and so asks for no second factor. The server keeps its token and never hands it to the browser.
- * @summary Sign a visitor in with the token of the link
+ * For the server of the website. Takes either the `token` of the link, which signs in the browser that opened it, or the `requestToken` of the browser that asked, which works once the link was approved. Every token that cannot be used, or not yet, answers 401 `invalid_credentials`. The session is only for the website and only reaches what is the visitor's own, whatever permissions the account has, and so asks for no second factor. The server keeps its token and never hands it to the browser.
+ * @summary Sign a visitor in with a link
  */
 export const createWebsiteSession = async (createWebsiteSessionRequest: CreateWebsiteSessionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteSession> => {
 
@@ -250,6 +303,31 @@ export const cancelWebsiteAccountEventSignup = async (signupId: UUIDv7, options?
     method: 'POST'
 
 
+  }
+);}
+
+
+export const getCreateWebsiteEventSessionUrl = (publicId: string,) => {
+
+
+
+
+  return `/api/v1/website-account/events/${publicId}/sessions`
+}
+
+/**
+ * For the server of the website. The code that confirms an address for a signup (`/public/events/{publicId}/email-codes`) also signs in the account with this login email, so that the signup is made with the account. 201 uses up the code and links the signups made for this event with the address, but without an account, to the account. 204 means the code is right but no account can sign in with the address; the code stays valid for a signup without an account. A wrong code is 422 `email_code_invalid` whether or not there is an account. The session is that of `/website-account/sessions`.
+ * @summary Sign a visitor in with the code of an event signup
+ */
+export const createWebsiteEventSession = async (publicId: string,
+    createWebsiteEventSessionRequest: CreateWebsiteEventSessionRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WebsiteSession | void> => {
+
+  return apiFetch<WebsiteSession | void>(getCreateWebsiteEventSessionUrl(publicId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createWebsiteEventSessionRequest)
   }
 );}
 

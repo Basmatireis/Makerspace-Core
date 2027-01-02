@@ -14,8 +14,8 @@ SELECT * FROM order_operations WHERE operation_key=$1;
 INSERT INTO order_operations(id,operation_key,kind,request_fingerprint,actor_account_id,order_id,payment_id,request_id)
 VALUES($1,$2,$3,$4,$5,$6,$7,$8);
 -- name: CreateOrder :one
-INSERT INTO orders(id,reference,customer_kind,customer_person_id,customer_organization_id,created_by_account_id,replaces_order_id,replaces_order_reference)
-VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *;
+INSERT INTO orders(id,reference,customer_kind,customer_person_id,customer_organization_id,created_by_account_id,replaces_order_id,replaces_order_reference,pricing_group_id,change_kind,change_value,change_reason)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *;
 -- name: GetOrder :one
 SELECT * FROM orders WHERE id=$1;
 -- name: LockOrder :one
@@ -64,8 +64,15 @@ SELECT i.*,j.version AS current_job_version,j.billing_revision AS current_billin
 -- name: GetItem :one
 SELECT * FROM order_items WHERE id=$1 AND order_id=$2;
 -- name: InsertItem :one
-INSERT INTO order_items(id,order_id,position,kind,description,quantity,unit,unit_price,amount,source_machine_job_id,source_job_version,source_billing_revision,machine_job_snapshot,created_by_account_id,source_material_id)
-VALUES($1,$2,(SELECT COALESCE(max(position),0)+1 FROM order_items WHERE order_id=$2),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *;
+INSERT INTO order_items(id,order_id,position,kind,description,quantity,unit,unit_price,amount,source_machine_job_id,source_job_version,source_billing_revision,machine_job_snapshot,created_by_account_id,source_material_id,change_kind,change_value,change_reason)
+VALUES($1,$2,(SELECT COALESCE(max(position),0)+1 FROM order_items WHERE order_id=$2),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *;
+-- name: SetItemPrice :exec
+-- Stores a new price of a draft item: the price itself, the evidence it comes from, and the change with its amount.
+UPDATE order_items SET unit_price=$2,amount=$3,change_kind=$4,change_value=$5,change_reason=$6,source_job_version=$7,source_billing_revision=$8,machine_job_snapshot=$9 WHERE id=$1;
+-- name: SetOrderPriceChange :exec
+UPDATE orders SET change_kind=$2,change_value=$3,change_reason=$4,version=version+1,updated_at=now() WHERE id=$1;
+-- name: SetOrderPricingGroup :one
+UPDATE orders SET pricing_group_id=$2,version=version+1,updated_at=now() WHERE id=$1 RETURNING *;
 -- name: RemoveItem :exec
 UPDATE order_items SET removed_at=now(),removed_by_account_id=$2 WHERE id=$1;
 -- name: ClaimJob :exec
@@ -75,7 +82,7 @@ DELETE FROM order_job_claims WHERE order_item_id=$1;
 -- name: ReleaseOrderClaims :exec
 DELETE FROM order_job_claims WHERE order_item_id IN (SELECT id FROM order_items WHERE order_id=$1);
 -- name: GetJobClaim :one
-SELECT o.id AS order_id,i.id AS order_item_id,o.reference,i.source_job_version,i.source_billing_revision,j.version AS current_job_version,j.billing_revision AS current_billing_revision FROM order_job_claims c JOIN order_items i ON i.id=c.order_item_id JOIN orders o ON o.id=i.order_id JOIN machine_jobs j ON j.id=c.machine_job_id WHERE c.machine_job_id=$1;
+SELECT o.id AS order_id,i.id AS order_item_id,o.reference,i.amount,i.change_kind,i.change_value,i.change_reason,i.source_job_version,i.source_billing_revision,j.version AS current_job_version,j.billing_revision AS current_billing_revision FROM order_job_claims c JOIN order_items i ON i.id=c.order_item_id JOIN orders o ON o.id=i.order_id JOIN machine_jobs j ON j.id=c.machine_job_id WHERE c.machine_job_id=$1;
 -- name: InsertAdjustment :exec
 INSERT INTO order_adjustments(id,reference,order_id,order_reference,kind,currency,amount,reason,actor_account_id) VALUES($1,$2,$3,$4,'full_reversal','EUR',$5,$6,$7);
 -- name: InsertAdjustmentItems :exec
@@ -261,7 +268,8 @@ WHERE o.customer_person_id = sqlc.arg(person_id)
   AND (o.status = 'finalized' OR (o.status = 'draft' AND o.replaces_order_reference IS NULL))
   AND NOT EXISTS (SELECT 1 FROM external_invoice_requests r WHERE r.order_id = o.id AND r.state <> 'cancelled')
   AND (CASE WHEN o.status = 'draft'
-      THEN COALESCE((SELECT sum(i.amount) FROM order_items i WHERE i.order_id = o.id AND i.removed_at IS NULL), 0)
+      THEN COALESCE(price_after_change((SELECT sum(i.amount) FROM order_items i WHERE i.order_id = o.id AND i.removed_at IS NULL),
+          o.change_kind, o.change_value), 0)
       ELSE o.total_amount END)
       - COALESCE((SELECT sum(a.amount) FROM order_adjustments a WHERE a.order_id = o.id), 0)
       - COALESCE((SELECT sum(pa.amount) FROM payment_allocations pa WHERE pa.order_id = o.id), 0) > 0

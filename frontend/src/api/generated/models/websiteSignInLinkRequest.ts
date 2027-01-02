@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { EventMailLanguage } from './eventMailLanguage';
 
 export interface WebsiteSignInLinkRequest {
   /**
@@ -25,4 +26,13 @@ export interface WebsiteSignInLinkRequest {
      * @maxLength 254
      */
   email: string;
+  /**
+     * Browser and system that ask, such as `Firefox, Windows`. Shown in the mail and to whoever opens the link.
+     * @minLength 1
+     * @maxLength 80
+     * @pattern ^[A-Za-z0-9 ,.()-]+$
+     */
+  device?: string;
+  /** Language of the mail. */
+  language?: EventMailLanguage;
 }

@@ -61,3 +61,38 @@ WHERE a.person_id = sqlc.arg(person_id)::uuid
   AND e.status <> 'draft'
   AND s.ends_at >= sqlc.arg(since)
 ORDER BY s.starts_at, s.id;
+
+-- name: ListCalendarFeedRegistrations :many
+-- What the person attends, by an active registration, and that ended no earlier than since: the programme item or shift
+-- it is for, or every programme item of the event. Each appears once, also with registrations for the event and for one
+-- of its items. Draft events are not shown, nor are shifts the person helps in, which ListCalendarFeedShifts has.
+WITH own AS (
+    SELECT ea.event_id, at.session_id, at.shift_id
+    FROM event_attendees ea
+    JOIN event_attendance at ON at.id = ea.attendance_id
+    WHERE ea.person_id = sqlc.arg(person_id)::uuid AND ea.status = 'active'
+), items AS (
+    SELECT es.id, es.event_id, es.name, es.location, es.starts_at, es.ends_at, es.status, es.version, es.updated_at
+    FROM event_sessions es
+    WHERE EXISTS (
+        SELECT 1 FROM own
+        WHERE own.event_id = es.event_id AND own.shift_id IS NULL
+          AND (own.session_id IS NULL OR own.session_id = es.id))
+    UNION ALL
+    SELECT s.id, s.event_id, s.name, se.location, s.starts_at, s.ends_at, s.status, s.version, s.updated_at
+    FROM event_shifts s
+    LEFT JOIN event_sessions se ON se.id = s.session_id
+    WHERE s.id IN (SELECT shift_id FROM own)
+      AND NOT EXISTS (
+          SELECT 1 FROM event_shift_assignments a
+          WHERE a.shift_id = s.id AND a.person_id = sqlc.arg(person_id)::uuid AND a.status = 'active')
+)
+SELECT i.id, COALESCE(i.name, '')::text AS item_name, i.starts_at::timestamptz AS starts_at,
+       i.ends_at::timestamptz AS ends_at, i.status::text AS item_status, i.version::bigint AS item_version,
+       i.updated_at::timestamptz AS item_updated_at,
+       e.name AS event_name, e.status AS event_status, e.version AS event_version, e.updated_at AS event_updated_at,
+       COALESCE(NULLIF(btrim(i.location), ''), NULLIF(btrim(e.location), ''), '')::text AS location
+FROM items i
+JOIN events e ON e.id = i.event_id
+WHERE e.status <> 'draft' AND i.ends_at >= sqlc.arg(since)::timestamptz
+ORDER BY i.starts_at, i.id;

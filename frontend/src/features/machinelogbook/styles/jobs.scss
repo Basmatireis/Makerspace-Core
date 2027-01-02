@@ -104,6 +104,34 @@
   background: var(--cds-layer-accent);
 }
 
+// The head of the run has no fourth line: its status is in the table of runs.
+.mj-run-properties .detail-panel__lines {
+  grid-template-rows: 1.75rem 1.125rem 1rem;
+}
+
+.mj-run-properties .detail-panel__helper {
+  display: none;
+}
+
+// On a narrow panel (phone, small laptop) Open run gives up its arrow, so the run number stays readable beside it.
+.mj-run-properties {
+  container-type: inline-size;
+}
+
+@container (max-width: 26rem) {
+  .mj-run-properties__actions.mj-inline {
+    gap: 0;
+  }
+
+  .mj-run-properties__actions .cds--btn--tertiary {
+    padding-inline: $spacing-04;
+  }
+
+  .mj-run-properties__actions .cds--btn--tertiary .cds--btn__icon {
+    display: none;
+  }
+}
+
 // The selected run next to the runs table: its media run edge to edge, the caption and count keep the panel's inset.
 .mj-run-properties .jobs-media__caption,
 .mj-run-properties .jobs-media__count {

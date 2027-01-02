@@ -30,6 +30,8 @@ type Querier interface {
 	CountOrganizationMemberships(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
 	CountPendingState(ctx context.Context, subjectAccount uuid.UUID) (int64, error)
 	CountPrivacyRecords(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
+	CountPushDevices(ctx context.Context, subjectAccount uuid.UUID) (int64, error)
+	CountRoomAccess(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
 	CountScimMappings(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
 	CountSessions(ctx context.Context, subjectAccount uuid.UUID) (int64, error)
 	CountStaffingExcusals(ctx context.Context, subjectPerson uuid.UUID) (int64, error)
@@ -71,6 +73,8 @@ type Querier interface {
 	// (digests, ciphertexts, tokens) are never selected.
 	ExportPersonIdentity(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	ExportPrivacyRecords(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
+	ExportPushDevices(ctx context.Context, subjectAccount uuid.UUID) ([]byte, error)
+	ExportRoomAccess(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	ExportScimMappings(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	ExportSessions(ctx context.Context, subjectAccount uuid.UUID) ([]byte, error)
 	ExportStaffingExcusals(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
@@ -82,7 +86,7 @@ type Querier interface {
 	// not the reasons other people gave when declining).
 	ExportWorkingGroupFinances(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	ExportWorkingGroupMemberships(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
-	// The subject's own tickets (text only when they wrote them), assignments, to-dos, comments, pinboard notes and status notes. Follows name only the group and the time: the ticket text
+	// The subject's own tickets (text only when they wrote them), assignments, to-dos, comments, pinboard notes, status notes and machine maintenance. Follows name only the group and the time: the ticket text
 	// belongs to its author.
 	ExportWorkingGroupTasks(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error)
 	GetProcessingActivity(ctx context.Context, id uuid.UUID) (PrivacyProcessingActivity, error)

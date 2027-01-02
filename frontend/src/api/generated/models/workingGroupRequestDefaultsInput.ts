@@ -23,11 +23,19 @@ import type { WorkingGroupProjectUnitKind } from './workingGroupProjectUnitKind'
 
 export interface WorkingGroupRequestDefaultsInput {
   unitKind: WorkingGroupProjectUnitKind;
-  /** @maxLength 120 */
+  /**
+     * Stands on every form for HTU, whatever the working group.
+     * @minLength 1
+     * @maxLength 120
+     */
   unitName: string;
-  addGroupName: boolean;
   /** A person who holds `working_group_finances.manage` (422 otherwise). */
   responsiblePersonId?: UUIDv7 | null;
   /** @maxLength 80 */
   place: string;
+  /**
+     * Gets the awareness concepts besides the wiRef address; empty: nobody else.
+     * @maxLength 200
+     */
+  awarenessEmail?: string;
 }

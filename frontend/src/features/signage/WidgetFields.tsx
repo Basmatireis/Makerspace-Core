@@ -1,7 +1,4 @@
 import {
-  ContainedList,
-  ContainedListItem,
-  IconButton,
   InlineNotification,
   Link as CarbonLink,
   MultiSelect,
@@ -14,14 +11,8 @@ import {
   TextInput,
   Toggle,
 } from '@carbon/react';
-import { ArrowDown, ArrowUp, TrashCan } from '@carbon/icons-react';
 import { Link } from 'react-router-dom';
-import type {
-  SignageAnnouncementTemplate,
-  SignageAsset,
-  SignageClockWidget,
-  SignageWidget,
-} from '../../api/generated/models';
+import type { MediaItem, SignageClockWidget, SignageWidget } from '../../api/generated/models';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { machineLogbookPaths } from '../machinelogbook/shared/paths';
@@ -30,9 +21,11 @@ import { FitField } from './components';
 import { ListFields } from './ListFields';
 import type { MachineOption } from './preview';
 import { CodeArea, FormatSelect, RichTextAdvanced } from './RichTextFields';
-import { MediaPicker } from './MediaPicker';
+import { SlideshowFields } from './SlideshowFields';
+import { MediaPicker } from '../media/MediaPicker';
 import { PosterFields } from './PosterFields';
 import { TimelapseFields } from './TimelapseFields';
+import { WorkshopFields } from './WorkshopFields';
 import { WidgetColorFields } from './WidgetColorFields';
 import { clampInt, formatOf, LIMITS, widgetError, withRichText } from './widgets';
 
@@ -66,8 +59,7 @@ function NoCameraNote() {
 
 type Props = {
   widget: SignageWidget;
-  assets: readonly SignageAsset[];
-  templates: readonly SignageAnnouncementTemplate[];
+  assets: readonly MediaItem[];
   /** Machines from the signage picker endpoint. */
   machines: readonly MachineOption[];
   /** False while the machine list is still loading (the "no camera" note waits for it). Defaults to true. */
@@ -87,15 +79,7 @@ export function WidgetFields(props: Props) {
   );
 }
 
-function TypeFields({
-  widget,
-  assets,
-  templates,
-  machines,
-  machinesKnown = true,
-  outsideDisplays = [],
-  onChange,
-}: Props) {
+function TypeFields({ widget, assets, machines, machinesKnown = true, outsideDisplays = [], onChange }: Props) {
   const error = widgetError(widget);
   const fieldError = error ? (
     <InlineNotification kind="error" lowContrast hideCloseButton title="Not saved" subtitle={error} />
@@ -147,75 +131,8 @@ function TypeFields({
           <p className="sg-secondary">Videos always play muted and in a loop.</p>
         </>
       );
-    case 'slideshow': {
-      const move = (index: number, direction: -1 | 1) => {
-        const next = [...widget.mediaIds];
-        [next[index], next[index + direction]] = [next[index + direction], next[index]];
-        onChange({ ...widget, mediaIds: next });
-      };
-      return (
-        <>
-          <ContainedList label="Slides" kind="on-page" isInset>
-            {widget.mediaIds.length === 0 && <ContainedListItem>No slides yet</ContainedListItem>}
-            {widget.mediaIds.map((mediaId, index) => (
-              <ContainedListItem key={`${mediaId}-${index}`}>
-                <div className="sg-slide-row">
-                  <span className="sg-slide-row__name">
-                    {assets.find((item) => item.id === mediaId)?.name ?? 'Removed media'}
-                  </span>
-                  <IconButton
-                    label="Move up"
-                    kind="ghost"
-                    size="sm"
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
-                  >
-                    <ArrowUp />
-                  </IconButton>
-                  <IconButton
-                    label="Move down"
-                    kind="ghost"
-                    size="sm"
-                    disabled={index === widget.mediaIds.length - 1}
-                    onClick={() => move(index, 1)}
-                  >
-                    <ArrowDown />
-                  </IconButton>
-                  <IconButton
-                    label="Remove slide"
-                    kind="ghost"
-                    size="sm"
-                    onClick={() => onChange({ ...widget, mediaIds: widget.mediaIds.filter((_, at) => at !== index) })}
-                  >
-                    <TrashCan />
-                  </IconButton>
-                </div>
-              </ContainedListItem>
-            ))}
-          </ContainedList>
-          <MediaPicker
-            id="wf-slide-add"
-            labelText="Add slide"
-            kind="image"
-            value={null}
-            onChange={(mediaId) => {
-              if (mediaId) onChange({ ...widget, mediaIds: [...widget.mediaIds, mediaId] });
-            }}
-          />
-          <NumberInput
-            id="wf-seconds"
-            label="Seconds per slide"
-            min={3}
-            max={3600}
-            value={widget.seconds}
-            onChange={(_, { value }) => {
-              const next = clampInt(value, 3, 3600);
-              if (next !== null) onChange({ ...widget, seconds: next });
-            }}
-          />
-        </>
-      );
-    }
+    case 'slideshow':
+      return <SlideshowFields widget={widget} onChange={onChange} />;
     case 'text':
       return (
         <>
@@ -463,23 +380,11 @@ function TypeFields({
       );
     case 'poster':
       return <PosterFields widget={widget} assets={assets} machines={machines} onChange={onChange} />;
+    case 'workshop':
+      return <WorkshopFields widget={widget} machines={machines} onChange={onChange} />;
     case 'announcement':
       return (
         <>
-          <MultiSelect<Option>
-            id="wf-ann-templates"
-            titleText="Show announcements from"
-            label="All templates"
-            items={templates.map((item) => ({ id: item.id, label: item.name }))}
-            itemToString={(item) => item?.label ?? ''}
-            initialSelectedItems={templates
-              .filter((item) => widget.templateIds.includes(item.id))
-              .map((item) => ({ id: item.id, label: item.name }))}
-            helperText="Leave empty to show every announcement that targets the display."
-            onChange={({ selectedItems }) =>
-              onChange({ ...widget, templateIds: (selectedItems ?? []).map((item) => item.id) })
-            }
-          />
           <Select
             id="wf-ann-style"
             labelText="Style"

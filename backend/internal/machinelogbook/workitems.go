@@ -180,7 +180,16 @@ func (s *Service) ListWorkItems(
 	if err = s.attachWorkItemAttention(ctx, q, items); err != nil {
 		return nil, 0, err
 	}
-	return items, total, nil
+	return items, total, s.identifyCustomers(ctx, p, items)
+}
+
+// identifyCustomers tells customers with the same name apart, for example where jobs are chosen for their orders.
+func (s *Service) identifyCustomers(ctx context.Context, p authorization.Principal, items []WorkItem) error {
+	customers := make([]*BillingParty, 0, len(items))
+	for _, item := range items {
+		customers = append(customers, item.Customer)
+	}
+	return s.identifyParties(ctx, p, customers, nil)
 }
 
 // attentionWindow bounds the items examined for the "needs attention" list: attention is derived from runs,
@@ -215,7 +224,8 @@ func (s *Service) listWorkItemsNeedingAttention(
 	total := int64(len(flagged))
 	start := min(int(offset), len(flagged))
 	end := min(start+int(limit), len(flagged))
-	return nonNil(flagged[start:end]), total, nil
+	listed := nonNil(flagged[start:end])
+	return listed, total, s.identifyCustomers(ctx, p, listed)
 }
 
 // attachConsumption fills the consumption summary of the listed items.

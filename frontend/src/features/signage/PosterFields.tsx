@@ -16,13 +16,14 @@ import {
 import { ArrowDown, ArrowUp, TrashCan } from '@carbon/icons-react';
 import type { ReactNode } from 'react';
 import type {
-  SignageAsset,
+  MediaItem,
   SignagePosterSceneKind,
   SignagePosterText,
   SignagePosterWidget,
 } from '../../api/generated/models';
-import { ColorFieldRow, ColorPicker } from '../../app/ColorPicker';
-import { MediaPicker } from './MediaPicker';
+import { MediaPicker } from '../media/MediaPicker';
+import { FolderOrSingle } from './FolderOrSingle';
+import { AppearanceFields, BrandFields } from './LookFields';
 import {
   POSTER_DRAWING_LABELS,
   POSTER_DRAWINGS,
@@ -37,17 +38,12 @@ import { clampInt } from './widgets';
 type Option = { id: string; label: string };
 type Props = {
   widget: SignagePosterWidget;
-  assets: readonly SignageAsset[];
+  assets: readonly MediaItem[];
   machines: readonly MachineOption[];
   onChange: (widget: SignagePosterWidget) => void;
 };
 type SectionProps = Pick<Props, 'widget' | 'onChange'>;
 
-const COLORS = [
-  { key: 'primary', label: 'Primary colour' },
-  { key: 'secondary', label: 'Secondary colour' },
-  { key: 'accent', label: 'Accent colour' },
-] as const;
 const LANGUAGES = [
   { key: 'de', label: 'German' },
   { key: 'en', label: 'English' },
@@ -194,9 +190,22 @@ function ScenesSection({ widget, onChange }: SectionProps) {
 
 function PhotosSection({ widget, assets, onChange }: SectionProps & Pick<Props, 'assets'>) {
   const { photos } = widget;
+  const withPhotos = (next: SignagePosterWidget['photos']): SignagePosterWidget => {
+    const single = { ...widget, photos: next };
+    delete single.photoFolderId;
+    return single;
+  };
   return (
-    <>
-      <ContainedList label="Project photos" kind="on-page" isInset>
+    <FolderOrSingle
+      id="wf-poster-photos"
+      legend="Project photos"
+      folderId={widget.photoFolderId}
+      hasSingle={photos.length > 0}
+      note="Their captions in Media appear as the big word."
+      onFolder={(photoFolderId) => onChange({ ...widget, photoFolderId, photos: [] })}
+      onSingle={() => onChange(withPhotos([]))}
+    >
+      <ContainedList label="Photos" kind="on-page" isInset>
         {photos.length === 0 && <ContainedListItem>No photos yet</ContainedListItem>}
         {photos.map((photo, index) => (
           <OrderedItem
@@ -204,15 +213,15 @@ function PhotosSection({ widget, assets, onChange }: SectionProps & Pick<Props, 
             name={assets.find((item) => item.id === photo.mediaId)?.name ?? 'Removed media'}
             index={index}
             count={photos.length}
-            onMove={(direction) => onChange({ ...widget, photos: moved(photos, index, direction) })}
-            onRemove={() => onChange({ ...widget, photos: photos.filter((_, at) => at !== index) })}
+            onMove={(direction) => onChange(withPhotos(moved(photos, index, direction)))}
+            onRemove={() => onChange(withPhotos(photos.filter((_, at) => at !== index)))}
           >
             <TranslatedInput
               id={`wf-poster-photo-${index}`}
               label="Word"
               languages={widget.languages}
               value={photo.caption}
-              onChange={(caption) => onChange({ ...widget, photos: replaced(photos, index, { ...photo, caption }) })}
+              onChange={(caption) => onChange(withPhotos(replaced(photos, index, { ...photo, caption })))}
             />
           </OrderedItem>
         ))}
@@ -225,48 +234,20 @@ function PhotosSection({ widget, assets, onChange }: SectionProps & Pick<Props, 
           value={null}
           helperText="Portrait photos fit best. A visit shows a new photo about every five seconds."
           onChange={(mediaId) => {
-            if (mediaId) onChange({ ...widget, photos: [...photos, { mediaId, caption: { de: '', en: '' } }] });
+            // The word starts as the caption in Media.
+            const caption = assets.find((item) => item.id === mediaId)?.caption ?? { de: '', en: '' };
+            if (mediaId) onChange(withPhotos([...photos, { mediaId, caption: { ...caption } }]));
           }}
         />
       )}
-    </>
+    </FolderOrSingle>
   );
 }
 
 function LookSection({ widget, onChange }: SectionProps) {
   return (
     <>
-      <TextInput
-        id="wf-poster-name"
-        labelText="Name in the column"
-        maxLength={POSTER_LIMITS.name}
-        value={widget.name}
-        onChange={(event) => onChange({ ...widget, name: event.target.value })}
-      />
-      <MediaPicker
-        id="wf-poster-logo"
-        labelText="Logo"
-        kind="image"
-        allowNone
-        helperText="A light logo on a transparent ground looks best on the coloured column."
-        value={widget.logoMediaId}
-        onChange={(logoMediaId) => onChange({ ...widget, logoMediaId })}
-      />
-      {COLORS.map(({ key, label }) => {
-        const setColor = (value: string) => onChange({ ...widget, colors: { ...widget.colors, [key]: value } });
-        return (
-          <ColorFieldRow key={key}>
-            <TextInput
-              id={`wf-poster-color-${key}`}
-              labelText={label}
-              maxLength={7}
-              value={widget.colors[key]}
-              onChange={(event) => setColor(event.target.value.trim().toLowerCase())}
-            />
-            <ColorPicker label={label} value={widget.colors[key]} onChange={setColor} />
-          </ColorFieldRow>
-        );
-      })}
+      <BrandFields widget={widget} onChange={onChange} />
       <RadioButtonGroup
         legendText="Languages"
         name="wf-poster-languages"
@@ -292,28 +273,7 @@ function LookSection({ widget, onChange }: SectionProps) {
           }}
         />
       )}
-      <RadioButtonGroup
-        legendText="Appearance"
-        name="wf-poster-appearance"
-        orientation="vertical"
-        valueSelected={widget.appearance}
-        onChange={(value) => onChange({ ...widget, appearance: value as SignagePosterWidget['appearance'] })}
-      >
-        <RadioButton id="wf-poster-schedule" value="schedule" labelText="Dark at set times" />
-        <RadioButton id="wf-poster-light" value="light" labelText="Always light" />
-        <RadioButton id="wf-poster-dark" value="dark" labelText="Always dark" />
-      </RadioButtonGroup>
-      {widget.appearance === 'schedule' &&
-        (['darkFrom', 'darkUntil'] as const).map((key) => (
-          <TextInput
-            key={key}
-            id={`wf-poster-${key}`}
-            type="time"
-            labelText={key === 'darkFrom' ? 'Dark from' : 'Dark until'}
-            value={widget[key]}
-            onChange={(event) => onChange({ ...widget, [key]: event.target.value })}
-          />
-        ))}
+      <AppearanceFields widget={widget} onChange={onChange} />
     </>
   );
 }

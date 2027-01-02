@@ -25,8 +25,12 @@ export interface WorkingGroupRequestDefaults {
   unitKind: WorkingGroupProjectUnitKind;
   /** @maxLength 120 */
   unitName: string;
-  addGroupName: boolean;
   responsiblePerson?: WorkingGroupPerson | null;
   /** @maxLength 80 */
   place: string;
+  /**
+     * Gets the awareness concepts besides the wiRef address; empty: nobody else.
+     * @maxLength 200
+     */
+  awarenessEmail: string;
 }

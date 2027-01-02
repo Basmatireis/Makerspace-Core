@@ -4,18 +4,20 @@ import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import type { Order, OrderPayment } from '../../api/generated/models';
 import { getOrderReceiptPdf } from '../../api/generated/orders/orders';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { BrandMark } from '../../app/BrandMark';
-import { EmptyState, ErrorState, FullPageLoading } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { PageShell } from '../../app/PageShell';
 import { formatDateTime } from '../../app/dateTime';
 import { useBranding } from '../branding/branding';
 import { saveBlob } from '../configtransfer/helpers';
+import { priceChangeText } from './priceChange';
 import { useNotify } from '../machinelogbook/shared/toasts';
 import { formatQuantity } from '../machinelogbook/shared/format';
 import { formatMoney } from './formatting';
 import { methodLabel } from './labels';
 import { activeItems, canPrintReceipt, customerLabel, receiptPaymentShares } from './logic';
-import { formatCents, sumCents, toCents } from './money';
+import { formatCents, formatSignedCents, toCents } from './money';
 import { orderQuery, paymentQuery } from './queries';
 import './sales.scss';
 import '../machinelogbook/shared/shared.scss';
@@ -28,11 +30,8 @@ import { unitDisplay } from '../machinelogbook/units';
 export function ReceiptPage() {
   const { orderId = '' } = useParams();
   const query = useQuery(orderQuery(orderId));
-  const crumbs = [
-    { label: 'Sales & payments', to: '/orders' },
-    { label: 'Orders', to: '/orders' },
-  ];
-  if (query.isPending) return <FullPageLoading label="Loading receipt" />;
+  const crumbs = [{ label: 'Orders', to: '/orders' }];
+  if (query.isPending) return <PagePlaceholder label="Loading receipt" />;
   if (query.isError)
     return (
       <PageShell title="Receipt" breadcrumbs={crumbs} width="wide">
@@ -53,7 +52,6 @@ function Receipt({ order }: { order: Order }) {
     loaded.flatMap((result) => (result.data ? [[result.data.id, result.data] as const] : [])),
   );
   const crumbs = [
-    { label: 'Sales & payments', to: '/orders' },
     { label: 'Orders', to: '/orders' },
     { label: order.reference, to: `/orders/${order.id}` },
   ];
@@ -150,7 +148,14 @@ function Receipt({ order }: { order: Order }) {
             <TableBody>
               {items.map((item) => (
                 <TableRow key={item.id}>
-                  <TableCell>{item.description}</TableCell>
+                  <TableCell>
+                    {item.description}
+                    {item.change && (
+                      <span className="sales-secondary sales-block">
+                        {formatMoney(item.baseAmount)} · {priceChangeText(item.change)}
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell className="sales-num">
                     {item.kind === 'machine_job'
                       ? '1 job'
@@ -160,17 +165,30 @@ function Receipt({ order }: { order: Order }) {
                   <TableCell className="sales-num">{formatMoney(item.amount)}</TableCell>
                 </TableRow>
               ))}
+              {order.change && (
+                <TableRow>
+                  <TableCell colSpan={3}>
+                    {toCents(order.totalAmount) < toCents(order.itemsAmount)
+                      ? 'Discount on the total'
+                      : 'Extra charge on the total'}{' '}
+                    · {priceChangeText(order.change)}
+                  </TableCell>
+                  <TableCell className="sales-num">
+                    {formatSignedCents(toCents(order.totalAmount) - toCents(order.itemsAmount))}
+                  </TableCell>
+                </TableRow>
+              )}
               <TableRow>
                 <TableCell colSpan={3}>
                   <strong>Total</strong>
                 </TableCell>
                 <TableCell className="sales-num">
-                  <strong>{formatCents(sumCents(items.map((item) => item.amount)))}</strong>
+                  <strong>{formatCents(toCents(order.totalAmount))}</strong>
                 </TableCell>
               </TableRow>
             </TableBody>
           </Table>
-          {toCents(order.netCharge) !== sumCents(items.map((item) => item.amount)) && (
+          {order.netCharge !== order.totalAmount && (
             <p className="sales-receipt__note">Net charge after adjustments: {formatCents(toCents(order.netCharge))}</p>
           )}
           <Table size="sm" aria-label="Payments">

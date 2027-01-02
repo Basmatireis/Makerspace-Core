@@ -1,0 +1,444 @@
+/* The workshop widget (WorkshopWidget.tsx), laid out in fixed pixels on a sheet of 3840 x 1080: two monitors side by
+   side. Type and colours are the poster's (poster.css, posterColors.ts). */
+.ws__sheet {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  display: flex;
+  inline-size: 3840px;
+  block-size: 1080px;
+  transform: translate(-50%, -50%) scale(var(--ws-scale));
+}
+.ws-monitor {
+  position: relative;
+  inline-size: 1920px;
+  block-size: 1080px;
+  overflow: hidden;
+  background: var(--po-ground);
+  color: var(--po-text);
+}
+.ws .po-m {
+  font-size: 28px;
+}
+
+/* Column */
+.ws-column {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 230px;
+  background: var(--po-primary);
+  color: var(--po-on-primary);
+  text-align: center;
+}
+.ws .ws-column__clock {
+  position: absolute;
+  inset-block-start: 36px;
+  inline-size: 100%;
+  font-size: 236px;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.76;
+}
+.ws-column__clock span {
+  display: block;
+}
+.ws-column__clock span + span {
+  margin-block-start: 18px;
+}
+.ws .ws-column__day {
+  position: absolute;
+  inset-block-start: 408px;
+  inline-size: 100%;
+  font-size: 32px;
+  white-space: nowrap;
+}
+/* Vertical text turns the logical directions, so it is placed with physical ones. */
+.ws .ws-column__name {
+  position: absolute;
+  bottom: 176px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 230px;
+  height: 420px;
+  line-height: 230px;
+  transform: rotate(180deg);
+  writing-mode: vertical-rl;
+}
+.ws-column img {
+  position: absolute;
+  inset-block-end: 32px;
+  inset-inline-start: 55px;
+  inline-size: 120px;
+  block-size: 120px;
+  object-fit: contain;
+}
+
+/* Printers */
+.ws-printers {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 230px 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  block-size: 770px;
+}
+.ws-printer {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-inline-end: 6px solid var(--po-ground);
+}
+.ws-printer:last-child {
+  border-inline-end: 0;
+}
+.ws-printer__picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  block-size: 500px;
+  overflow: hidden;
+  background: var(--po-band);
+}
+.ws-printer__picture img {
+  inline-size: 563px;
+  block-size: 500px;
+}
+.ws-printer__picture video {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.ws .ws-printer__live {
+  position: absolute;
+  inset-block-start: 30px;
+  inset-inline-start: 28px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #fff;
+  font-size: 70px;
+  text-shadow: 0 0 18px #0009;
+}
+.ws .ws-printer__live[hidden] {
+  display: none;
+}
+.ws-printer__live::before {
+  content: '';
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 50%;
+  background: var(--po-secondary);
+  animation: po-pulse 2.4s ease-in-out infinite;
+}
+.ws-printer__info {
+  flex: 1;
+  padding: 34px 28px 0;
+}
+.ws-printer__info > div:not(.po-bar) {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.ws .ws-printer__figure {
+  color: var(--po-highlight);
+  font-size: 112px;
+  font-variant-numeric: tabular-nums;
+}
+.ws-printer__info .po-bar {
+  --po-gap: repeating-linear-gradient(90deg, #000 0 9px, #0000 9px 12.6px);
+  inline-size: 504px;
+  max-inline-size: 100%;
+  block-size: 56px;
+  margin: 20px 0 16px;
+}
+.ws-printer__info .po-bar i {
+  inline-size: calc(var(--po-filled) * 12.6px);
+}
+.ws-printer__info .po-bar b {
+  inset-inline-start: calc(var(--po-filled) * 12.6px);
+  inline-size: 12.6px;
+}
+.ws .ws-printer__info > div .po-m {
+  font-size: 25px;
+}
+.ws .ws-printer__line {
+  margin-block-start: 24px;
+}
+
+/* Foot: notice and next open day */
+.ws-foot {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 230px 0;
+  display: flex;
+  block-size: 310px;
+}
+.ws-foot--full {
+  block-size: 1080px;
+}
+.ws-foot > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 24px 36px 22px;
+  white-space: nowrap;
+}
+.ws-next {
+  flex: 1;
+  background: var(--po-accent);
+  color: var(--po-on-accent);
+}
+.po--dark .ws-next {
+  background: var(--po-field);
+  color: #fff;
+}
+.po--dark .ws-next .po-k {
+  color: var(--po-accent);
+}
+.ws-notice {
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 590px;
+  background: var(--po-secondary);
+  color: var(--ws-on-secondary);
+}
+.ws-notice__body {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+.ws-foot--full .ws-notice__body {
+  -webkit-line-clamp: 8;
+}
+
+/* To-dos */
+.ws-todos {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: flex;
+  flex-direction: column;
+  inline-size: 1130px;
+}
+.ws-todos header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  box-sizing: border-box;
+  block-size: 206px;
+  padding: 44px 0 0 48px;
+}
+.ws-todos header .po-k {
+  font-size: 196px;
+}
+.ws-todos header .ws-todos__count {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-inline-size: 176px;
+  block-size: 206px;
+  margin-block-start: -44px;
+  padding: 14px 24px 0;
+  background: var(--po-primary);
+  color: var(--po-on-primary);
+}
+.ws-todos ul {
+  margin: 0;
+  padding: 0;
+  border-block-start: 6px solid var(--po-text);
+  list-style: none;
+}
+.ws-todo {
+  position: relative;
+  display: grid;
+  grid-template-columns: 62px 700px 1fr;
+  align-items: center;
+  column-gap: 32px;
+  box-sizing: border-box;
+  block-size: 124px;
+  padding: 0 30px 0 48px;
+  overflow: hidden;
+  border-block-end: 3px solid var(--po-line);
+  animation: ws-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ws-todo--late {
+  border-color: var(--po-secondary);
+  background: var(--po-secondary);
+  color: var(--ws-on-secondary);
+}
+.ws-todo--today {
+  border-color: var(--po-accent);
+  background: var(--po-accent);
+  color: var(--po-on-accent);
+}
+.ws .ws-todo__title {
+  justify-self: start;
+  max-inline-size: 700px;
+  padding-block-start: 0.06em;
+}
+.ws-todo__title span {
+  background: linear-gradient(currentcolor, currentcolor) 0 46% / 0 9px no-repeat;
+}
+.ws .ws-title--long {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 0.88;
+  white-space: normal;
+}
+.ws .ws-todo__due {
+  line-height: 1.25;
+  text-align: end;
+  white-space: nowrap;
+}
+.ws-todo small {
+  display: block;
+  font-size: 22px;
+  opacity: 0.78;
+}
+.ws-todo__box {
+  box-sizing: border-box;
+  inline-size: 62px;
+  block-size: 62px;
+  border: 7px solid currentcolor;
+}
+.ws-todo__box svg {
+  display: block;
+  inline-size: 100%;
+  fill: none;
+  stroke: currentcolor;
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  stroke-width: 5;
+}
+.ws-todo--done {
+  animation: ws-out 2.6s forwards;
+}
+.ws-todo--done .ws-todo__box svg {
+  animation: ws-tick 0.3s 0.1s forwards;
+}
+.ws-todo--done .ws-todo__title span {
+  animation: ws-strike 0.5s 0.3s forwards;
+}
+@keyframes ws-tick {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ws-strike {
+  to {
+    background-size: 100% 9px;
+  }
+}
+@keyframes ws-in {
+  from {
+    block-size: 0;
+    opacity: 0;
+  }
+}
+@keyframes ws-out {
+  0%,
+  78% {
+    block-size: 124px;
+    opacity: 1;
+  }
+  88% {
+    opacity: 0;
+  }
+  100% {
+    block-size: 0;
+    border-width: 0;
+    opacity: 0;
+  }
+}
+.ws .ws-todos__more {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  block-size: 124px;
+  padding: 8px 0 0 142px;
+  background: var(--po-primary);
+  color: var(--po-on-primary);
+  font-size: 72px;
+}
+.ws-todos--none {
+  justify-content: space-between;
+  background: var(--po-primary);
+  color: var(--po-on-primary);
+}
+.ws .ws-todos--none .po-k {
+  padding: 50px 0 0 48px;
+  font-size: 292px;
+}
+.ws-todos--none canvas {
+  align-self: center;
+}
+
+/* The poster's calendar is 904 wide; here it gets 790 and lower rows. */
+.ws-calendar {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 1130px;
+  box-sizing: border-box;
+  inline-size: 790px;
+  block-size: 1080px;
+  overflow: hidden;
+  border-inline-start: 6px solid var(--po-text);
+}
+.ws-calendar > div {
+  position: relative;
+  inline-size: 904px;
+  block-size: 1236px;
+  transform: scale(0.8738);
+  transform-origin: 0 0;
+}
+.ws-calendar .po-calendar {
+  position: absolute;
+  inset: 0;
+}
+.ws-calendar .po-title {
+  font-size: 178px !important;
+}
+.ws-calendar .po-calendar__grid {
+  grid-template-rows: 54px repeat(4, 245px);
+  block-size: 1034px;
+}
+.ws .ws-calendar .po-calendar__weekday {
+  font-size: 29px;
+}
+.ws .ws-calendar .po-day__number {
+  font-size: 34px;
+}
+.ws .ws-calendar .po-day__today {
+  font-size: 22px;
+}
+.ws-calendar .po-day__hours {
+  inset-block-start: 62px;
+  font-size: 98px !important;
+}
+
+/* The widget stays a whole picture when motion is reduced; a finished to-do only leaves without moving. */
+.ws--still *,
+.ws--still *::before {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws *,
+  .ws *::before {
+    animation-duration: 0.01s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}

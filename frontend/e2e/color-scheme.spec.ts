@@ -12,7 +12,7 @@ test.describe('color scheme', () => {
     await page.screenshot({ path: testInfo.outputPath('jobs-dark.png'), fullPage: true });
 
     await page.getByRole('button', { name: /Open profile menu/ }).click();
-    await page.getByRole('button', { name: 'Use light theme' }).click();
+    await page.getByRole('button', { name: 'Light mode' }).click();
     await expect(page.locator('html')).not.toHaveClass(darkClass);
     await page.reload();
     await expect(page.getByRole('table', { name: 'Jobs' })).toBeVisible();
@@ -20,7 +20,7 @@ test.describe('color scheme', () => {
 
     // Choosing what the system prefers again drops the stored choice.
     await page.getByRole('button', { name: /Open profile menu/ }).click();
-    await page.getByRole('button', { name: 'Use dark theme' }).click();
+    await page.getByRole('button', { name: 'Dark mode' }).click();
     await expect(page.locator('html')).toHaveClass(darkClass);
     expect(await page.evaluate(() => localStorage.getItem('makerspace.colorScheme'))).toBeNull();
   });

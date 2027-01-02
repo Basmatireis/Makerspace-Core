@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -121,6 +122,8 @@ type PublicAsset struct {
 type Service struct {
 	pool  *pgxpool.Pool
 	files *files.Service
+	// appIcon keeps the drawn home screen icon.
+	appIcon atomic.Pointer[appIcon]
 }
 
 func NewService(pool *pgxpool.Pool, fileService *files.Service) *Service {
@@ -817,10 +820,11 @@ func validation(reason string) *apperror.Error {
 // EmailIdentity is the subset of the branding configuration transactional emails need. Paths are
 // relative to the public application base URL; empty values mean "not configured".
 type EmailIdentity struct {
-	ApplicationName, OrganizationName, PrimaryColor string
-	LogoPath                                        string
-	ImprintURL, PrivacyURL                          string
-	ImprintInternal, PrivacyInternal                bool
+	ApplicationName, OrganizationName string
+	Colors                            Colors
+	LogoPath                          string
+	ImprintURL, PrivacyURL            string
+	ImprintInternal, PrivacyInternal  bool
 }
 
 // EmailIdentity returns the branding used by email layouts. SVG logos are omitted because most
@@ -833,7 +837,7 @@ func (s *Service) EmailIdentity(ctx context.Context) EmailIdentity {
 	identity := EmailIdentity{
 		ApplicationName:  config.Identity.ApplicationName,
 		OrganizationName: config.Identity.LegalOrganizationName,
-		PrimaryColor:     config.Colors.Primary,
+		Colors:           config.Colors,
 	}
 	if logo, ok := config.Assets[Logo]; ok && logo.URL != nil &&
 		(logo.ContentType == nil || *logo.ContentType != "image/svg+xml") {

@@ -2,6 +2,7 @@ import { Button, InlineNotification, Tag, Toggle } from '@carbon/react';
 import {
   Add,
   Email,
+  Mobile,
   Locked,
   Notification,
   Repeat,
@@ -41,12 +42,14 @@ import { durationText, recipientLabel, triggerLabel, type NameLookup } from './r
 
 const channelIcon: Record<string, ComponentType<{ size?: number | string }>> = {
   in_app: Notification,
+  push: Mobile,
   email: Email,
   signage: Screen,
   tablet: TabletLandscape,
 };
 const channelName: Record<string, string> = {
   in_app: 'In-app',
+  push: 'Push',
   email: 'E-mail',
   signage: 'Signage',
   tablet: 'Tablet',
@@ -228,6 +231,7 @@ export function RulesTab() {
           },
           {
             key: 'name',
+            name: true,
             header: 'Rule',
             sortValue: (rule) => rule.name,
             render: (rule) => {

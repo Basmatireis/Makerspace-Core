@@ -191,7 +191,9 @@ func (s *Server) RequestPublicEventEmailCode(
 	if r.Body == nil {
 		return nil, invalidRequest("request body is required")
 	}
-	if err := s.events.RequestEmailCode(ctx, r.PublicId, eventCaller(ctx), string(r.Body.Email)); err != nil {
+	if err := s.events.RequestEmailCode(
+		ctx, r.PublicId, eventCaller(ctx, r.Params.Language), string(r.Body.Email),
+	); err != nil {
 		return nil, err
 	}
 	return openapi.RequestPublicEventEmailCode204Response{
@@ -206,7 +208,7 @@ func (s *Server) CreatePublicEventRegistration(
 	if r.Body == nil {
 		return nil, invalidRequest("request body is required")
 	}
-	result, err := s.events.RegisterPublic(ctx, r.PublicId, eventCaller(ctx), r.EventAttendanceId,
+	result, err := s.events.RegisterPublic(ctx, r.PublicId, eventCaller(ctx, r.Params.Language), r.EventAttendanceId,
 		events.PublicRegistrationInput{
 			FirstName: stringValue(r.Body.FirstName),
 			LastName:  stringValue(r.Body.LastName),
@@ -219,10 +221,11 @@ func (s *Server) CreatePublicEventRegistration(
 	}
 	return openapi.CreatePublicEventRegistration201JSONResponse{
 		Body: openapi.PublicEventRegistrationResult{
-			Id:            result.Attendee.ID,
-			AttendanceId:  result.Attendee.AttendanceID,
-			IsAnonymous:   result.Attendee.IsAnonymous,
-			ManagementUrl: nullablePointer[string](result.ManagementURL, func(x string) string { return x }),
+			Id:               result.Attendee.ID,
+			AttendanceId:     result.Attendee.AttendanceID,
+			IsAnonymous:      result.Attendee.IsAnonymous,
+			ManagementUrl:    nullablePointer[string](result.ManagementURL, func(x string) string { return x }),
+			ConfirmationSent: &result.ConfirmationSent,
 		},
 		Headers: openapi.CreatePublicEventRegistration201ResponseHeaders{CacheControl: "no-store"},
 	}, nil

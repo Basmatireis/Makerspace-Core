@@ -23,6 +23,7 @@ func (s *Server) ListEventInvitations(
 	}
 	result := make([]openapi.EventInvitation, 0, len(items))
 	for _, item := range items {
+		person := personIdentityDTO(item.PersonID, item.Details)
 		result = append(result, openapi.EventInvitation{
 			Id: item.ID, AttendanceId: item.AttendanceID, PersonId: item.PersonID, FirstName: item.FirstName,
 			LastName:    item.LastName,
@@ -31,6 +32,7 @@ func (s *Server) ListEventInvitations(
 			Response:    openapi.EventInvitationResponse(item.Response),
 			RespondedAt: nullablePointer(item.RespondedAt, func(v time.Time) time.Time { return v }),
 			CreatedAt:   item.CreatedAt,
+			SharesName:  person.sharesName, Email: item.Email, ProfileImageUrl: person.profileImageURL,
 		})
 	}
 	return openapi.ListEventInvitations200JSONResponse{Items: result}, nil
@@ -54,12 +56,50 @@ func (s *Server) InviteToEvent(
 	if r.Body.RoleIds != nil {
 		input.RoleIDs = *r.Body.RoleIds
 	}
+	if r.Body.ExcludedPersonIds != nil {
+		input.ExcludedPersonIDs = *r.Body.ExcludedPersonIds
+	}
 	result, err := s.events.Invite(ctx, p, r.EventId, input, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
 	}
 	return openapi.InviteToEvent200JSONResponse{
 		Invited: result.Invited, AlreadyInvited: result.AlreadyInvited, WithoutAccess: result.WithoutAccess,
+	}, nil
+}
+
+func (s *Server) PreviewEventInvitation(
+	ctx context.Context,
+	r openapi.PreviewEventInvitationRequestObject,
+) (openapi.PreviewEventInvitationResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	input := events.InvitationInput{AttendanceID: r.Body.AttendanceId}
+	if r.Body.PersonIds != nil {
+		input.PersonIDs = *r.Body.PersonIds
+	}
+	if r.Body.RoleIds != nil {
+		input.RoleIDs = *r.Body.RoleIds
+	}
+	preview, err := s.events.PreviewInvitation(ctx, p, r.EventId, input)
+	if err != nil {
+		return nil, err
+	}
+	people := make([]openapi.EventInvitee, 0, len(preview.People))
+	for _, person := range preview.People {
+		details := personIdentityDTO(person.PersonID, person.Details)
+		people = append(people, openapi.EventInvitee{
+			PersonId: person.PersonID, FirstName: person.FirstName, LastName: person.LastName,
+			SharesName: details.sharesName, Email: person.Email, ProfileImageUrl: details.profileImageURL,
+		})
+	}
+	return openapi.PreviewEventInvitation200JSONResponse{
+		People: people, AlreadyInvited: preview.AlreadyInvited, WithoutAccess: preview.WithoutAccess,
 	}, nil
 }
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, useCallback, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Button,
   Header,
@@ -6,27 +6,28 @@ import {
   HeaderGlobalBar,
   HeaderMenuButton,
   HeaderName,
-  HeaderPanel,
   InlineNotification,
   SideNav,
   SkipToContent,
-  Stack,
-  Tag,
   Theme,
 } from '@carbon/react';
-import { Calendar, Help, Logout, UserAvatar } from '@carbon/icons-react';
+import { Help } from '@carbon/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { authQueryKey, useCurrentUser, useLogout } from '../features/auth/auth';
+import { RoomAccessNotice } from './RoomAccessNotice';
+import { authQueryKey, useCurrentUser } from '../features/auth/auth';
 import { DemoBanner } from '../features/demo/DemoBanner';
+import { PushDeviceSync } from '../features/push/PushDeviceSync';
 import { GuideProvider } from '../features/guides/GuideProvider';
 import { NotificationAction, NotificationPanel } from '../features/notifications/NotificationBell';
 import { NotificationAlertHost } from '../features/notifications/NotificationAlertHost';
-import { PersonAvatar } from '../features/users/PersonAvatar';
+import { AccountMenu } from './AccountMenu';
 import { BrandMark } from './BrandMark';
-import { setColorScheme, useColorScheme } from './colorScheme';
 import { AppNavigation } from './AppNavigation';
+import { PageHeaderSlot } from './pageHeaderSlot';
+import { PagePlaceholder } from './PagePlaceholder';
 import { FullPageLoading } from './PageState';
+import { SlowLoadingHint } from './SlowLoadingHint';
 import { ToastProvider } from './toasts';
 import { useBranding } from '../features/branding/branding';
 
@@ -36,7 +37,7 @@ const LabRulesConfirmModal = lazy(() => import('../features/laborordnung/confirm
 const GuideOffer = lazy(() => import('../features/guides/GuideOffer'));
 // The notification consent question replaces the application until it is answered, so it loads only for those people.
 const ConsentGate = lazy(() => import('../features/mynotifications/ConsentGate'));
-// The calendar subscription dialog loads when someone opens it from the profile menu or a `?calendar=subscription` link.
+// The calendar subscription dialog loads when a `?calendar=subscription` link asks for it.
 const CalendarSubscriptionDialog = lazy(() => import('../features/profile/CalendarSubscriptionDialog'));
 
 const NARROW_SHELL_QUERY = '(max-width: 65.98rem)';
@@ -58,22 +59,17 @@ export function AppShell() {
       await queryClient.invalidateQueries({ queryKey: authQueryKey });
     }
   };
-  const logoutMutation = useLogout();
-  const dark = useColorScheme() === 'dark';
   const location = useLocation();
   const navigate = useNavigate();
   const [isNarrow, setIsNarrow] = useState(currentNarrowState);
   // Full-width work pages (the signage screen editor, the PDF template editor) keep the header but open the navigation only on request.
   const fullWidth = FULL_WIDTH_PATHS.test(location.pathname);
   const [sideNavExpanded, setSideNavExpanded] = useState(() => !currentNarrowState() && !fullWidth);
-  const [profilePanelOpen, setProfilePanelOpen] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [notificationPanelOpen, setNotificationPanelOpen] = useState(false);
-  const [calendarDialogOpen, setCalendarDialogOpen] = useState(false);
-  // Any page can ask for the dialog with `?calendar=subscription`, for example the Open Days page.
+  // Any page can ask for the dialog with `?calendar=subscription`, for example the profile and the Open Days page.
   const calendarLinked = new URLSearchParams(location.search).get('calendar') === 'subscription';
   const closeCalendarDialog = () => {
-    setCalendarDialogOpen(false);
-    if (!calendarLinked) return;
     const search = new URLSearchParams(location.search);
     search.delete('calendar');
     const rest = search.toString();
@@ -82,9 +78,10 @@ export function AppShell() {
       { replace: true },
     );
   };
-  const profileActionRef = useRef<HTMLButtonElement>(null);
+  // The open page puts its title, sections and actions here (see PageHeader).
+  const [pageHeaderSlot, setPageHeaderSlot] = useState<HTMLElement | null>(null);
   const notificationActionRef = useRef<HTMLButtonElement>(null);
-  const profilePanelRef = useRef<HTMLDivElement>(null);
+  const closeProfileMenu = useCallback(() => setProfileMenuOpen(false), []);
   // "Later" (warning mode) hides the modal for this page load only; nothing is stored.
   const [labRulesDeferred, setLabRulesDeferred] = useState(false);
   const labRules = currentUser.laborordnungStatus;
@@ -93,8 +90,6 @@ export function AppShell() {
 
   // Right after sign-in the consent question takes the place of the application: no navigation, no dialogs.
   const consentRequired = currentUser.notificationConsentRequired === true;
-
-  const displayName = `${currentUser.person.firstName} ${currentUser.person.lastName}`;
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') {
@@ -110,7 +105,7 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    setProfilePanelOpen(false);
+    setProfileMenuOpen(false);
     setNotificationPanelOpen(false);
     if (isNarrow) {
       setSideNavExpanded(false);
@@ -125,20 +120,20 @@ export function AppShell() {
   const navOverlays = isNarrow || fullWidth;
   const toggleSideNav = () => {
     if (!sideNavExpanded) {
-      setProfilePanelOpen(false);
+      setProfileMenuOpen(false);
       setNotificationPanelOpen(false);
     }
     setSideNavExpanded(!sideNavExpanded);
   };
   const toggleNotificationPanel = () => {
     if (!notificationPanelOpen && navOverlays) setSideNavExpanded(false);
-    setProfilePanelOpen(false);
+    setProfileMenuOpen(false);
     setNotificationPanelOpen(!notificationPanelOpen);
   };
-  const toggleProfilePanel = () => {
-    if (!profilePanelOpen && navOverlays) setSideNavExpanded(false);
+  const toggleProfileMenu = () => {
+    if (!profileMenuOpen && navOverlays) setSideNavExpanded(false);
     setNotificationPanelOpen(false);
-    setProfilePanelOpen(!profilePanelOpen);
+    setProfileMenuOpen(!profileMenuOpen);
   };
 
   const handleNavigation = () => {
@@ -151,6 +146,7 @@ export function AppShell() {
 
   return (
     <ToastProvider>
+      <PushDeviceSync />
       <GuideProvider>
         <div className="app-shell">
           <Theme theme="g100">
@@ -176,8 +172,8 @@ export function AppShell() {
                   <strong>{branding.identity.displayName}</strong>
                 </span>
               </HeaderName>
+              <div ref={setPageHeaderSlot} className="app-header__page" />
               <HeaderGlobalBar>
-                <span className="header-account__name">{displayName}</span>
                 {!consentRequired && (
                   <>
                     <HeaderGlobalAction
@@ -195,102 +191,18 @@ export function AppShell() {
                     />
                   </>
                 )}
-                <HeaderGlobalAction
-                  aria-label={`${profilePanelOpen ? 'Close' : 'Open'} profile menu for ${displayName}`}
-                  data-guide="header-profile"
-                  tooltipAlignment="end"
-                  isActive={profilePanelOpen}
-                  ref={profileActionRef}
-                  onClick={toggleProfilePanel}
-                >
-                  {currentUser.person.profileImage ? (
-                    <PersonAvatar
-                      firstName={currentUser.person.firstName}
-                      lastName={currentUser.person.lastName}
-                      profileImage={currentUser.person.profileImage}
-                      size="sm"
-                      decorative
-                    />
-                  ) : (
-                    <UserAvatar size={20} />
-                  )}
-                </HeaderGlobalAction>
+                <AccountMenu
+                  open={profileMenuOpen}
+                  onToggle={toggleProfileMenu}
+                  onClose={closeProfileMenu}
+                  links={!consentRequired}
+                />
               </HeaderGlobalBar>
               <NotificationPanel
                 expanded={notificationPanelOpen}
                 actionRef={notificationActionRef}
                 onClose={() => setNotificationPanelOpen(false)}
               />
-              <HeaderPanel
-                expanded={profilePanelOpen}
-                className="profile-panel"
-                ref={profilePanelRef}
-                onHeaderPanelFocus={() => {
-                  const restoreFocus = profilePanelRef.current?.contains(document.activeElement);
-                  setProfilePanelOpen(false);
-                  if (restoreFocus) {
-                    profileActionRef.current?.focus();
-                  }
-                }}
-              >
-                <Stack gap={5} className="profile-panel__content">
-                  <div>
-                    <p className="profile-panel__name">{displayName}</p>
-                    {(currentUser.person.email || currentUser.person.phone) && (
-                      <p className="profile-panel__email">{currentUser.person.email ?? currentUser.person.phone}</p>
-                    )}
-                  </div>
-                  <Tag type={currentUser.account.status === 'enabled' ? 'green' : 'gray'}>
-                    {currentUser.account.status === 'enabled' ? 'Active' : 'Inactive'}
-                  </Tag>
-                  {!consentRequired && (
-                    <>
-                      <Button kind="ghost" size="sm" onClick={() => void navigate('/profile')}>
-                        View profile
-                      </Button>
-                      <Button kind="ghost" size="sm" onClick={() => void navigate('/profile/notifications')}>
-                        My notifications
-                      </Button>
-                      <Button
-                        kind="ghost"
-                        size="sm"
-                        renderIcon={Calendar}
-                        onClick={() => {
-                          setProfilePanelOpen(false);
-                          setCalendarDialogOpen(true);
-                        }}
-                      >
-                        Calendar subscription
-                      </Button>
-                    </>
-                  )}
-                  <Button kind="ghost" size="sm" onClick={() => setColorScheme(dark ? 'light' : 'dark')}>
-                    {dark ? 'Use light theme' : 'Use dark theme'}
-                  </Button>
-                  <Button
-                    kind="ghost"
-                    size="sm"
-                    renderIcon={Logout}
-                    disabled={logoutMutation.isPending}
-                    onClick={() => logoutMutation.mutate()}
-                  >
-                    {logoutMutation.isPending
-                      ? 'Ending staff session…'
-                      : currentUser.session.postSessionDestination === 'visitor_terminal'
-                        ? 'Return to public kiosk'
-                        : 'Sign out'}
-                  </Button>
-                  {logoutMutation.isError && (
-                    <InlineNotification
-                      kind="error"
-                      lowContrast
-                      hideCloseButton
-                      title="Sign out failed"
-                      subtitle="Sign-out could not be confirmed. Check the connection and try again."
-                    />
-                  )}
-                </Stack>
-              </HeaderPanel>
               {!consentRequired && (
                 <SideNav
                   aria-label="Primary navigation"
@@ -313,6 +225,8 @@ export function AppShell() {
           >
             <DemoBanner />
             <NotificationAlertHost />
+            {/* The dashboard says it itself, to the team in large. */}
+            {currentUser.roomAccessWithdrawn && location.pathname !== '/dashboard' && <RoomAccessNotice />}
             {currentUser.authentication.mfaRequired &&
               currentUser.authentication.mfaEnrolled &&
               currentUser.authentication.assurance !== 'strong_mfa' && (
@@ -331,9 +245,12 @@ export function AppShell() {
                   </div>
                 </section>
               )}
-            <Suspense fallback={<FullPageLoading label="Loading page" />}>
-              {consentRequired ? <ConsentGate /> : <Outlet />}
-            </Suspense>
+            <PageHeaderSlot value={pageHeaderSlot}>
+              <Suspense fallback={consentRequired ? <FullPageLoading /> : <PagePlaceholder />}>
+                {consentRequired ? <ConsentGate /> : <Outlet />}
+              </Suspense>
+            </PageHeaderSlot>
+            <SlowLoadingHint />
           </main>
           {consentRequired ? null : showLabRulesModal ? (
             <Suspense fallback={null}>
@@ -344,7 +261,7 @@ export function AppShell() {
               <GuideOffer />
             </Suspense>
           )}
-          {(calendarDialogOpen || calendarLinked) && (
+          {calendarLinked && (
             <Suspense fallback={null}>
               <CalendarSubscriptionDialog onClose={closeCalendarDialog} />
             </Suspense>

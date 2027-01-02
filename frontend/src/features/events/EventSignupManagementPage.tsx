@@ -9,9 +9,10 @@ import {
   updateCurrentEventSignup,
 } from '../../api/generated/public-events/public-events';
 import type { EventSignup, PublicEvent } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { PageHeader } from '../../app/PageHeader';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { useBranding, usePageTitle } from '../branding/branding';
 import { formatInstant } from './format';
 
@@ -69,7 +70,7 @@ export function EventSignupManagementPage() {
   if (!assignment)
     return (
       <main className="public-page">
-        <InlineLoadingState label="Loading signup" />
+        <LoadingSkeleton label="Loading signup" />
       </main>
     );
   return (

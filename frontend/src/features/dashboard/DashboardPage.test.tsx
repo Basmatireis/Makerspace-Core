@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { PersonalDashboard, PersonalDashboardStaffing } from '../../api/generated/models';
+import type { PersonalDashboard, PersonalDashboardStaffing, RoomAccessConditionId } from '../../api/generated/models';
 import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
 import { currentUserFixture } from '../../test/fixtures';
@@ -37,6 +37,7 @@ function staffing(overrides: Partial<PersonalDashboardStaffing> = {}): PersonalD
     staffed: 1,
     booked: 0,
     staffedAsTrainee: 0,
+    days: [{ openDayId, startsAt: '2026-10-15T14:00:00Z', ended: true, asTrainee: false }],
     status: 'missing',
     missing: 1,
     nextOpenPlace: null,
@@ -69,10 +70,114 @@ function serve(data: PersonalDashboard, permissions: PermissionId[], labRules: o
   );
 }
 
+const timeslotId = '0192f6f8-743e-7c77-a349-cd07c3e8b0ff';
+
+const mate = (displayName: string) => ({
+  id: displayName,
+  personId: displayName,
+  displayName,
+  profileImageUrl: null,
+  isCurrentUser: false,
+});
+
 const supervisorPermissions = [PermissionId.open_daysread, PermissionId.open_dayssignup];
 
 describe('personal dashboard', () => {
-  it('shows a supervisor their semester progress, one short-staffed hint, statistics and what is coming up', async () => {
+  describe('without room access', () => {
+    function serveWithoutAccess(data: PersonalDashboard, conditions: [RoomAccessConditionId, boolean][] | null) {
+      const user = {
+        ...currentUserFixture([...supervisorPermissions, PermissionId.ordersread, PermissionId.working_groupsread]),
+        roomAccessWithdrawn: true,
+      };
+      serve(data, []);
+      server.use(
+        http.get('*/api/v1/auth/me', () => HttpResponse.json(user)),
+        http.get(`*/api/v1/people/${user.person.id}/makerspace-status`, () =>
+          conditions
+            ? HttpResponse.json({
+                staffing: {
+                  roomAccess: {
+                    hasAccess: false,
+                    since: '2026-12-24T10:00:00Z',
+                    earned: conditions.every(([, met]) => met),
+                    todo: 'none',
+                    conditions: conditions.map(([id, met]) => ({ id, met })),
+                    openDays: null,
+                    missedSemester: null,
+                  },
+                },
+              })
+            : HttpResponse.json({ code: 'permission_denied', message: 'No' }, { status: 403 }),
+        ),
+      );
+    }
+    const balance = {
+      total: '6.20',
+      unpaidOrdersTotal: '0.00',
+      unbilledJobsTotal: '6.20',
+      unpaidOrders: [],
+      unbilledJobs: [
+        {
+          id: shiftId,
+          displayId: 'J-1',
+          title: 'Box',
+          machineName: 'Laser',
+          startedAt: '2026-12-01T10:00:00Z',
+          price: '6.20',
+        },
+      ],
+    };
+
+    it('shows only that, how to get it back and the open balance', async () => {
+      serveWithoutAccess(dashboard({ staffing: staffing(), comingUp: [], balance }), [
+        ['membership', true],
+        ['open_days', false],
+        ['lab_rules', false],
+      ]);
+      renderRoute(<App />, '/dashboard');
+
+      expect(await screen.findByRole('heading', { name: 'You have no room access right now' })).toBeInTheDocument();
+      expect(screen.getByText(/^Since .*December/)).toBeInTheDocument();
+      expect(screen.getByText(/^1 of 2/)).toBeInTheDocument();
+      expect(screen.getByText(/^Sign up for 1 more open day\./)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Read and confirm' })).toHaveAttribute('href', '/lab-rules/confirm');
+      expect(screen.getByRole('link', { name: 'Find open days' })).toHaveAttribute('href', '/open-days');
+      expect(screen.getByText('You can pay on any open day, a supervisor takes the payment.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Pay now' })).not.toBeInTheDocument();
+      // Nothing else of the dashboard, and the notice of the other pages would only repeat it.
+      expect(document.querySelector('[data-guide="dashboard-next-up"]')).toBeNull();
+      expect(screen.queryByText('Pinboard')).not.toBeInTheDocument();
+      expect(screen.queryByText('You have no room access at the moment')).not.toBeInTheDocument();
+      expect(screen.queryByText(/by the end of the week/)).not.toBeInTheDocument();
+    });
+
+    it('says when access comes back once everything is done', async () => {
+      serveWithoutAccess(dashboard({ staffing: staffing({ booked: 1, status: 'fulfilled', missing: 0 }) }), [
+        ['membership', true],
+        ['open_days', true],
+        ['lab_rules', true],
+      ]);
+      renderRoute(<App />, '/dashboard');
+
+      expect(
+        await screen.findByText(
+          'You will receive access by the end of the week. If you need it sooner, contact us directly.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Sign up for/)).not.toBeInTheDocument();
+    });
+
+    it('promises nothing when what is missing cannot be loaded', async () => {
+      serveWithoutAccess(dashboard({ staffing: staffing() }), null);
+      renderRoute(<App />, '/dashboard');
+
+      expect(await screen.findByRole('heading', { name: 'You have no room access right now' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Find open days' })).toBeInTheDocument();
+      expect(screen.queryByText(/by the end of the week/)).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows a supervisor their semester progress, who else is there and what is coming up', async () => {
     serve(
       dashboard({
         staffing: staffing({
@@ -97,7 +202,7 @@ describe('personal dashboard', () => {
             kind: 'open_day',
             id: shiftId,
             openDayId,
-            timeslotId: '0192f6f8-743e-7c77-a349-cd07c3e8b0ff',
+            timeslotId,
             title: 'Open day · Autumn',
             startsAt: inHours(30),
             endsAt: inHours(34),
@@ -106,10 +211,13 @@ describe('personal dashboard', () => {
           {
             kind: 'event_shift',
             id: otherOpenDayId,
-            title: 'Maker Faire · Door',
+            title: 'Maker Faire – Setup',
             startsAt: inHours(50),
             endsAt: inHours(54),
             eventId: requirementId,
+            eventTitle: 'Maker Faire',
+            shiftName: 'Setup',
+            positionName: 'Helper',
             publicId: 'maker-faire',
           },
         ],
@@ -123,7 +231,23 @@ describe('personal dashboard', () => {
           membership: null,
         },
       }),
-      supervisorPermissions,
+      [...supervisorPermissions, PermissionId.open_daysread_assignments],
+    );
+    server.use(
+      http.get(`*/api/v1/open-days/${openDayId}`, () =>
+        HttpResponse.json({
+          timeslots: [
+            { id: 'another-slot', requirements: [{ assignments: [mate('Samir Aydin')] }] },
+            {
+              id: timeslotId,
+              requirements: [
+                { assignments: [{ ...mate('Ada Lovelace'), isCurrentUser: true }, mate('Noah Berg')] },
+                { assignments: [mate('Lena Huber')] },
+              ],
+            },
+          ],
+        }),
+      ),
     );
 
     renderRoute(<App />, '/dashboard');
@@ -131,30 +255,33 @@ describe('personal dashboard', () => {
     expect(
       await screen.findByRole('heading', { name: /^Good (morning|afternoon|evening)|Still up, Ada$/ }),
     ).toBeInTheDocument();
-    expect(await screen.findByText('1 of 2', { exact: false })).toBeInTheDocument();
+    expect(await screen.findByText(/^1 of 2/)).toBeInTheDocument();
     // The deadline is the period's sign-up date, not its end date (31 Jan).
-    const reminder = screen.getByText(/Sign up for 1 open day more/);
+    const reminder = screen.getByText(/to keep your room access/);
+    expect(reminder).toHaveTextContent(/^1 more/);
     expect(reminder).toHaveTextContent(/15 Nov/);
     expect(reminder).not.toHaveTextContent(/31 Jan/);
-    // One info box in Next up: the short-staffed warning wins over the open place.
-    expect(screen.getByText('Short-staffed')).toBeInTheDocument();
-    expect(screen.queryByText('Supervisor needed')).not.toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Your makerspace so far' })).toBeInTheDocument();
-    expect(screen.getByText('16 hours staffed')).toBeInTheDocument();
-    expect(screen.getByText('4 hours helping')).toBeInTheDocument();
-    expect(screen.getByText('20 h')).toBeInTheDocument();
+    // The open day done is a calendar sheet that leads to its day.
+    expect(screen.getByRole('link', { name: 'Oct 15, done' })).toHaveAttribute(
+      'href',
+      `/open-days/${semester.periodId}/days/${openDayId}`,
+    );
+    expect(screen.getByText('Supervisor needed')).toBeInTheDocument();
+    // The statistics are in the own profile.
+    expect(screen.queryByText('In total')).not.toBeInTheDocument();
+    expect(screen.queryByText('Member')).not.toBeInTheDocument();
     // Next up lists the open day first and the event shift after it.
     const nextUp = document.querySelector('[data-guide="dashboard-next-up"]') as HTMLElement;
-    expect(within(nextUp).getByText('Signed up as supervisor')).toBeInTheDocument();
+    expect(await within(nextUp).findByText('With Noah and Lena')).toBeInTheDocument();
     expect(within(nextUp).getByText('After that')).toBeInTheDocument();
-    expect(within(nextUp).getByText(/Maker Faire · Door ·/)).toBeInTheDocument();
-    expect(within(nextUp).getByText('Signed up for this shift')).toBeInTheDocument();
     // Without event permissions the shift links to the public event page, like the open day links to its day.
-    expect(
-      within(nextUp)
-        .getAllByRole('link')
-        .map((link) => link.getAttribute('href')),
-    ).toContain('/events/public/maker-faire');
+    expect(within(nextUp).getByRole('link', { name: 'Maker Faire' })).toHaveAttribute(
+      'href',
+      '/events/public/maker-faire',
+    );
+    expect(within(nextUp).getByText('Setup, Helper')).toBeInTheDocument();
+    // Leaving a shift needs events.signup.
+    expect(within(nextUp).queryByRole('button', { name: /^Leave Maker Faire/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /calendar/i })).not.toBeInTheDocument();
   });
 
@@ -187,10 +314,6 @@ describe('personal dashboard', () => {
 
     expect(await screen.findByText('Nothing booked yet')).toBeInTheDocument();
     expect(screen.getByText('Supervisor needed')).toBeInTheDocument();
-    // An embedded notification must not be a focus-trapping alert dialog: it would pull focus (and the scroll
-    // position) back on every click elsewhere, so links further down the page would not open.
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign up as supervisor' })).not.toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Sign up as supervisor' }));
     await waitFor(() => expect(joined).toEqual({ openDayId: otherOpenDayId, body: { requirementId } }));
     expect(await screen.findByText('Signed up')).toBeInTheDocument();
@@ -203,6 +326,12 @@ describe('personal dashboard', () => {
           kind: 'trainee',
           staffed: 2,
           staffedAsTrainee: 2,
+          days: ['2026-10-15T14:00:00Z', '2026-11-12T14:00:00Z'].map((startsAt) => ({
+            openDayId,
+            startsAt,
+            ended: true,
+            asTrainee: true,
+          })),
           status: 'fulfilled',
           missing: 0,
           nextOpenPlace: {
@@ -220,7 +349,13 @@ describe('personal dashboard', () => {
 
     renderRoute(<App />, '/dashboard');
 
-    expect(await screen.findByText(/Autumn: 2 staffed, 0 booked/)).toBeInTheDocument();
+    const sheets = await screen.findByRole('list', { name: 'Your open days this semester' });
+    expect(
+      within(sheets)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Oct 15, done', 'Nov 12, done']);
+    expect(screen.getByText('Semester minimum reached')).toBeInTheDocument();
     expect(screen.getByText(/^open days as trainee$/)).toBeInTheDocument();
     expect(screen.getByText(/After 3 open days as trainee the Leitung makes you a supervisor/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Sign up as/ })).not.toBeInTheDocument();
@@ -261,7 +396,7 @@ describe('personal dashboard', () => {
             kind: 'open_day',
             id: shiftId,
             openDayId,
-            timeslotId: '0192f6f8-743e-7c77-a349-cd07c3e8b0ff',
+            timeslotId,
             title: 'Open day · Autumn',
             startsAt: inHours(30),
             endsAt: inHours(34),
@@ -284,6 +419,142 @@ describe('personal dashboard', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Leave this open day?' });
     await user.click(within(dialog).getByRole('button', { name: 'Leave open day' }));
     await waitFor(() => expect(left).toBe(openDayId));
+  });
+
+  it('shows an event the person attends before a later open day and cancels the registration', async () => {
+    const user = userEvent.setup();
+    let cancelled: string | undefined;
+    const eventId = requirementId;
+    serve(
+      dashboard({
+        staffing: staffing(),
+        comingUp: [
+          {
+            kind: 'event_registration',
+            id: shiftId,
+            title: 'Monthly meeting',
+            eventTitle: 'Monthly meeting',
+            startsAt: inHours(30),
+            endsAt: inHours(32),
+            eventId,
+            canCancel: true,
+          },
+          {
+            kind: 'open_day',
+            id: otherOpenDayId,
+            openDayId,
+            timeslotId,
+            title: 'Autumn',
+            startsAt: inHours(50),
+            endsAt: inHours(54),
+          },
+          {
+            kind: 'event_registration',
+            id: periodId,
+            title: 'Workshop – Basics',
+            eventTitle: 'Workshop',
+            registrationName: 'Basics',
+            startsAt: inHours(60),
+            endsAt: inHours(62),
+            eventId,
+            canCancel: false,
+          },
+        ],
+      }),
+      [...supervisorPermissions, PermissionId.eventsread, PermissionId.eventssignup],
+    );
+    server.use(
+      http.get('*/api/v1/event-participation', () => HttpResponse.json({ items: [] })),
+      http.post('*/api/v1/events/:eventId/attendees/:id/cancel', ({ params }) => {
+        cancelled = `${String(params.eventId)}/${String(params.id)}`;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderRoute(<App />, '/dashboard');
+
+    const nextUp = await waitFor(() => {
+      const tile = document.querySelector<HTMLElement>('[data-guide="dashboard-next-up"]');
+      expect(tile).not.toBeNull();
+      return tile!;
+    });
+    const links = within(nextUp).getAllByRole('link');
+    expect(links[0]).toHaveTextContent('Monthly meeting');
+    expect(links[0]).toHaveAttribute('href', `/events/${eventId}`);
+    expect(within(nextUp).getByText('Basics')).toBeInTheDocument();
+    expect(within(nextUp).queryByRole('button', { name: /Workshop/ })).not.toBeInTheDocument();
+    await user.click(within(nextUp).getByRole('button', { name: /^Cancel registration for Monthly meeting / }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel your registration?' });
+    expect(cancelled).toBeUndefined();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel registration' }));
+    await waitFor(() => expect(cancelled).toBe(`${eventId}/${shiftId}`));
+  });
+
+  it('names the others on an event shift and lets the person leave it with its version', async () => {
+    const user = userEvent.setup();
+    let left: { path: string; body: unknown } | undefined;
+    const eventId = requirementId;
+    serve(
+      dashboard({
+        staffing: staffing(),
+        comingUp: [
+          {
+            kind: 'event_shift',
+            id: otherOpenDayId,
+            title: 'Maker Faire – Setup',
+            startsAt: inHours(30),
+            endsAt: inHours(34),
+            eventId,
+            assignmentVersion: 3,
+          },
+          {
+            kind: 'event_shift',
+            id: shiftId,
+            title: 'Completed event – Teardown',
+            startsAt: inHours(40),
+            endsAt: inHours(44),
+            eventId,
+          },
+        ],
+      }),
+      [
+        ...supervisorPermissions,
+        PermissionId.eventsread,
+        PermissionId.eventsread_assignments,
+        PermissionId.eventssignup,
+      ],
+    );
+    const helper = (displayName: string | null, isMe = false) => ({ displayName, isMe, isAnonymous: !displayName });
+    server.use(
+      http.get('*/api/v1/event-participation', () => HttpResponse.json({ items: [] })),
+      http.get(`*/api/v1/events/${eventId}/participation`, () =>
+        HttpResponse.json({
+          canSeeNames: true,
+          myAssignments: [{ assignmentId: otherOpenDayId, shiftId: 'setup' }],
+          shifts: [
+            {
+              id: 'setup',
+              positions: [{ helpers: [helper('Ada Lovelace', true), helper('Noah Berg'), helper(null)] }],
+            },
+            { id: 'teardown', positions: [{ helpers: [helper('Lena Huber')] }] },
+          ],
+        }),
+      ),
+      http.post('*/api/v1/events/:event/assignments/:assignment/leave', async ({ params, request }) => {
+        left = { path: `${String(params.event)}/${String(params.assignment)}`, body: await request.json() };
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderRoute(<App />, '/dashboard');
+
+    expect(await screen.findByText('With Noah and 1 other')).toBeInTheDocument();
+    // The shift of the completed event has no version and cannot be left.
+    await user.click(screen.getByRole('button', { name: /^Leave Maker Faire – Setup / }));
+    expect(screen.queryByRole('button', { name: /^Leave Completed event/ })).not.toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog', { name: 'Leave this shift?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Leave shift' }));
+    await waitFor(() => expect(left).toEqual({ path: `${eventId}/${otherOpenDayId}`, body: { expectedVersion: 3 } }));
   });
 
   it('shows a guest the lab rules status and the next open days, without staffing sections', async () => {

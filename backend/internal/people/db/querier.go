@@ -60,12 +60,18 @@ type Querier interface {
 	// A person who becomes a visitor no longer staffs: their timeslots that have not started yet are freed. The freed
 	// timeslots come back so the person can be told; cancelled days are freed silently.
 	DeleteUpcomingOpenDayAssignments(ctx context.Context, arg DeleteUpcomingOpenDayAssignmentsParams) ([]DeleteUpcomingOpenDayAssignmentsRow, error)
+	// What tells people apart: who is here, and who has the same name as somebody else.
+	DescribePeople(ctx context.Context, personIds []string) ([]DescribePeopleRow, error)
 	// Transaction-local: lets the history guards accept re-pointed person/account references (migration 00077).
 	EnablePeopleMergeMode(ctx context.Context) error
+	// Before a person is deleted: the account numbers on their unfinished forms and the signed copies that show them.
+	ForgetPersonBankAccounts(ctx context.Context, personID *uuid.UUID) error
 	GetAccountByPersonForMutation(ctx context.Context, personID uuid.UUID) (Account, error)
 	GetMasterRole(ctx context.Context) (Role, error)
 	GetMembershipRole(ctx context.Context, systemKey *string) (Role, error)
 	GetPerson(ctx context.Context, id uuid.UUID) (Person, error)
+	// What ties a person to the makerspace: the day of their last completed visit, working groups and active organizations.
+	GetPersonAffiliations(ctx context.Context, id uuid.UUID) (GetPersonAffiliationsRow, error)
 	GetPersonForDeletion(ctx context.Context, id uuid.UUID) (Person, error)
 	GetPersonForUpdate(ctx context.Context, id uuid.UUID) (Person, error)
 	GetPersonMembershipRole(ctx context.Context, personID uuid.UUID) (Role, error)
@@ -87,13 +93,9 @@ type Querier interface {
 	ListPeopleForMerge(ctx context.Context, ids []string) ([]Person, error)
 	ListPersonRoles(ctx context.Context, personID uuid.UUID) ([]Role, error)
 	ListPersonRolesByPeople(ctx context.Context, personIds []string) ([]ListPersonRolesByPeopleRow, error)
-	// The saved finance signatures of the people; their files are deleted after a merge or a deletion.
-	ListPersonSignatureFiles(ctx context.Context, ids []string) ([]uuid.UUID, error)
 	ListProfileImageRequirements(ctx context.Context, personIds []string) ([]ListProfileImageRequirementsRow, error)
 	// Only what the People list already shows of a role; permissions and settings stay with the roles feature.
 	ListRoleOptions(ctx context.Context) ([]ListRoleOptionsRow, error)
-	// Of the given files, those no saved signature refers to any more.
-	ListUnreferencedSignatureFiles(ctx context.Context, ids []string) ([]uuid.UUID, error)
 	// Locks the Accounts of the merged People in id order after the people and the master invariant lock.
 	LockAccountsForMerge(ctx context.Context, personIds []string) ([]Account, error)
 	// Locks the groups of both Persons in id order, like every working group mutation, before memberships move.
@@ -109,11 +111,12 @@ type Querier interface {
 	MoveMergeLabRulesConfirmations(ctx context.Context, arg MoveMergeLabRulesConfirmationsParams) (int64, error)
 	MoveMergeOpenDayAssignments(ctx context.Context, arg MoveMergeOpenDayAssignmentsParams) (int64, error)
 	MoveMergeOrganizationMembers(ctx context.Context, arg MoveMergeOrganizationMembersParams) (int64, error)
+	MoveMergeRoomAccess(ctx context.Context, arg MoveMergeRoomAccessParams) (int64, error)
 	MoveMergeSecondFactors(ctx context.Context, arg MoveMergeSecondFactorsParams) (int64, error)
 	MoveMergeShiftAssignments(ctx context.Context, arg MoveMergeShiftAssignmentsParams) (int64, error)
 	MoveMergeTrainingRecords(ctx context.Context, arg MoveMergeTrainingRecordsParams) (int64, error)
 	MoveMergeWorkingGroupMembers(ctx context.Context, arg MoveMergeWorkingGroupMembersParams) (int64, error)
-	// Moves the source's tickets, assignments, follows, to-dos, comments, pinboard notes, status notes and purchases to the target;
+	// Moves the source's tickets, assignments, follows, to-dos, comments, pinboard notes, status notes, machine maintenance and purchases to the target;
 	// returns how many rows moved.
 	MoveMergeWorkingGroupTasks(ctx context.Context, arg MoveMergeWorkingGroupTasksParams) (int64, error)
 	// Keeps the highest membership (supervisor > trainee > visitor) after roles of several people were united.

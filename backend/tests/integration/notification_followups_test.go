@@ -325,7 +325,7 @@ func TestNotificationActivityReportsDeliveredSeenAndAcknowledged(t *testing.T) {
 // Each reaching rule carries the "When" line of the rules list.
 func TestNotificationSettingsCarryTheTriggerSummary(t *testing.T) {
 	e := newDispatchEnv(t)
-	person := e.person("summary-reader")
+	person := e.person("summary-reader", e.membershipRole("supervisor").ID)
 	rule := e.newRule(e.service, nil, inAppAction("operator"))
 	settings, err := e.rules.Settings(testContext(t), person)
 	if err != nil {

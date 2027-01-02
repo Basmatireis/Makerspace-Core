@@ -52,6 +52,7 @@ export function PanelFrame({ label, open, placeholder, onClose, children }: Pane
   useEffect(() => {
     if (!sheetOpen) return undefined;
     const previous = document.body.style.overflow;
+    const opener = document.activeElement;
     document.body.style.overflow = 'hidden';
     // Lets the sheet leave the content stacking context so it also covers the side navigation (see index.scss).
     document.body.classList.add('panel-sheet-open');
@@ -59,6 +60,7 @@ export function PanelFrame({ label, open, placeholder, onClose, children }: Pane
     return () => {
       document.body.style.overflow = previous;
       document.body.classList.remove('panel-sheet-open');
+      if (opener instanceof HTMLElement && opener !== document.body) opener.focus({ preventScroll: true });
     };
   }, [sheetOpen]);
 

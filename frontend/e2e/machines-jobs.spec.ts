@@ -15,12 +15,18 @@ async function pickOption(page: Page, combobox: Locator, name: string | RegExp) 
   await option.click();
 }
 
+/** Searches a person or organization and picks it; nobody is listed before the search. */
+async function pickParty(page: Page, combobox: Locator, name: string) {
+  await combobox.fill(name);
+  await page.getByRole('option', { name }).click();
+}
+
 /** The recipient starts empty; the operator defaults to the signed-in person and is only changed when it differs. */
 async function chooseCustomerAndOperator(page: Page, dialog = page.getByRole('dialog')) {
-  await pickOption(page, dialog.getByRole('combobox', { name: 'Recipient' }), customer.displayName);
+  await pickParty(page, dialog.getByRole('combobox', { name: 'Recipient' }), customer.displayName);
   const operatorField = dialog.getByRole('combobox', { name: 'Operator' });
   if ((await operatorField.inputValue()) !== operator.displayName)
-    await pickOption(page, operatorField, operator.displayName);
+    await pickParty(page, operatorField, operator.displayName);
 }
 
 /** Picks a material in the catalog picker that opens from a usage row. */
@@ -121,42 +127,6 @@ test.describe('jobs', () => {
     });
     await expect(page.getByText('Record the outcome', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Failed', { exact: true }).first()).toBeVisible();
-  });
-
-  test('adjusts the price with a percentage discount and shows calculated, adjustment and final', async ({
-    page,
-    world,
-  }) => {
-    await page.goto(`${base}/jobs/${ids.jobSuccess}`);
-    await expect(page.getByRole('heading', { name: 'Gearbox housing' })).toBeVisible();
-    const prices = page.locator('.mj-price-details').first();
-    await expect(prices).toContainText('Calculated');
-    await expect(prices).toContainText('€12.50');
-    await expect(prices).not.toContainText('Final');
-
-    await page.getByRole('button', { name: 'Adjust price' }).click();
-    const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Adjust price' }) });
-    await expect(dialog).toBeVisible();
-    // A job with a calculated price starts on the percentage discount.
-    await expect(dialog.getByRole('radio', { name: 'Discount (%)' })).toBeChecked();
-    await dialog.getByRole('textbox', { name: 'Discount (%)' }).fill('20');
-    await expect(dialog.getByText('€10.00')).toBeVisible();
-    await dialog.getByLabel('Reason').fill('Member discount');
-    await dialog.getByRole('button', { name: 'Save adjustment' }).click();
-
-    await expect(page.getByText('Price adjusted', { exact: true })).toBeVisible();
-    expect(world.bodyOf('PUT', `/api/v1/machine-jobs/${ids.jobSuccess}/price-adjustment`)).toEqual({
-      kind: 'discount_percent',
-      value: '20',
-      reason: 'Member discount',
-      expectedVersion: 3,
-    });
-    await expect(prices).toContainText('Calculated');
-    await expect(prices).toContainText('Discount 20 %');
-    await expect(prices).toContainText('−€2.50');
-    await expect(prices).toContainText('Final');
-    await expect(prices).toContainText('€10.00');
-    await expect(prices).toContainText('Member discount');
   });
 });
 
@@ -291,9 +261,9 @@ test.describe('inventory', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'S-PLA-BLACK-02' })).toBeVisible();
     await openOverflow(page);
     await page.getByRole('menuitem', { name: 'Retire' }).click();
-    const dialog = page.getByRole('alertdialog', { name: 'Retire S-PLA-BLACK-02?' });
+    const dialog = page.getByRole('dialog', { name: /S-PLA-BLACK-02/ });
     await dialog.getByText(/The rest was thrown away/).click();
-    await dialog.getByRole('button', { name: 'Write off 80 g' }).click();
+    await dialog.getByRole('button', { name: 'Retire spool' }).click();
     await expect(page.getByText('S-PLA-BLACK-02 retired')).toBeVisible();
     expect(world.bodyOf('POST', `/api/v1/filament-spools/${ids.spoolSingle}/retire`)).toEqual({
       expectedVersion: 5,

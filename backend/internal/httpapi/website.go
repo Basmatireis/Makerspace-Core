@@ -52,114 +52,6 @@ func convertAll[From, To any](values []From, convert func(From) To) []To {
 	return result
 }
 
-// Images ------------------------------------------------------------------------------------------------------
-
-func websiteImageDTO(image website.Image) openapi.WebsiteImage {
-	return openapi.WebsiteImage{
-		Id: image.ID, Name: image.Name, Width: image.Width, Height: image.Height, ContentType: image.ContentType,
-		SizeBytes: image.SizeBytes, Sha256: image.SHA256, Alt: websiteTextNullable(image.Alt),
-		Credit: nullableValue(image.Credit), CreditUrl: nullableValue(image.CreditURL), License: nullableValue(image.License),
-		LicenseUrl: nullableValue(image.LicenseURL), Version: image.Version, CreatedAt: image.CreatedAt,
-	}
-}
-
-func (s *Server) ListWebsiteImages(
-	ctx context.Context,
-	_ openapi.ListWebsiteImagesRequestObject,
-) (openapi.ListWebsiteImagesResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	images, err := s.website.ListImages(ctx, p)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.ListWebsiteImages200JSONResponse{Items: convertAll(images, websiteImageDTO)}, nil
-}
-
-func (s *Server) UploadWebsiteImage(
-	ctx context.Context,
-	r openapi.UploadWebsiteImageRequestObject,
-) (openapi.UploadWebsiteImageResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if r.Body == nil {
-		return nil, invalidRequest("image body is required")
-	}
-	name, err := decodeUploadFileName(r.Params.XFileName)
-	if err != nil {
-		return nil, err
-	}
-	image, err := s.website.UploadImage(ctx, p, name, string(r.Params.XFileContentType), r.Body, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.UploadWebsiteImage201JSONResponse(websiteImageDTO(image)), nil
-}
-
-func (s *Server) UpdateWebsiteImage(
-	ctx context.Context,
-	r openapi.UpdateWebsiteImageRequestObject,
-) (openapi.UpdateWebsiteImageResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	image, err := s.website.UpdateImage(ctx, p, r.ImageId, r.Body.ExpectedVersion, website.ImageInput{
-		Name: r.Body.Name, Alt: websiteTextPointer(r.Body.Alt), Credit: optionalValue(r.Body.Credit),
-		CreditURL: optionalValue(r.Body.CreditUrl), License: optionalValue(r.Body.License),
-		LicenseURL: optionalValue(r.Body.LicenseUrl),
-	}, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.UpdateWebsiteImage200JSONResponse(websiteImageDTO(image)), nil
-}
-
-func (s *Server) DeleteWebsiteImage(
-	ctx context.Context,
-	r openapi.DeleteWebsiteImageRequestObject,
-) (openapi.DeleteWebsiteImageResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.website.DeleteImage(ctx, p, r.ImageId, requestIDPointer(ctx)); err != nil {
-		return nil, err
-	}
-	return openapi.DeleteWebsiteImage204Response{}, nil
-}
-
-func (s *Server) DownloadWebsiteImage(
-	ctx context.Context,
-	r openapi.DownloadWebsiteImageRequestObject,
-) (openapi.DownloadWebsiteImageResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	opened, err := s.website.OpenImage(ctx, p, r.ImageId)
-	if err != nil {
-		return nil, err
-	}
-	headers := openapi.DownloadWebsiteImage200ResponseHeaders{
-		CacheControl: "private, max-age=86400", XContentTypeOptions: "nosniff", ContentSecurityPolicy: signageAssetCSP,
-	}
-	switch opened.Image.ContentType {
-	case "image/png":
-		return openapi.DownloadWebsiteImage200ImagepngResponse{Body: opened.Reader, ContentLength: opened.Image.SizeBytes, Headers: headers}, nil
-	case "image/jpeg":
-		return openapi.DownloadWebsiteImage200ImagejpegResponse{Body: opened.Reader, ContentLength: opened.Image.SizeBytes, Headers: headers}, nil
-	case "image/webp":
-		return openapi.DownloadWebsiteImage200ImagewebpResponse{Body: opened.Reader, ContentLength: opened.Image.SizeBytes, Headers: headers}, nil
-	}
-	_ = opened.Reader.Close()
-	return nil, errWebsiteImageType
-}
-
 var errWebsiteImageType = apperror.New(http.StatusInternalServerError, "internal_error", "Stored image content type is invalid")
 
 // Colours -----------------------------------------------------------------------------------------------------
@@ -240,6 +132,7 @@ func websitePostDTO(post website.Post) openapi.WebsitePost {
 		Id: post.ID, Slug: post.Slug, Title: websiteTextDTO(post.Title), Summary: websiteTextDTO(post.Summary),
 		Body: websiteTextDTO(post.Body), LinkLabel: websiteTextNullable(post.LinkLabel), LinkUrl: nullableValue(post.LinkURL),
 		ColorId: post.ColorID, BannerImageId: nullableUUIDValue(post.BannerImageID), CoverImageId: nullableUUIDValue(post.CoverImageID),
+		Pattern:     websitePatternDTO(post.Pattern),
 		PublishedAt: nullableValue(post.PublishedAt), Version: post.Version, CreatedAt: post.CreatedAt, UpdatedAt: post.UpdatedAt,
 	}
 }
@@ -274,6 +167,22 @@ func (s *Server) GetWebsitePost(
 	return openapi.GetWebsitePost200JSONResponse(websitePostDTO(post)), nil
 }
 
+func websitePatternDTO(value *string) nullable.Nullable[openapi.WebsitePostPattern] {
+	if value == nil {
+		return nullable.NewNullNullable[openapi.WebsitePostPattern]()
+	}
+	return nullable.NewNullableWithValue(openapi.WebsitePostPattern(*value))
+}
+
+func websitePattern(value nullable.Nullable[openapi.WebsitePostPattern]) *string {
+	pattern, err := value.Get()
+	if err != nil {
+		return nil
+	}
+	name := string(pattern)
+	return &name
+}
+
 func (s *Server) CreateWebsitePost(
 	ctx context.Context,
 	r openapi.CreateWebsitePostRequestObject,
@@ -286,6 +195,7 @@ func (s *Server) CreateWebsitePost(
 		Slug: r.Body.Slug, Title: websiteText(r.Body.Title), Summary: websiteText(r.Body.Summary), Body: websiteText(r.Body.Body),
 		LinkLabel: websiteTextPointer(r.Body.LinkLabel), LinkURL: optionalValue(r.Body.LinkUrl), ColorID: r.Body.ColorId,
 		BannerImageID: uuidNullable(r.Body.BannerImageId), CoverImageID: uuidNullable(r.Body.CoverImageId),
+		Pattern: websitePattern(r.Body.Pattern),
 	}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -305,6 +215,7 @@ func (s *Server) UpdateWebsitePost(
 		Slug: r.Body.Slug, Title: websiteText(r.Body.Title), Summary: websiteText(r.Body.Summary), Body: websiteText(r.Body.Body),
 		LinkLabel: websiteTextPointer(r.Body.LinkLabel), LinkURL: optionalValue(r.Body.LinkUrl), ColorID: r.Body.ColorId,
 		BannerImageID: uuidNullable(r.Body.BannerImageId), CoverImageID: uuidNullable(r.Body.CoverImageId),
+		Pattern: websitePattern(r.Body.Pattern),
 	}, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -343,91 +254,27 @@ func (s *Server) DeleteWebsitePost(
 	return openapi.DeleteWebsitePost204Response{}, nil
 }
 
-// Notices -----------------------------------------------------------------------------------------------------
+// Places, material and machines --------------------------------------------------------------------------------
 
-func websiteNoticeDTO(notice website.Notice) openapi.WebsiteNotice {
-	return openapi.WebsiteNotice{
-		Id: notice.ID, Title: websiteTextDTO(notice.Title), Description: websiteTextDTO(notice.Description),
-		LinkLabel: websiteTextNullable(notice.LinkLabel), LinkUrl: nullableValue(notice.LinkURL), ColorId: notice.ColorID,
-		BannerImageId: nullableUUIDValue(notice.BannerImageID), Published: notice.Published, StartsAt: notice.StartsAt,
-		EndsAt: notice.EndsAt, Version: notice.Version,
-	}
+func websitePlaceDTO(place website.Place) openapi.WebsitePlace {
+	return openapi.WebsitePlace{Slug: place.Slug, Name: websiteTextDTO(place.Name)}
 }
 
-func (s *Server) ListWebsiteNotices(
+func websitePlace(place openapi.WebsitePlace) website.Place {
+	return website.Place{Slug: place.Slug, Name: websiteText(place.Name)}
+}
+
+func (s *Server) SetWebsitePlaces(
 	ctx context.Context,
-	_ openapi.ListWebsiteNoticesRequestObject,
-) (openapi.ListWebsiteNoticesResponseObject, error) {
-	p, err := requirePrincipal(ctx)
+	r openapi.SetWebsitePlacesRequestObject,
+) (openapi.SetWebsitePlacesResponseObject, error) {
+	err := s.website.SetPlaces(
+		ctx, convertAll(r.Body.Devices, websitePlace), convertAll(r.Body.MaterialGroups, websitePlace), requestIDPointer(ctx),
+	)
 	if err != nil {
 		return nil, err
 	}
-	notices, err := s.website.ListNotices(ctx, p)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.ListWebsiteNotices200JSONResponse{Items: convertAll(notices, websiteNoticeDTO)}, nil
-}
-
-func (s *Server) CreateWebsiteNotice(
-	ctx context.Context,
-	r openapi.CreateWebsiteNoticeRequestObject,
-) (openapi.CreateWebsiteNoticeResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	notice, err := s.website.CreateNotice(ctx, p, website.NoticeInput{
-		Title: websiteText(r.Body.Title), Description: websiteText(r.Body.Description),
-		LinkLabel: websiteTextPointer(r.Body.LinkLabel), LinkURL: optionalValue(r.Body.LinkUrl), ColorID: r.Body.ColorId,
-		BannerImageID: uuidNullable(r.Body.BannerImageId), Published: r.Body.Published, StartsAt: r.Body.StartsAt, EndsAt: r.Body.EndsAt,
-	}, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.CreateWebsiteNotice201JSONResponse(websiteNoticeDTO(notice)), nil
-}
-
-func (s *Server) UpdateWebsiteNotice(
-	ctx context.Context,
-	r openapi.UpdateWebsiteNoticeRequestObject,
-) (openapi.UpdateWebsiteNoticeResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	notice, err := s.website.UpdateNotice(ctx, p, r.NoticeId, r.Body.ExpectedVersion, website.NoticeInput{
-		Title: websiteText(r.Body.Title), Description: websiteText(r.Body.Description),
-		LinkLabel: websiteTextPointer(r.Body.LinkLabel), LinkURL: optionalValue(r.Body.LinkUrl), ColorID: r.Body.ColorId,
-		BannerImageID: uuidNullable(r.Body.BannerImageId), Published: r.Body.Published, StartsAt: r.Body.StartsAt, EndsAt: r.Body.EndsAt,
-	}, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.UpdateWebsiteNotice200JSONResponse(websiteNoticeDTO(notice)), nil
-}
-
-func (s *Server) DeleteWebsiteNotice(
-	ctx context.Context,
-	r openapi.DeleteWebsiteNoticeRequestObject,
-) (openapi.DeleteWebsiteNoticeResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.website.DeleteNotice(ctx, p, r.NoticeId, r.Params.ExpectedVersion, requestIDPointer(ctx)); err != nil {
-		return nil, err
-	}
-	return openapi.DeleteWebsiteNotice204Response{}, nil
-}
-
-// Material ----------------------------------------------------------------------------------------------------
-
-func websiteMaterialGroupDTO(group website.MaterialGroup) openapi.WebsiteMaterialGroup {
-	return openapi.WebsiteMaterialGroup{
-		Id: group.ID, Slug: group.Slug, Name: websiteTextDTO(group.Name), Description: websiteTextNullable(group.Description),
-		Shape: openapi.WebsiteMaterialShape(group.Shape), Position: group.Position, Version: group.Version,
-	}
+	return openapi.SetWebsitePlaces204Response{}, nil
 }
 
 func (s *Server) GetWebsiteMaterial(
@@ -443,11 +290,10 @@ func (s *Server) GetWebsiteMaterial(
 		return nil, err
 	}
 	return openapi.GetWebsiteMaterial200JSONResponse{
-		Groups: convertAll(material.Groups, websiteMaterialGroupDTO),
+		Groups: convertAll(material.Groups, websitePlaceDTO),
 		Types: convertAll(material.Types, func(item website.MaterialType) openapi.WebsiteMaterialType {
 			return openapi.WebsiteMaterialType{
-				Id: item.ID, Name: item.Name, GroupId: nullableUUIDValue(item.GroupID), ShowAll: item.ShowAll,
-				PublicName: websiteTextNullable(item.PublicName),
+				Id: item.ID, Name: item.Name, Group: nullableValue(item.Group), PublicName: websiteTextNullable(item.PublicName),
 				Variants: convertAll(item.Variants, func(variant website.MaterialVariant) openapi.WebsiteMaterialVariant {
 					return openapi.WebsiteMaterialVariant{
 						Id: variant.ID, Name: variant.Name, PublicName: websiteTextNullable(variant.PublicName),
@@ -455,64 +301,13 @@ func (s *Server) GetWebsiteMaterial(
 				}),
 			}
 		}),
-		Articles: convertAll(material.Articles, func(item website.MaterialArticle) openapi.WebsiteMaterialArticle {
-			return openapi.WebsiteMaterialArticle{
-				Id: item.ID, MaterialTypeId: item.MaterialTypeID, Name: item.Name, ColorName: nullableValue(item.ColorName),
-				ColorHex: nullableValue(item.ColorHex), Variant: nullableValue(item.Variant), Manufacturer: nullableValue(item.Manufacturer),
-				Available: item.Available, Shown: nullableValue(item.Shown), PublicName: websiteTextNullable(item.PublicName), Public: item.Public,
-			}
+		Colors: convertAll(material.Colors, func(item website.ColorName) openapi.WebsiteColorName {
+			return openapi.WebsiteColorName{Color: item.Color, PublicName: websiteTextNullable(&item.Name)}
+		}),
+		Articles: convertAll(material.Articles, func(item website.ArticleName) openapi.WebsiteArticleName {
+			return openapi.WebsiteArticleName{Id: item.ID, PublicName: websiteTextDTO(item.Name)}
 		}),
 	}, nil
-}
-
-func (s *Server) CreateWebsiteMaterialGroup(
-	ctx context.Context,
-	r openapi.CreateWebsiteMaterialGroupRequestObject,
-) (openapi.CreateWebsiteMaterialGroupResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	group, err := s.website.CreateMaterialGroup(ctx, p, website.MaterialGroupInput{
-		Slug: r.Body.Slug, Name: websiteText(r.Body.Name), Description: websiteTextPointer(r.Body.Description),
-		Shape: string(r.Body.Shape), Position: r.Body.Position,
-	}, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.CreateWebsiteMaterialGroup201JSONResponse(websiteMaterialGroupDTO(group)), nil
-}
-
-func (s *Server) UpdateWebsiteMaterialGroup(
-	ctx context.Context,
-	r openapi.UpdateWebsiteMaterialGroupRequestObject,
-) (openapi.UpdateWebsiteMaterialGroupResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	group, err := s.website.UpdateMaterialGroup(ctx, p, r.GroupId, r.Body.ExpectedVersion, website.MaterialGroupInput{
-		Slug: r.Body.Slug, Name: websiteText(r.Body.Name), Description: websiteTextPointer(r.Body.Description),
-		Shape: string(r.Body.Shape), Position: r.Body.Position,
-	}, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.UpdateWebsiteMaterialGroup200JSONResponse(websiteMaterialGroupDTO(group)), nil
-}
-
-func (s *Server) DeleteWebsiteMaterialGroup(
-	ctx context.Context,
-	r openapi.DeleteWebsiteMaterialGroupRequestObject,
-) (openapi.DeleteWebsiteMaterialGroupResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.website.DeleteMaterialGroup(ctx, p, r.GroupId, requestIDPointer(ctx)); err != nil {
-		return nil, err
-	}
-	return openapi.DeleteWebsiteMaterialGroup204Response{}, nil
 }
 
 func (s *Server) SetWebsiteMaterialType(
@@ -523,31 +318,30 @@ func (s *Server) SetWebsiteMaterialType(
 	if err != nil {
 		return nil, err
 	}
-	err = s.website.SetMaterialType(ctx, p, r.MaterialTypeId, uuidNullable(r.Body.GroupId), r.Body.ShowAll, requestIDPointer(ctx))
+	variants := convertAll(r.Body.Variants, func(item openapi.WebsiteMaterialVariantName) website.VariantName {
+		return website.VariantName{ID: item.Id, Name: websiteTextPointer(item.PublicName)}
+	})
+	err = s.website.SetMaterialType(
+		ctx, p, r.MaterialTypeId, optionalValue(r.Body.Group), websiteTextPointer(r.Body.PublicName), variants, requestIDPointer(ctx),
+	)
 	if err != nil {
 		return nil, err
 	}
 	return openapi.SetWebsiteMaterialType204Response{}, nil
 }
 
-func (s *Server) SetWebsiteMaterialTypeNames(
+func (s *Server) SetWebsiteColorName(
 	ctx context.Context,
-	r openapi.SetWebsiteMaterialTypeNamesRequestObject,
-) (openapi.SetWebsiteMaterialTypeNamesResponseObject, error) {
+	r openapi.SetWebsiteColorNameRequestObject,
+) (openapi.SetWebsiteColorNameResponseObject, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	variants := convertAll(r.Body.Variants, func(item openapi.WebsiteMaterialVariantName) website.VariantName {
-		return website.VariantName{ID: item.Id, Name: websiteTextPointer(item.PublicName)}
-	})
-	err = s.website.SetMaterialNames(
-		ctx, p, r.MaterialTypeId, websiteTextPointer(r.Body.PublicName), variants, requestIDPointer(ctx),
-	)
-	if err != nil {
+	if err := s.website.SetColorName(ctx, p, r.Body.Color, websiteTextPointer(r.Body.PublicName), requestIDPointer(ctx)); err != nil {
 		return nil, err
 	}
-	return openapi.SetWebsiteMaterialTypeNames204Response{}, nil
+	return openapi.SetWebsiteColorName204Response{}, nil
 }
 
 func (s *Server) SetWebsiteMaterialArticle(
@@ -558,110 +352,46 @@ func (s *Server) SetWebsiteMaterialArticle(
 	if err != nil {
 		return nil, err
 	}
-	err = s.website.SetMaterialArticle(
-		ctx, p, r.MaterialId, optionalValue(r.Body.Shown), websiteTextPointer(r.Body.PublicName), requestIDPointer(ctx),
-	)
+	err = s.website.SetMaterialArticle(ctx, p, r.MaterialId, websiteTextPointer(r.Body.PublicName), requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
 	}
 	return openapi.SetWebsiteMaterialArticle204Response{}, nil
 }
 
-// Devices -----------------------------------------------------------------------------------------------------
-
-func websiteSpecDTO(spec website.Spec) openapi.WebsiteDeviceSpec {
-	return openapi.WebsiteDeviceSpec{Label: websiteTextDTO(spec.Label), Value: websiteTextDTO(spec.Value)}
-}
-
-func websiteSpec(spec openapi.WebsiteDeviceSpec) website.Spec {
-	return website.Spec{Label: websiteText(spec.Label), Value: websiteText(spec.Value)}
-}
-
-func websiteDeviceDTO(device website.Device) openapi.WebsiteDevice {
-	return openapi.WebsiteDevice{
-		Id: device.ID, Slug: *device.Slug, Name: device.Name, Category: websiteTextDTO(device.Category), Kind: websiteTextDTO(device.Kind),
-		Summary: websiteTextDTO(device.Summary), Specs: convertAll(device.Specs, websiteSpecDTO), Ideas: convertAll(device.Ideas, websiteTextDTO),
-		Steps: convertAll(device.Steps, websiteTextDTO), ImageId: nullableUUIDValue(device.ImageID),
-		SceneImageId: nullableUUIDValue(device.SceneImageID), MaterialGroupId: nullableUUIDValue(device.MaterialGroupID),
-		MachineIds: device.MachineIDs, Published: device.Published, ShowLive: device.ShowLive, OnStartPage: *device.OnStartPage,
-		Position: device.Position, Version: device.Version,
-	}
-}
-
-func websiteDeviceInput(body openapi.WebsiteDeviceInput) website.DeviceInput {
-	return website.DeviceInput{
-		Slug: body.Slug, Name: body.Name, Category: websiteText(body.Category), Kind: websiteText(body.Kind), Summary: websiteText(body.Summary),
-		Specs: convertAll(body.Specs, websiteSpec), Ideas: convertAll(body.Ideas, websiteText), Steps: convertAll(body.Steps, websiteText),
-		ImageID: uuidNullable(body.ImageId), SceneImageID: uuidNullable(body.SceneImageId), MaterialGroupID: uuidNullable(body.MaterialGroupId),
-		MachineIDs: body.MachineIds, Published: body.Published, ShowLive: body.ShowLive, OnStartPage: body.OnStartPage, Position: body.Position,
-	}
-}
-
-func (s *Server) ListWebsiteDevices(
+func (s *Server) GetWebsiteMachines(
 	ctx context.Context,
-	_ openapi.ListWebsiteDevicesRequestObject,
-) (openapi.ListWebsiteDevicesResponseObject, error) {
+	_ openapi.GetWebsiteMachinesRequestObject,
+) (openapi.GetWebsiteMachinesResponseObject, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	devices, machines, err := s.website.ListDevices(ctx, p)
+	devices, machines, err := s.website.ReadMachines(ctx, p)
 	if err != nil {
 		return nil, err
 	}
-	return openapi.ListWebsiteDevices200JSONResponse{
-		Items: convertAll(devices, websiteDeviceDTO),
-		Machines: convertAll(machines, func(machine website.Machine) openapi.WebsiteMachineChoice {
-			return openapi.WebsiteMachineChoice{Id: machine.ID, Name: machine.Name}
+	return openapi.GetWebsiteMachines200JSONResponse{
+		Devices: convertAll(devices, websitePlaceDTO),
+		Machines: convertAll(machines, func(machine website.LiveMachine) openapi.WebsiteMachine {
+			return openapi.WebsiteMachine{
+				Id: machine.MachineID, Name: machine.Name, Device: machine.Device,
+				Status: openapi.PublicWebsiteMachineStatus(machine.Status),
+			}
 		}),
 	}, nil
 }
 
-func (s *Server) CreateWebsiteDevice(
+func (s *Server) SetWebsiteMachine(
 	ctx context.Context,
-	r openapi.CreateWebsiteDeviceRequestObject,
-) (openapi.CreateWebsiteDeviceResponseObject, error) {
+	r openapi.SetWebsiteMachineRequestObject,
+) (openapi.SetWebsiteMachineResponseObject, error) {
 	p, err := requirePrincipal(ctx)
 	if err != nil {
 		return nil, err
 	}
-	device, err := s.website.CreateDevice(ctx, p, websiteDeviceInput(*r.Body), requestIDPointer(ctx))
-	if err != nil {
+	if err := s.website.SetMachine(ctx, p, r.MachineId, optionalValue(r.Body.Device), requestIDPointer(ctx)); err != nil {
 		return nil, err
 	}
-	return openapi.CreateWebsiteDevice201JSONResponse(websiteDeviceDTO(device)), nil
-}
-
-func (s *Server) UpdateWebsiteDevice(
-	ctx context.Context,
-	r openapi.UpdateWebsiteDeviceRequestObject,
-) (openapi.UpdateWebsiteDeviceResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	b := r.Body
-	device, err := s.website.UpdateDevice(ctx, p, r.DeviceId, b.ExpectedVersion, websiteDeviceInput(openapi.WebsiteDeviceInput{
-		Slug: b.Slug, Name: b.Name, Category: b.Category, Kind: b.Kind, Summary: b.Summary, Specs: b.Specs, Ideas: b.Ideas, Steps: b.Steps,
-		ImageId: b.ImageId, SceneImageId: b.SceneImageId, MaterialGroupId: b.MaterialGroupId, MachineIds: b.MachineIds,
-		Published: b.Published, ShowLive: b.ShowLive, OnStartPage: b.OnStartPage, Position: b.Position,
-	}), requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.UpdateWebsiteDevice200JSONResponse(websiteDeviceDTO(device)), nil
-}
-
-func (s *Server) DeleteWebsiteDevice(
-	ctx context.Context,
-	r openapi.DeleteWebsiteDeviceRequestObject,
-) (openapi.DeleteWebsiteDeviceResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.website.DeleteDevice(ctx, p, r.DeviceId, r.Params.ExpectedVersion, requestIDPointer(ctx)); err != nil {
-		return nil, err
-	}
-	return openapi.DeleteWebsiteDevice204Response{}, nil
+	return openapi.SetWebsiteMachine204Response{}, nil
 }

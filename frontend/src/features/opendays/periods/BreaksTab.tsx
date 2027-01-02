@@ -9,15 +9,16 @@ import {
   updateOpenDayAcademicBreak,
 } from '../../../api/generated/open-days/open-days';
 import type { AcademicBreak } from '../../../api/generated/models';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../../app/DestructiveActionDialog';
 import { DateInput } from '../../../app/DateInput';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../../app/components/DetailPanel';
 import { Fact, FactsGrid } from '../../../app/components/Facts';
-import { ErrorState, InlineLoadingState } from '../../../app/PageState';
+import { ErrorState } from '../../../app/PageState';
 import { PanelFrame } from '../../../app/components/PanelFrame';
 import { RecordTable, type RecordColumn } from '../components/RecordTable';
 import { breakDays, breakError, type BreakFields } from '../model/breaks';
-import { dayMonthYear, shortDate } from '../model/dates';
+import { dateOf, dayMonthYear, shortDate } from '../model/dates';
 import { FormPanel } from '../panels/FormPanel';
 import { academicBreaksQueryOptions, openDayKeys, periodsQueryOptions } from '../queries';
 import { scheduleErrorMessage } from '../scheduleErrors';
@@ -127,9 +128,12 @@ export function BreaksTab() {
     { key: 'days', header: 'Days', render: breakDays },
   ];
   const query = search.trim().toLowerCase();
-  const rows = items
+  const today = dateOf(new Date());
+  const found = items
     .filter((item) => !query || [item.name, item.startsOn, item.endsOn].join(' ').toLowerCase().includes(query))
     .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+  const rows = found.filter((item) => item.endsOn >= today);
+  const past = found.filter((item) => item.endsOn < today).reverse();
   const close = () => {
     setSelectedId(null);
     setMode('view');
@@ -212,7 +216,7 @@ export function BreaksTab() {
       </DetailPanel>
     );
   })();
-  if (breaks.isPending) return <InlineLoadingState label="Loading academic breaks" />;
+  if (breaks.isPending) return <LoadingSkeleton kind="table" label="Loading academic breaks" />;
   if (breaks.isError)
     return (
       <ErrorState
@@ -227,6 +231,7 @@ export function BreaksTab() {
         <RecordTable
           label="Breaks"
           rows={rows}
+          section={{ heading: 'Past breaks', note: 'Deleted 6 months after they end', rows: past }}
           columns={columns}
           getId={(item) => item.id}
           selectedId={selectedId}

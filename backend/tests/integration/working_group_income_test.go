@@ -9,7 +9,6 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/orders"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/workinggroups"
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
 )
@@ -25,7 +24,6 @@ func newIncomeFixture(t *testing.T, tag string) incomeFixture {
 	t.Helper()
 	f := incomeFixture{financeFixture: newFinanceFixture(t, tag)}
 	o := orders.NewService(f.pool, nil)
-	f.service = f.service.WithCashRegister(o)
 	f.orders = o.WithBudget(f.service)
 	f.fin, _ = groupPrincipal(t, f.pool, tag+"-incfin", "working_groups.read", "working_group_finances.manage",
 		"cash_movements.read", "cash_movements.record", "cash_movements.manage", "payments.read")
@@ -57,21 +55,26 @@ func (f incomeFixture) withdraw(t *testing.T, p authorization.Principal, amount 
 func (f incomeFixture) free(t *testing.T) decimal.Decimal {
 	t.Helper()
 	register, err := f.orders.CashRegister(testContext(t), f.fin, nil)
-	if err != nil || register.BookedAhead == nil {
+	if err != nil {
 		t.Fatalf("register: %v", err)
 	}
 	expected, _ := decimal.NewFromString(register.Expected)
-	ahead, _ := decimal.NewFromString(*register.BookedAhead)
+	ahead, err := f.service.BookedAhead(testContext(t), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return expected.Sub(ahead)
 }
 
-func (f incomeFixture) book(t *testing.T, amount string) workinggroups.Income {
+// book writes a booking ahead as it was made before that was removed: it still counts and holds its cash until undone.
+func (f incomeFixture) book(t *testing.T, amount string) uuid.UUID {
 	t.Helper()
-	income, err := f.service.BookAhead(testContext(t), f.fin, workinggroups.IncomeInput{Amount: amount, Note: "Sales so far"}, nil)
-	if err != nil {
+	id := ids.New()
+	if _, err := f.pool.Exec(testContext(t), `INSERT INTO working_group_income (id, period_id, amount, occurred_on, note, location)
+		VALUES ($1, $2, $3::text::numeric, current_date, 'Sales so far', 'cash')`, id, f.period.ID, amount); err != nil {
 		t.Fatalf("book %s: %v", amount, err)
 	}
-	return income
+	return id
 }
 
 func wantCode(t *testing.T, err error, status int, code string) {
@@ -82,21 +85,11 @@ func wantCode(t *testing.T, err error, status int, code string) {
 	}
 }
 
-func TestWorkingGroupIncomeBookAheadLimitUndoAndFigures(t *testing.T) {
+func TestWorkingGroupIncomeEarlierBookingFiguresAndUndo(t *testing.T) {
 	f := newIncomeFixture(t, "incbook")
 	ctx := testContext(t)
 	f.deposit(t, "300.00")
-	free := f.free(t)
-	over := free.Add(decimal.RequireFromString("0.01")).StringFixed(2)
-	_, err := f.service.BookAhead(ctx, f.fin, workinggroups.IncomeInput{Amount: over, Note: "Too much"}, nil)
-	wantCode(t, err, 409, "insufficient_cash")
 	income := f.book(t, "120.00")
-	if income.Where != "cash" || income.CashMovementID != nil || income.Amount != "120.00" {
-		t.Fatalf("income %+v", income)
-	}
-	// What is booked already reduces the limit.
-	_, err = f.service.BookAhead(ctx, f.fin, workinggroups.IncomeInput{Amount: free.Sub(decimal.NewFromInt(119)).StringFixed(2), Note: "x"}, nil)
-	wantCode(t, err, 409, "insufficient_cash")
 	budget, err := f.service.GetBudget(ctx, f.fin, &f.period.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -130,24 +123,17 @@ func TestWorkingGroupIncomeBookAheadLimitUndoAndFigures(t *testing.T) {
 	if err != nil || memberBudget.Totals != nil || memberBudget.Period.IncomeTotal != "" {
 		t.Fatalf("member budget %+v %v", memberBudget, err)
 	}
-	_, err = f.service.BookAhead(ctx, f.cash, workinggroups.IncomeInput{Amount: "1.00", Note: "x"}, nil)
-	wantCode(t, err, 403, "permission_denied")
-	if err = f.service.DeleteIncome(ctx, f.cash, income.ID, nil); err == nil {
+	if err = f.service.DeleteIncome(ctx, f.cash, income, nil); err == nil {
 		t.Fatal("deleted without the finance permission")
 	}
-	// The cash recorder does not see the register's booked-ahead figure.
-	register, err := f.orders.CashRegister(ctx, f.cash, nil)
-	if err != nil || register.BookedAhead != nil {
-		t.Fatalf("register %+v %v", register.BookedAhead, err)
-	}
 	items, err := f.service.ListIncome(ctx, f.fin, &f.period.ID)
-	if err != nil || len(items) != 1 || items[0].ID != income.ID {
+	if err != nil || len(items) != 1 || items[0].ID != income {
 		t.Fatalf("list %+v %v", items, err)
 	}
-	if err = f.service.DeleteIncome(ctx, f.fin, income.ID, nil); err != nil {
+	if err = f.service.DeleteIncome(ctx, f.fin, income, nil); err != nil {
 		t.Fatal(err)
 	}
-	wantCode(t, f.service.DeleteIncome(ctx, f.fin, income.ID, nil), 404, "")
+	wantCode(t, f.service.DeleteIncome(ctx, f.fin, income, nil), 404, "")
 }
 
 func TestWorkingGroupIncomeWithdrawalModes(t *testing.T) {
@@ -170,44 +156,19 @@ func TestWorkingGroupIncomeWithdrawalModes(t *testing.T) {
 	if err != nil || len(items) != 1 || items[0].Where != "bank" || items[0].CashMovementID == nil || *items[0].CashMovementID != into.ID {
 		t.Fatalf("income %+v %v", items, err)
 	}
-	// Booked ahead, taken whole.
-	whole := f.book(t, "50.00")
-	if _, err = f.withdraw(t, f.fin, "50.00", &orders.CashMovementBudget{Mode: "ahead", IncomeID: &whole.ID}); err != nil {
-		t.Fatal(err)
-	}
-	// Booked ahead, taken in part: the rest stays booked ahead.
-	part := f.book(t, "80.00")
-	if _, err = f.withdraw(t, f.fin, "30.00", &orders.CashMovementBudget{Mode: "ahead", IncomeID: &part.ID}); err != nil {
-		t.Fatal(err)
-	}
-	// Larger than the booking: 422, and nothing changes.
-	_, err = f.withdraw(t, f.fin, "50.01", &orders.CashMovementBudget{Mode: "ahead", IncomeID: &part.ID})
-	wantCode(t, err, 422, "")
-	// A booking that is withdrawn already cannot be taken again.
-	_, err = f.withdraw(t, f.fin, "1.00", &orders.CashMovementBudget{Mode: "ahead", IncomeID: &whole.ID})
-	wantCode(t, err, 409, "income_withdrawn")
-	// Without the id the choice is invalid.
+	// The choice to take money booked ahead is gone.
 	_, err = f.withdraw(t, f.fin, "1.00", &orders.CashMovementBudget{Mode: "ahead"})
 	wantCode(t, err, 422, "")
 	budget, err := f.service.GetBudget(ctx, f.fin, &f.period.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 40 + 50 + 30 deposited, 50 still booked ahead.
-	if budget.Period.IncomeDeposited != "120.00" || budget.Period.IncomeBookedAhead != "50.00" || budget.Period.IncomeTotal != "170.00" {
+	if budget.Period.IncomeDeposited != "40.00" || budget.Period.IncomeBookedAhead != "0.00" || budget.Period.IncomeTotal != "40.00" {
 		t.Fatalf("figures %+v", budget.Period)
 	}
 	var movementRows int
 	if err = f.pool.QueryRow(ctx, `SELECT count(*) FROM working_group_income WHERE location = 'bank' AND cash_movement_id IS NULL`).Scan(&movementRows); err != nil || movementRows != 0 {
 		t.Fatalf("bank entries without a withdrawal: %d %v", movementRows, err)
-	}
-	// Undoing a booking that was partly withdrawn removes only what is left.
-	if err = f.service.DeleteIncome(ctx, f.fin, part.ID, nil); err != nil {
-		t.Fatal(err)
-	}
-	budget, _ = f.service.GetBudget(ctx, f.fin, &f.period.ID)
-	if budget.Period.IncomeDeposited != "120.00" || budget.Period.IncomeBookedAhead != "0.00" {
-		t.Fatalf("after undo %+v", budget.Period)
 	}
 }
 
@@ -275,8 +236,11 @@ func TestWorkingGroupIncomeBookedAheadStaysInTheRegister(t *testing.T) {
 	wantCode(t, err, 409, "insufficient_cash")
 	_, err = f.withdraw(t, f.fin, "0.01", nil)
 	wantCode(t, err, 409, "insufficient_cash")
-	// Taking the booking itself is fine.
-	if _, err = f.withdraw(t, f.fin, booking.Amount, &orders.CashMovementBudget{Mode: "ahead", IncomeID: &booking.ID}); err != nil {
+	// Undoing the booking frees the cash.
+	if err = f.service.DeleteIncome(ctx, f.fin, booking, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.withdraw(t, f.fin, free.StringFixed(2), &orders.CashMovementBudget{Mode: "new"}); err != nil {
 		t.Fatal(err)
 	}
 	// Free cash can be taken, up to what is not booked: book 40 of the 100 just deposited.
@@ -306,15 +270,13 @@ func TestWorkingGroupIncomeClosingNeedsTheBookingsGone(t *testing.T) {
 	booking := f.book(t, "5.00")
 	_, err := f.service.ClosePeriod(ctx, f.finance, f.period.ID, f.period.Version, nil)
 	wantCode(t, err, 409, "income_booked_ahead")
-	if err = f.service.DeleteIncome(ctx, f.fin, booking.ID, nil); err != nil {
+	if err = f.service.DeleteIncome(ctx, f.fin, booking, nil); err != nil {
 		t.Fatal(err)
 	}
-	// Defence in depth: a period that is closed by other means accepts neither undo nor a withdrawal of a booking.
+	// Defence in depth: a period that is closed by other means does not accept the undo.
 	again := f.book(t, "5.00")
 	mergeExec(t, f.pool, `UPDATE working_group_budget_periods SET closed_at = now() WHERE id = '`+f.period.ID.String()+`'`)
-	wantCode(t, f.service.DeleteIncome(ctx, f.fin, again.ID, nil), 409, "budget_period_closed")
-	_, err = f.withdraw(t, f.fin, "5.00", &orders.CashMovementBudget{Mode: "ahead", IncomeID: &again.ID})
-	wantCode(t, err, 409, "budget_period_closed")
+	wantCode(t, f.service.DeleteIncome(ctx, f.fin, again, nil), 409, "budget_period_closed")
 }
 
 func TestWorkingGroupIncomePermissionsAndVisibility(t *testing.T) {
@@ -323,17 +285,17 @@ func TestWorkingGroupIncomePermissionsAndVisibility(t *testing.T) {
 	f.deposit(t, "200.00")
 	booking := f.book(t, "20.00")
 	before := f.incomeRows(t)
-	_, err := f.withdraw(t, f.cash, "5.00", &orders.CashMovementBudget{Mode: "ahead", IncomeID: &booking.ID})
+	_, err := f.withdraw(t, f.cash, "5.00", &orders.CashMovementBudget{Mode: "new"})
 	wantCode(t, err, 403, "permission_denied")
 	if f.incomeRows(t) != before {
 		t.Fatal("a refused budget choice wrote income")
 	}
-	wantCode(t, f.service.DeleteIncome(ctx, f.cash, booking.ID, nil), 403, "permission_denied")
+	wantCode(t, f.service.DeleteIncome(ctx, f.cash, booking, nil), 403, "permission_denied")
 	into, err := f.withdraw(t, f.fin, "5.00", &orders.CashMovementBudget{Mode: "new"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A cash recorder sees neither the mark nor the booked-ahead figure.
+	// A cash recorder sees no budget mark.
 	list, err := f.orders.ListCashMovements(ctx, f.cash, "withdrawal", nil, nil, 1, 50)
 	if err != nil {
 		t.Fatal(err)
@@ -342,13 +304,6 @@ func TestWorkingGroupIncomePermissionsAndVisibility(t *testing.T) {
 		if item.IntoBudget != nil {
 			t.Fatalf("movement %s leaked intoBudget", item.ID)
 		}
-	}
-	journal, err := f.orders.CashJournal(ctx, f.cash, orders.CashJournalQuery{Page: 1, Size: 10})
-	if err != nil || journal.Register.BookedAhead != nil {
-		t.Fatalf("journal register %v %v", journal.Register.BookedAhead, err)
-	}
-	if journal, err = f.orders.CashJournal(ctx, f.fin, orders.CashJournalQuery{Page: 1, Size: 10}); err != nil || journal.Register.BookedAhead == nil {
-		t.Fatalf("finance journal register %v", err)
 	}
 	periods, err := f.service.ListPeriods(ctx, f.third)
 	if err != nil {

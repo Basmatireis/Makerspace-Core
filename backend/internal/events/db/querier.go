@@ -110,6 +110,12 @@ type Querier interface {
 	// Returns nothing (no rows) when the person is already invited to the registration.
 	InsertEventInvitation(ctx context.Context, arg InsertEventInvitationParams) (uuid.UUID, error)
 	LinkEventAssignmentPerson(ctx context.Context, arg LinkEventAssignmentPersonParams) (EventShiftAssignment, error)
+	// LinkEventAttendeesToPerson for helpers. Only places nobody changed since the signup (version 1): the private link can
+	// put in another address, which no code confirmed. Not where the person already helps at the same time.
+	LinkEventAssignmentsToPerson(ctx context.Context, arg LinkEventAssignmentsToPersonParams) ([]uuid.UUID, error)
+	// Registrations made with a confirmed address become those of the person who has it, like a member's without a copy of
+	// the address. Not where the person is registered already.
+	LinkEventAttendeesToPerson(ctx context.Context, arg LinkEventAttendeesToPersonParams) ([]uuid.UUID, error)
 	ListEventAssignments(ctx context.Context, eventID uuid.UUID) ([]ListEventAssignmentsRow, error)
 	ListEventAttendance(ctx context.Context, eventID uuid.UUID) ([]ListEventAttendanceRow, error)
 	// Roles of the event's registrations and whether the person holds each of them.
@@ -149,6 +155,10 @@ type Querier interface {
 	// Of the given people, those with an enabled account that may read events (master reads everything): only they can
 	// open an invitation.
 	ListInvitablePeopleByIDs(ctx context.Context, ids []string) ([]uuid.UUID, error)
+	// Active registrations of the person as an attendee that have not ended, across confirmed and completed events, however
+	// they came about (own sign-up, accepted invitation, entered by staff). A registration for a programme item or shift has
+	// its times; one for the whole event those of the next scheduled programme item. item_name is empty for the whole event.
+	ListOwnComingUpRegistrations(ctx context.Context, arg ListOwnComingUpRegistrationsParams) ([]ListOwnComingUpRegistrationsRow, error)
 	// Active shift assignments of the person on shifts that have not ended, across confirmed and completed events (drafts
 	// are invisible to helpers, cancelled events do not take place). public_id is returned only for public events.
 	ListOwnComingUpShifts(ctx context.Context, arg ListOwnComingUpShiftsParams) ([]ListOwnComingUpShiftsRow, error)
@@ -171,6 +181,8 @@ type Querier interface {
 	// included; for calendar views. The caller uses the event's id only to derive a missing colour. The English location
 	// belongs to the place that is shown, so a session with its own place never gets the event's.
 	ListPublicEventSessionsBetween(ctx context.Context, arg ListPublicEventSessionsBetweenParams) ([]ListPublicEventSessionsBetweenRow, error)
+	// Of the given people, those not invited to the registration yet, by name.
+	ListUninvitedPeople(ctx context.Context, arg ListUninvitedPeopleParams) ([]ListUninvitedPeopleRow, error)
 	// One row per event: its next public scheduled session. Only already publicly visible events
 	// (published, with a public title) that are still draft or confirmed; returns nothing internal.
 	ListUpcomingPublicEventSessions(ctx context.Context, arg ListUpcomingPublicEventSessionsParams) ([]ListUpcomingPublicEventSessionsRow, error)

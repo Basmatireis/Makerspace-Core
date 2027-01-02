@@ -21,24 +21,32 @@
 import type { Money } from './money';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
+import type { WorkingGroupBudgetSource } from './workingGroupBudgetSource';
+import type { WorkingGroupForm } from './workingGroupForm';
 import type { WorkingGroupLinkedTask } from './workingGroupLinkedTask';
 import type { WorkingGroupPerson } from './workingGroupPerson';
-import type { WorkingGroupProjectAdvanceStatus } from './workingGroupProjectAdvanceStatus';
+import type { WorkingGroupProjectAdvance } from './workingGroupProjectAdvance';
 import type { WorkingGroupProjectChecklist } from './workingGroupProjectChecklist';
 import type { WorkingGroupProjectHistoryEntry } from './workingGroupProjectHistoryEntry';
 import type { WorkingGroupProjectItem } from './workingGroupProjectItem';
-import type { WorkingGroupProjectPaidFrom } from './workingGroupProjectPaidFrom';
-import type { WorkingGroupProjectRequestForm } from './workingGroupProjectRequestForm';
 import type { WorkingGroupProjectStatus } from './workingGroupProjectStatus';
 import type { WorkingGroupProjectTotals } from './workingGroupProjectTotals';
 
 export interface WorkingGroupProject {
   id: UUIDv7;
-  groupId: UUIDv7;
+  groupId?: UUIDv7 | null;
+  /** Empty for a project without a group. */
   groupName: string;
   title: string;
   goal: string;
-  benefit: string;
+  budgetSource: WorkingGroupBudgetSource;
+  /** The group whose budget pays; needed for `group`, otherwise empty. */
+  budgetGroupId?: UUIDv7 | null;
+  /** The name of the group that pays, empty for the shared budget and external. */
+  budgetName: string;
+  eventId?: UUIDv7 | null;
+  /** Only for holders of `events.read`. */
+  eventName?: string;
   /** @nullable */
   startsOn?: string | null;
   /** @nullable */
@@ -47,11 +55,8 @@ export interface WorkingGroupProject {
   plannedIncome: Money;
   alcohol: boolean;
   advanceRequested: boolean;
-  /** The whole planned amount when no amount was set. */
-  advanceAmount?: Money | null;
-  /** @nullable */
-  advanceStatus?: WorkingGroupProjectAdvanceStatus;
-  paidFrom?: WorkingGroupProjectPaidFrom | null;
+  /** The latest advance; empty when none was asked for. */
+  advance?: WorkingGroupProjectAdvance | null;
   wirefNumber?: string;
   status: WorkingGroupProjectStatus;
   requester?: WorkingGroupPerson | null;
@@ -59,16 +64,24 @@ export interface WorkingGroupProject {
   totals: WorkingGroupProjectTotals;
   /** Paid from external, or the planned total reaches the project threshold. */
   wirefNeeded: boolean;
-  wirefRequestPending: boolean;
-  /** The request is pending and the project has no stored signature: sending needs one. */
-  signatureMissing?: boolean;
-  hasRequestPdf: boolean;
-  /** Finance managers only. */
-  requestForm?: WorkingGroupProjectRequestForm | null;
+  /** The project runs and needs HTU, but no Projektantrag was made. */
+  requestMissing: boolean;
+  hasAwarenessConcept: boolean;
+  /** HTU asks for an awareness concept: from 100 people, or with alcohol. Not required to hand the project in. */
+  awarenessAdvised: boolean;
+  /** Every purchase is finished, every form done and the advance settled. */
+  settled: boolean;
+  /** The forms for HTU of the project, newest first. */
+  forms: WorkingGroupForm[];
   canEdit: boolean;
   canSubmit: boolean;
   canDecide: boolean;
   canComplete: boolean;
+  canReopen: boolean;
+  canStop: boolean;
+  canDelete: boolean;
+  canAskAdvance: boolean;
+  canAttachConcept: boolean;
   items: WorkingGroupProjectItem[];
   checklist: WorkingGroupProjectChecklist;
   history: WorkingGroupProjectHistoryEntry[];

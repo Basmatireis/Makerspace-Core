@@ -136,35 +136,19 @@ var schemaGroups = map[Kind][]groupDef{
 		{name: "Payments (list)", list: "payments", fields: paymentFields("payments[]")},
 	},
 	KindProjektantrag: {
-		{name: "Projektantrag form", fields: []fieldDef{
-			f("form.unitKind", FieldText), f("form.unitName", FieldText), f("form.number", FieldText),
-			f("form.projectName", FieldText), f("form.alcohol", FieldText), f("form.startsOn", FieldDate),
-			f("form.endsOn", FieldDate), f("form.people", FieldNumber), f("form.advance", FieldText),
-			f("form.description", FieldText), f("form.descriptionLength", FieldNumber),
-			f("form.maxExpenses", FieldMoney), f("form.maxIncome", FieldMoney),
-			f("form.responsibleFirstName", FieldText), f("form.responsibleLastName", FieldText),
-			f("form.responsibleName", FieldText), f("form.place", FieldText), f("form.date", FieldDate),
-		}},
-		{name: "Signature", fields: []fieldDef{f("signature", FieldImage)}},
 		{name: "Project", fields: []fieldDef{
 			f("project.title", FieldText), f("project.group", FieldText), f("project.goal", FieldText),
-			f("project.benefit", FieldText), f("project.paidFrom", FieldText), f("project.wirefNumber", FieldText),
+			f("project.budget", FieldText), f("project.wirefNumber", FieldText),
 			f("project.plannedTotal", FieldMoney), f("project.plannedIncome", FieldMoney),
 		}},
-		{name: "Advance", fields: []fieldDef{f("advance.amount", FieldMoney)}},
 		{name: "Cost plan items (list)", list: "items", fields: []fieldDef{
 			f("items[].position", FieldNumber), f("items[].text", FieldText), f("items[].link", FieldText),
-			f("items[].note", FieldText), f("items[].plannedAmount", FieldMoney), f("items[].needsOffers", FieldText),
-			f("items[].chosenOffer", FieldText),
+			f("items[].note", FieldText), f("items[].quantity", FieldNumber), f("items[].unitPrice", FieldMoney),
+			f("items[].plannedAmount", FieldMoney), f("items[].needsOffers", FieldText), f("items[].chosenOffer", FieldText),
 		}},
 		{name: "Offers of an item (list)", list: "items[].offers", fields: []fieldDef{
 			f("items[].offers[].shop", FieldText), f("items[].offers[].price", FieldMoney),
 			f("items[].offers[].chosen", FieldText), f("items[].offers[].attached", FieldText),
-		}},
-		{name: "Planned purchases (list)", list: "purchases", fields: []fieldDef{
-			f("purchases[].item", FieldText), f("purchases[].costItem", FieldText), f("purchases[].quantity", FieldNumber),
-			f("purchases[].unitPrice", FieldMoney), f("purchases[].total", FieldMoney), f("purchases[].link", FieldText),
-			f("purchases[].status", FieldText), f("purchases[].attached", FieldText),
 		}},
 	},
 }
@@ -328,7 +312,6 @@ var kindDocs = map[Kind]map[string]string{
 	KindProjektantrag: {
 		"items":          "Items of the cost plan; loop over them with a table or repeat",
 		"items[].offers": "Comparison offers of an item; loop over them inside an item loop, e.g. item.offers",
-		"purchases":      "Planned purchases of the project, without declined ones",
 	},
 }
 

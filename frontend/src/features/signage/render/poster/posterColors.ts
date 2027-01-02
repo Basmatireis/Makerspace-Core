@@ -17,7 +17,6 @@ const LIGHT = {
   muted: '#77738f',
   highlight: REFERENCE_PRIMARY,
   break: REFERENCE_PRIMARY,
-  breakLine: '#6d69b8',
   breakMuted: '#c4c0ec',
 } as const;
 const DARK: Record<keyof typeof LIGHT, string> = {
@@ -30,7 +29,6 @@ const DARK: Record<keyof typeof LIGHT, string> = {
   muted: '#77738f',
   highlight: '#b8b2ff',
   break: '#443f94',
-  breakLine: '#6d69b8',
   breakMuted: '#c4c0ec',
 };
 const INK = LIGHT.text;
@@ -81,6 +79,11 @@ function luminance(hex: string): number {
   const [r, g, b] = rgbOf(hex).map((value) => (value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
+
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+/** White or `ink`, whichever reads better on the colour; for small text, where `onSecondary` would be too faint. */
+export const textOnColor = (color: string, ink: string) =>
+  contrast(luminance(color), luminance(ink)) >= contrast(luminance(color), 1) ? ink : '#ffffff';
 
 export type PosterPalette = Record<keyof typeof LIGHT, string> & {
   ink: string;

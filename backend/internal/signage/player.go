@@ -2,6 +2,7 @@ package signage
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -55,6 +56,13 @@ type PublicCalendar interface {
 	EventsBetween(ctx context.Context, from, to time.Time, limit int) ([]PublicEvent, error)
 	HolidaysBetween(ctx context.Context, from, to time.Time) ([]CalendarHoliday, error)
 	BreaksBetween(ctx context.Context, from, to time.Time) ([]CalendarBreak, error)
+}
+
+// AnnouncementSource supplies the announcements that are not started from a template (package announcements): what a
+// display shows now, and the bytes of an image one of them has; an image nothing shows is not found.
+type AnnouncementSource interface {
+	ForDisplay(ctx context.Context, displayID uuid.UUID) ([]LiveAnnouncement, error)
+	OpenDisplayImage(ctx context.Context, displayID, imageID uuid.UUID, sha256 string) (PlayerAssetFile, error)
 }
 
 // PlayerDisplay is the display a player credential is bound to.
@@ -162,7 +170,10 @@ func (s *Service) OpenPlayerAsset(
 			return PlayerAssetFile{}, err
 		}
 		if !contains(shown, assetID) {
-			return PlayerAssetFile{}, apperror.NotFound
+			if s.announcements == nil {
+				return PlayerAssetFile{}, apperror.NotFound
+			}
+			return s.announcements.OpenDisplayImage(ctx, display.ID, assetID, sha256)
 		}
 	}
 	row, err := q.GetSignageAsset(ctx, assetID)
@@ -172,20 +183,7 @@ func (s *Service) OpenPlayerAsset(
 	if err != nil {
 		return PlayerAssetFile{}, err
 	}
-	if assetFromRow(
-		row.ID,
-		AssetKind(row.Kind),
-		row.Name,
-		row.Width,
-		row.Height,
-		row.DurationMs,
-		nil,
-		"",
-		time.Time{},
-		row.ContentType,
-		row.SizeBytes,
-		row.Sha256,
-	).SHA256 != sha256 {
+	if hex.EncodeToString(row.Sha256) != sha256 {
 		return PlayerAssetFile{}, apperror.NotFound
 	}
 	_, reader, err := s.files.Open(ctx, row.FileID)
@@ -210,6 +208,8 @@ type LiveMachine struct {
 	RemainingMinutes *int
 	ObservedAt       *time.Time
 	Stale            bool
+	// OutOfService: staff marked the machine as in maintenance or out of order, so nobody can use it.
+	OutOfService bool
 }
 
 // Printing says whether the printer is busy with a print: preparing, printing or paused.
@@ -220,11 +220,15 @@ func (m LiveMachine) Printing() bool {
 // LiveAnnouncement is a rendered announcement targeting the display. It never carries the raw
 // field values, only the finished text.
 type LiveAnnouncement struct {
-	ID, TemplateID uuid.UUID
-	Tone           Tone
-	Title, Body    string
-	BodyFormat     RichTextFormat
-	BodyCSS        string
+	// TemplateID is nil and ShowAs (banner, card or full) set for an announcement of the page Announcements; the player
+	// lays it over the scene. TitleEn and BodyEn are its English texts.
+	ID, TemplateID  uuid.UUID
+	ShowAs          string
+	TitleEn, BodyEn *string
+	Tone            Tone
+	Title, Body     string
+	BodyFormat      RichTextFormat
+	BodyCSS         string
 	// Color, TextColor and Image are the effective look; see Rendered.
 	Color, TextColor *string
 	Image            *AnnouncementImage
@@ -263,6 +267,8 @@ type LiveData struct {
 	Streams  []Stream
 	// Timelapses is non-nil only while the display's publication has a timelapse widget.
 	Timelapses []LiveTimelapse
+	// Todos is non-nil only while the display's publication has a workshop screen.
+	Todos []LiveTodo
 }
 
 var knownLiveStates = map[LiveState]struct{}{
@@ -346,6 +352,9 @@ func (s *Service) playerLive(ctx context.Context, display PlayerDisplay, withStr
 		if live.Timelapses, err = s.displayTimelapses(ctx, q, display, manifest, now); err != nil {
 			return LiveData{}, err
 		}
+		if live.Todos, err = s.buildTodos(ctx, manifest, now); err != nil {
+			return LiveData{}, err
+		}
 		revision := manifest.Revision
 		live.Revision = &revision
 		machineIDs := ManifestMachineIDs(manifest)
@@ -388,10 +397,9 @@ func (s *Service) playerLive(ctx context.Context, display PlayerDisplay, withStr
 				byMachine[statuses[index].MachineID] = &statuses[index]
 			}
 			for _, machine := range names {
-				live.Machines = append(
-					live.Machines,
-					liveMachineFrom(machine.ID, machine.Name, byMachine[machine.ID], now),
-				)
+				entry := liveMachineFrom(machine.ID, machine.Name, byMachine[machine.ID], now)
+				entry.OutOfService = machine.OutOfService
+				live.Machines = append(live.Machines, entry)
 			}
 		}
 	}
@@ -405,6 +413,11 @@ func (s *Service) playerLive(ctx context.Context, display PlayerDisplay, withStr
 	announcements, err := s.hydrateFor(ctx, q, rows, display.Name, display.Location)
 	if err != nil {
 		return LiveData{}, err
+	}
+	if s.announcements != nil {
+		if live.Announcements, err = s.announcements.ForDisplay(ctx, display.ID); err != nil {
+			return LiveData{}, err
+		}
 	}
 	for _, announcement := range announcements {
 		live.Announcements = append(live.Announcements, LiveAnnouncement{

@@ -12,9 +12,10 @@ import {
 } from '@carbon/react';
 import { useMutation, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { SignageAsset } from '../../api/generated/models';
+import type { MediaItem } from '../../api/generated/models';
+import { LoadingSkeleton, type LoadingSkeletonKind } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import {
   errorMessage,
   inUseReferences,
@@ -41,13 +42,15 @@ export function PlayerAddress() {
 export function QueryBoundary({
   query,
   label,
+  kind = 'table',
   children,
 }: {
   query: Pick<UseQueryResult, 'isPending' | 'isError' | 'error' | 'refetch'>;
   label: string;
+  kind?: LoadingSkeletonKind;
   children: ReactNode;
 }) {
-  if (query.isPending) return <InlineLoadingState label={`Loading ${label}`} />;
+  if (query.isPending) return <LoadingSkeleton kind={kind} label={`Loading ${label}`} />;
   if (query.isError)
     return (
       <ErrorState
@@ -83,7 +86,7 @@ export function AssetPicker({
   id: string;
   label: string;
   kind: 'image' | 'video' | 'font';
-  assets: readonly SignageAsset[];
+  assets: readonly MediaItem[];
   value: string | null;
   onChange: (id: string | null) => void;
   disabledHint?: string;
@@ -91,7 +94,7 @@ export function AssetPicker({
   const items = assets.filter((item) => item.kind === kind);
   const selected = items.find((item) => item.id === value) ?? null;
   return (
-    <ComboBox<SignageAsset>
+    <ComboBox<MediaItem>
       autoAlign
       id={id}
       titleText={label}

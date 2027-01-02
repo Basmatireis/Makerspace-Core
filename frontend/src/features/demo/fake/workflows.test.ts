@@ -32,7 +32,13 @@ import {
 import { listOrderPayments, recordOrderPayment, reverseOrderPayment } from '../../../api/generated/payments/payments';
 import { apiFetch, ApiError, setApiTransport } from '../../../api/http-client';
 import { getMyCalendarFeed } from '../../../api/generated/calendar-feed/calendar-feed';
-import { getStaffingRules, getSupervisorDashboard } from '../../../api/generated/supervisors/supervisors';
+import {
+  getStaffingPerson,
+  getStaffingRules,
+  getSupervisorDashboard,
+  recordRoomAccess,
+  withdrawRoomAccess,
+} from '../../../api/generated/supervisors/supervisors';
 import { demoTestUser } from '../demoTestUser';
 import { createDemoBackend } from './backend';
 import { DEMO_IDS } from './ids';
@@ -342,6 +348,12 @@ describe('schedule, staffing and calendar feed', () => {
     const dashboard = await getSupervisorDashboard();
     expect(dashboard.semester?.periodId).toBe(DEMO_IDS.period);
     expect(dashboard.supervisors.length).toBeGreaterThan(2);
+    const [first] = dashboard.supervisors;
+    const { entryIds } = await recordRoomAccess({ personIds: [first.personId], hasAccess: true, note: 'Key card' });
+    expect((await getSupervisorDashboard()).supervisors[0].roomAccess.hasAccess).toBe(true);
+    expect((await getStaffingPerson(first.personId)).roomAccessHistory[0].note).toBe('Key card');
+    await withdrawRoomAccess({ entryIds });
+    expect((await getSupervisorDashboard()).supervisors[0].roomAccess.hasAccess).toBeNull();
     expect(await getMyCalendarFeed()).toEqual({ active: false, createdAt: null, lastUsedAt: null });
   });
 });

@@ -4,56 +4,275 @@
 
 // Layout glue for the staff attendance page.
 
-.attendance-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: $spacing-03;
+.attendance-quiet {
+  color: theme.$text-secondary;
 }
 
-.attendance-stat {
-  display: grid;
-  gap: $spacing-02;
+.attendance-list {
+  min-inline-size: 0;
+  background: theme.$layer-01;
 
-  strong {
-    @include type-style('heading-06');
+  .cds--inline-notification {
+    max-inline-size: none;
+  }
+}
+
+.attendance-find {
+  display: flex;
+  align-items: center;
+  gap: $spacing-05;
+  padding-inline-end: $spacing-05;
+  min-block-size: 3rem;
+  border-block-end: 1px solid theme.$border-subtle-01;
+
+  .cds--search {
+    flex: 1;
+    min-inline-size: 0;
   }
 
-  span {
+  .cds--search-input {
+    border: 0;
+    background: theme.$layer-01;
+  }
+
+  p {
+    display: flex;
+    gap: $spacing-05;
+    white-space: nowrap;
+
+    @include type-style('body-compact-01');
+
+    &:first-child {
+      padding-inline-start: $spacing-05;
+    }
+  }
+}
+
+.attendance-table.cds--data-table {
+  inline-size: 100%;
+  table-layout: fixed;
+
+  small {
+    display: block;
     color: theme.$text-secondary;
+
+    @include type-style('helper-text-01');
+  }
+
+  td {
+    padding-block: $spacing-03;
+    vertical-align: middle;
+  }
+
+  tbody tr {
+    cursor: pointer;
+  }
+
+  .attendance-table__since {
+    inline-size: 8rem;
+  }
+
+  .attendance-table__notes {
+    inline-size: 34%;
+  }
+
+  .attendance-table__action {
+    inline-size: 7.5rem;
+    text-align: end;
+
+    .cds--btn {
+      margin-inline-end: -$spacing-05;
+    }
+  }
+
+  .attendance-table__group,
+  .attendance-table__group:hover {
+    cursor: default;
+
+    th {
+      padding: $spacing-05 $spacing-05 $spacing-03;
+      border: 0;
+      background: theme.$background;
+      color: theme.$text-primary;
+      text-align: start;
+      vertical-align: bottom;
+
+      @include type-style('heading-compact-01');
+    }
+
+    span {
+      margin-inline-start: $spacing-03;
+      color: theme.$text-secondary;
+      font-weight: 400;
+    }
+  }
+}
+
+.attendance-person {
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: theme.$text-primary;
+  text-align: start;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+    outline-offset: 2px;
+  }
+
+  > span:last-child {
+    min-inline-size: 0;
+  }
+
+  strong {
+    display: block;
+    overflow-wrap: anywhere;
+
+    @include type-style('heading-compact-01');
+  }
+}
+
+.attendance-lines {
+  display: grid;
+  gap: $spacing-01;
+}
+
+.attendance-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02 $spacing-05;
+}
+
+.attendance-notes__files {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-02;
+
+  svg {
+    fill: theme.$icon-secondary;
   }
 }
 
 .attendance-empty {
-  padding: $spacing-05;
-  color: theme.$text-secondary;
-}
-
-// Files a person uploaded at the kiosk, in the expanded row of Currently here.
-.attendance-files {
   display: grid;
   gap: $spacing-03;
-  padding-block: $spacing-04;
-  list-style: none;
+  padding: $spacing-08 $spacing-05;
+
+  h2 {
+    @include type-style('heading-03');
+  }
+
+  p {
+    @include type-style('body-01');
+  }
 }
 
-.attendance-files__item {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-03 $spacing-05;
+.attendance-panel.detail-panel {
+  gap: $spacing-06;
+
+  p {
+    @include type-style('body-compact-01');
+  }
+}
+
+.attendance-panel__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  gap: $spacing-04;
+
+  h2 {
+    @include type-style('heading-03');
+  }
+
+  p {
+    color: theme.$text-secondary;
+  }
 }
 
-.attendance-files__name {
-  overflow-wrap: anywhere;
+.attendance-panel__tools {
+  display: flex;
+  margin-inline-end: -$spacing-03;
 }
 
-.attendance-files__meta,
-.attendance-files__empty {
-  @include type-style('label-02');
+.attendance-panel__buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-03;
 
-  color: theme.$text-secondary;
+  .cds--btn {
+    inline-size: 100%;
+    max-inline-size: none;
+  }
 }
 
-.attendance-files__empty {
-  padding-block: $spacing-04;
+.attendance-panel__trainings {
+  display: grid;
+  gap: $spacing-03;
+
+  @include type-style('body-compact-01');
+
+  li {
+    display: flex;
+    justify-content: space-between;
+    gap: $spacing-04;
+  }
+
+  small {
+    color: theme.$text-secondary;
+
+    @include type-style('helper-text-01');
+  }
+}
+
+.attendance-panel__more.cds--btn {
+  justify-self: start;
+  margin-inline-start: -$spacing-05;
+}
+
+@media (max-width: 42rem) {
+  .attendance-find {
+    flex-wrap: wrap;
+    padding: 0;
+
+    .cds--search {
+      flex-basis: 100%;
+    }
+
+    p {
+      padding: 0 $spacing-05 $spacing-04;
+    }
+  }
+
+  .attendance-table.cds--data-table {
+    // The group headings span every column, so a fixed layout would keep the room of the hidden one.
+    table-layout: auto;
+
+    td:first-child {
+      inline-size: 100%;
+    }
+
+    td,
+    th {
+      padding-inline: $spacing-04;
+    }
+
+    // What to note matters more than the time, which the panel shows too.
+    .attendance-table__since {
+      display: none;
+    }
+
+    .attendance-table__notes {
+      inline-size: 5.5rem;
+    }
+
+    .attendance-table__action {
+      inline-size: 5.5rem;
+    }
+  }
 }

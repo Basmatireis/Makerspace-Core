@@ -12,6 +12,7 @@ import { hasPermission, PermissionId } from '../auth/permissions';
 import { MaterialPickerModal } from '../machinelogbook/dialogs/MaterialPickerModal';
 import { billingPartySearchQuery } from '../machinelogbook/queries';
 import { formatQuantity } from '../machinelogbook/shared/format';
+import { inventorySelectionPath } from '../machinelogbook/shared/paths';
 import { formatMoney } from './formatting';
 import { articlePriceMissing } from './logic';
 import { formatCents, lineAmountCents, parseDecimalInput } from './money';
@@ -21,10 +22,10 @@ import { articleUnitLabel, unitDisplay } from '../machinelogbook/units';
 type StockValues = { quantity: string; unitPrice: string };
 
 const priceText = (price: MaterialPrice, unit: string) =>
-  `${price.pricingGroupName} ${formatMoney(price.rate)} / ${unit}${price.source === 'material_type' ? ' (type rate)' : ''}`;
+  `${price.pricingGroupName} ${formatMoney(price.rate)} / ${unit}${price.source === 'material_type' ? ' (category price)' : ''}`;
 
 /**
- * The pricing group of an organization customer when the organization has one of its own. People are priced by their
+ * The price group of an organization customer when the organization has one of its own. People are priced by their
  * roles, which only the server resolves: for them the price is left to the server.
  */
 function useOrganizationGroup(order: Order, enabled: boolean) {
@@ -219,14 +220,14 @@ export function InventoryItemModal({
           {missing && (
             <RichNotification kind="error" title="No price for this customer">
               {article?.name ?? 'This article'} has no price in the{' '}
-              {missing.pricingGroup ? `${missing.pricingGroup} pricing group` : 'customer’s pricing group'}. Enter a
-              unit price, or set the price under Articles sold from stock in{' '}
-              {hasPermission(user, PermissionId.pricingread) ? (
-                <CarbonLink as={Link} to="/pricing">
-                  Pricing
+              {missing.pricingGroup ? `${missing.pricingGroup} price group` : 'customer’s price group'}. Enter a unit
+              price, or set the price of the article in{' '}
+              {article && hasPermission(user, PermissionId.inventoryread) ? (
+                <CarbonLink as={Link} to={inventorySelectionPath('articles', article.id)}>
+                  Inventory
                 </CarbonLink>
               ) : (
-                'Pricing'
+                'Inventory'
               )}
               .
             </RichNotification>

@@ -29,6 +29,7 @@ var errNoDispatcher = errors.New("the notification engine is not available")
 type RunResult struct {
 	SentInApp int
 	SentEmail int
+	SentPush  int
 	// Examined is the number of items the rule's loop looked at, Fired the number of notifications it produced.
 	Examined int
 	Fired    int
@@ -36,8 +37,8 @@ type RunResult struct {
 
 func resultOf(stats *RunStats) RunResult {
 	return RunResult{
-		SentInApp: stats.Sent[ChannelInApp], SentEmail: stats.Sent[ChannelEmail], Examined: stats.Examined,
-		Fired: stats.Fired,
+		SentInApp: stats.Sent[ChannelInApp], SentEmail: stats.Sent[ChannelEmail], SentPush: stats.Sent[ChannelPush],
+		Examined: stats.Examined, Fired: stats.Fired,
 	}
 }
 
@@ -372,7 +373,7 @@ func (d *Dispatcher) dryRunPeople(
 	}
 	var actions []resolved
 	for _, action := range def.Actions {
-		if action.Channel != ChannelInApp && action.Channel != ChannelEmail {
+		if !action.Channel.AddressesPeople() {
 			continue
 		}
 		people, err := d.resolvePeople(ctx, q, action.Recipients, occ.Event, rule.OwnerPersonID)

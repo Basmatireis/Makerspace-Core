@@ -57,6 +57,13 @@ ALTER TABLE cash_counts ENABLE TRIGGER USER;
 -- name: EnableInventoryTransactionGuards :exec
 ALTER TABLE inventory_transactions ENABLE TRIGGER USER;
 
+-- name: DeletePushSubscriptions :exec
+-- Staging must never reach people's phones.
+DELETE FROM push_subscriptions;
+
+-- name: DeletePushKeys :exec
+DELETE FROM push_keys;
+
 -- name: DeleteSessions :exec
 DELETE FROM sessions;
 
@@ -170,6 +177,10 @@ DELETE FROM kiosk_rule_notices;
 
 -- name: DeleteSignageRuleNotices :exec
 DELETE FROM signage_rule_notices;
+
+-- name: DeleteAppAnnouncements :exec
+-- They were written to people like the messages in the app; those only for the website, screens and tablets stay.
+DELETE FROM announcements WHERE on_app;
 
 -- name: DeleteInboxNotifications :exec
 DELETE FROM inbox_notifications;
@@ -311,7 +322,7 @@ UPDATE events SET internal_description = NULL WHERE internal_description IS NOT 
 UPDATE event_tasks SET title = 'Task', description = NULL;
 
 -- name: NeutralizeWorkingGroupTasks :exec
--- Ticket subjects, descriptions, to-do titles, comments, pinboard notes and status notes often name people.
+-- Ticket subjects, descriptions, to-do titles, comments, pinboard notes, status notes and maintenance often name people.
 WITH tickets AS (
     UPDATE working_group_tickets SET subject = 'Ticket', body = '' RETURNING 1
 ), todos AS (
@@ -322,6 +333,13 @@ WITH tickets AS (
     UPDATE machines SET condition_note = 'Status note' WHERE condition_note IS NOT NULL RETURNING 1
 ), place_status AS (
     UPDATE working_group_places SET status_note = 'Status note' WHERE status_note IS NOT NULL RETURNING 1
+), status_changes AS (
+    UPDATE working_group_status_changes SET note = 'Status note' WHERE note IS NOT NULL RETURNING 1
+), plans AS (
+    UPDATE machine_maintenance_plans SET task = 'Maintenance', steps = '{}', part = NULL,
+        held_condition_note = CASE WHEN held_condition_note IS NOT NULL THEN 'Status note' END RETURNING 1
+), records AS (
+    UPDATE machine_maintenance_records SET task = 'Maintenance', note = '' RETURNING 1
 )
 UPDATE working_group_comments SET text = 'Comment';
 
@@ -332,7 +350,12 @@ WITH purchases AS (
 ), orders AS (
     UPDATE working_group_purchase_orders SET shop = 'Shop' RETURNING 1
 ), projects AS (
-    UPDATE working_group_projects SET title = 'Project', goal = '', benefit = '', completion_report = NULL, request_form = NULL RETURNING 1
+    UPDATE working_group_projects SET title = 'Project', goal = '', completion_report = NULL RETURNING 1
+), forms AS (
+    UPDATE working_group_forms SET title = 'Form', payee_name = CASE WHEN payee_name IS NOT NULL THEN 'Company' END, iban = NULL,
+        signatures = '[]', answer_reason = NULL RETURNING 1
+), form_invoices AS (
+    UPDATE working_group_form_invoices SET text = 'Invoice' RETURNING 1
 ), project_items AS (
     UPDATE working_group_project_items SET text = 'Item', link = NULL, note = NULL RETURNING 1
 ), project_offers AS (
@@ -358,6 +381,9 @@ UPDATE open_days SET internal_note = NULL WHERE internal_note IS NOT NULL;
 -- name: ClearStaffingExcusalReasons :exec
 UPDATE staffing_excusals SET reason = '';
 
+-- name: ClearRoomAccessNotes :exec
+UPDATE room_access_entries SET note = '' WHERE note <> '';
+
 -- name: ClearVisitCorrectionReasons :exec
 UPDATE visits SET correction_reason = CASE WHEN status = 'voided' THEN 'Voided' END
 WHERE correction_reason IS NOT NULL;
@@ -367,6 +393,11 @@ UPDATE machine_jobs SET
     title = NULL,
     notes = NULL,
     price_adjustment_reason = CASE WHEN price_adjustment_reason IS NOT NULL THEN 'Price adjusted' END;
+
+-- name: EndRunningRecordedRuns :exec
+-- Staging's connector does not know a print that was running on production when the copy was made and would never end it.
+UPDATE machine_runs SET state = 'unknown', ended_at = GREATEST(last_observed_at, started_at), version = version + 1
+WHERE source = 'recorded' AND state = 'running';
 
 -- name: AnonymizeMachineRunFileNames :exec
 -- The extension stays because the UI and the run statistics distinguish file types by it.
@@ -408,7 +439,10 @@ UPDATE order_items SET description = CASE
     WHEN kind = 'machine_job' THEN coalesce(machine_job_snapshot ->> 'displayId', 'Machine job')
         || ' · ' || coalesce(machine_job_snapshot ->> 'machineName', 'Machine')
     ELSE 'Item ' || position
-END;
+END, change_reason = CASE WHEN change_reason IS NOT NULL THEN 'Price changed' END;
+
+-- name: ClearOrderChangeReasons :exec
+UPDATE orders SET change_reason = 'Price changed' WHERE change_reason IS NOT NULL;
 
 -- name: ClearOrderAdjustmentReasons :exec
 UPDATE order_adjustments SET reason = 'Reversed';
@@ -496,11 +530,11 @@ SELECT receipt_file_id FROM working_group_purchases WHERE receipt_file_id IS NOT
 UNION
 SELECT file_id FROM working_group_project_offers WHERE file_id IS NOT NULL
 UNION
-SELECT request_signature_file_id FROM working_group_projects WHERE request_signature_file_id IS NOT NULL
+SELECT awareness_file_id FROM working_group_projects WHERE awareness_file_id IS NOT NULL
 UNION
-SELECT request_pdf_file_id FROM working_group_projects WHERE request_pdf_file_id IS NOT NULL
+SELECT signed_file_id FROM working_group_forms WHERE signed_file_id IS NOT NULL
 UNION
-SELECT file_id FROM working_group_finance_signatures
+SELECT file_id FROM working_group_form_invoices WHERE file_id IS NOT NULL
 UNION
 SELECT invoice_file_id FROM working_group_purchase_orders WHERE invoice_file_id IS NOT NULL
 UNION

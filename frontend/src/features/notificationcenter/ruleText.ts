@@ -15,15 +15,18 @@ import {
   throttleChoices,
   type Action,
   type Definition,
+  hasEmailAction,
 } from './ruleModel';
 
 /** Names of the things a rule refers to by id. */
 export type NameLookup = {
   roles: Record<string, string>;
   people: Record<string, string>;
+  /** Addresses of the same people, where equal names have to be told apart. */
+  emails: Record<string, string>;
 };
 
-export const emptyLookup: NameLookup = { roles: {}, people: {} };
+export const emptyLookup: NameLookup = { roles: {}, people: {}, emails: {} };
 
 const lower = (text: string) =>
   text.length > 1 && text[1] === text[1].toLowerCase() ? text[0].toLowerCase() + text.slice(1) : text;
@@ -175,6 +178,11 @@ function actionText(catalog: NotificationCatalog, definition: Definition, action
       ? ` (by e-mail instead if it hasn't reached them after ${options.emailFallbackMinutes} min)`
       : '';
     return `${phrase.verb} ${withArticle(level, phrase.thing)}${buttonText}${closes} for ${who}${when}${audienceText(options)}${fallback}`;
+  }
+  if (action.channel === 'push') {
+    const fallback =
+      action.push?.emailWithoutDevice && !hasEmailAction(definition) ? ' (by e-mail to people without push)' : '';
+    return `send a push notification to ${who}${when}${fallback}`;
   }
   if (action.channel === 'email') return `e-mail ${who}${when}`;
   if (action.channel === 'signage') {

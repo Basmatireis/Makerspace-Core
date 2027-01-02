@@ -20,7 +20,7 @@
  */
 
 /**
- * stock_article is the article's own rule; material_type_variant is the rate of the article's variant; material_type is the rate of its machine-use material type. The first that exists wins.
+ * stock_article is the article's own rule; material_type_variant is the rate of the article's variant; material_type is the rate of its material type. The first that exists wins.
  */
 export type MaterialPriceSource = typeof MaterialPriceSource[keyof typeof MaterialPriceSource];
 

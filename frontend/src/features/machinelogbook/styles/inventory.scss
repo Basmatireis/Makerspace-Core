@@ -6,13 +6,6 @@
 // Table toolbar, menu button and row-click rules live in shared/shared.scss.
 
 // Tables sit flush in the tab panel, aligned with the tabs like the other list pages.
-.cds--tab-content.mj-tab-panel {
-  padding: $spacing-05 0 0;
-  background: transparent;
-}
-.cds--tab-content.mj-tab-panel[hidden] {
-  display: none;
-}
 
 // Two fields side by side in a dialog; they stack on narrow screens.
 .mj-form-row {
@@ -70,12 +63,6 @@
   overflow: hidden;
 }
 
-.inv-ellipsis {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 // The row whose details the panel shows.
 .cds--data-table tr:has(.inv-row-selected) td {
   background: theme.$layer-selected-01;
@@ -109,51 +96,10 @@
   display: none;
 }
 
-// Panel glue.
-.inv-panel-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: $spacing-03;
-}
-
-.inv-panel-notes,
 .inv-notes {
   margin: 0;
   white-space: pre-line;
   @include type-style('body-compact-01');
-}
-
-.inv-panel-notes {
-  color: theme.$text-secondary;
-}
-
-.inv-panel-empty {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-block-size: 12rem;
-  border-inline-start-color: theme.$border-subtle-01;
-  color: theme.$text-secondary;
-  text-align: center;
-}
-
-.inv-panel-empty p {
-  max-inline-size: 22ch;
-}
-
-.inv-panel-table td.inv-numeric,
-.inv-panel-table th.inv-numeric {
-  text-align: end;
-}
-
-.inv-panel-table td.inv-numeric .inv-remaining {
-  margin-inline-start: auto;
-  justify-items: end;
-}
-
-.inv-panel-table__empty {
-  color: theme.$text-secondary;
 }
 
 .inv-section-title {
@@ -198,91 +144,6 @@
   @include type-style('body-compact-01');
 }
 
-.inv-calc {
-  padding: $spacing-04 $spacing-05;
-  background: theme.$layer-02;
-  @include type-style('body-compact-01');
-}
-
-// Filament the printers report but no spool carries.
-.inv-detected {
-  display: grid;
-  background: theme.$layer-01;
-  border-inline-start: 3px solid theme.$support-info;
-}
-
-.inv-detected__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: $spacing-02 $spacing-05;
-  padding: $spacing-04 $spacing-05;
-  border-block-end: 1px solid theme.$border-subtle-01;
-}
-
-.inv-detected__head h2 {
-  @include type-style('heading-compact-01');
-}
-
-.inv-detected__head p {
-  flex: 1 1 20rem;
-  margin: 0;
-  color: theme.$text-secondary;
-  @include type-style('body-compact-01');
-}
-
-.inv-detected ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.inv-detected__row {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1.4fr) minmax(9rem, 1fr) minmax(8rem, 0.8fr) minmax(12rem, 1.6fr) auto;
-  gap: $spacing-05;
-  align-items: center;
-  padding: $spacing-04 $spacing-05;
-  border-block-end: 1px solid theme.$border-subtle-01;
-}
-
-.inv-detected__row:last-child {
-  border-block-end: 0;
-}
-
-.inv-detected__row > div {
-  display: grid;
-  gap: $spacing-01;
-  min-inline-size: 0;
-}
-
-.inv-detected__key {
-  @include type-style('label-01');
-  color: theme.$text-secondary;
-}
-
-.inv-detected__value {
-  display: flex;
-  align-items: center;
-  gap: $spacing-03;
-  min-inline-size: 0;
-  @include type-style('body-compact-01');
-}
-
-.inv-detected__id {
-  overflow-wrap: anywhere;
-}
-
-.inv-detected__actions {
-  justify-items: end;
-}
-
-@media (max-width: 65.98rem) {
-  .inv-detected__row {
-    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  }
-}
-
 .inv-bin-intro {
   max-inline-size: 48rem;
   margin: 0;
@@ -307,15 +168,21 @@
   padding: 0;
 }
 
-.inv-variant-row {
+.inv-type-order li {
   display: grid;
   grid-template-columns: 1fr auto auto;
+  align-items: center;
+  border-block-end: 1px solid theme.$border-subtle-01;
+}
+
+.inv-variant-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto auto;
   align-items: start;
   gap: $spacing-02;
 }
 
-.inv-variant-rate-edit {
-  display: flex;
-  align-items: center;
-  gap: $spacing-01;
+// The field has a visible label here, so the buttons move down beside the field.
+.inv-variant-row--split > :not(:first-child) {
+  margin-block-start: $spacing-06;
 }

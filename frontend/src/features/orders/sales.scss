@@ -1,3 +1,4 @@
+@use '@carbon/styles/scss/colors';
 @use '@carbon/styles/scss/spacing' as *;
 @use '@carbon/styles/scss/type' as *;
 @use '@carbon/styles/scss/theme' as theme;
@@ -15,6 +16,10 @@
 }
 .sales-num--due {
   color: theme.$text-error;
+}
+// Carbon has no green for text: its support colour, darkened or lightened towards the text until it is readable.
+.sales-num--in {
+  color: color-mix(in srgb, #{theme.$support-success} 60%, #{theme.$text-primary});
 }
 .sales-top-gap {
   margin-block-start: $spacing-03;
@@ -230,9 +235,6 @@
   @include type-style('label-01');
   color: theme.$text-secondary;
 }
-.sales-register-panel {
-  container-type: inline-size;
-}
 .sales-register-panel .sales-hero {
   @include type-style('heading-05');
 }
@@ -240,6 +242,34 @@
   @include type-style('body-compact-01');
   min-inline-size: 0;
   margin: 0;
+}
+// The whole row of a count is tinted: green when the cash matched or there was more, red when some was missing.
+@each $result, $color in (ok: theme.$support-success, short: theme.$support-error) {
+  .list-table .cds--data-table > tbody > tr:has(.sales-count-row--#{$result}):not(:has(.sales-row-selected)) {
+    > td {
+      background: color-mix(in srgb, #{$color} 10%, #{theme.$layer-01});
+    }
+    &:hover > td {
+      background: color-mix(in srgb, #{$color} 16%, #{theme.$layer-01});
+    }
+  }
+}
+.sales-difference {
+  @include type-style('body-compact-01');
+  white-space: nowrap;
+}
+.sales-count-row .sales-num--due {
+  color: color-mix(in srgb, #{theme.$text-error} 80%, #{theme.$text-primary});
+}
+// A count moves no cash, so its counted and expected amounts may run on over the empty cells of In and Out.
+@media (min-width: 42rem) {
+  // The column keeps the room its text needs; in a narrow list the table scrolls instead of laying In over it.
+  .list-table .cds--data-table td.list-main:has(.sales-journal-ref) {
+    min-inline-size: 12rem;
+  }
+  .list-table .cds--data-table > tbody > tr:has(.sales-count-row) .sales-journal-ref > .mj-secondary {
+    inline-size: calc(100% + 7rem);
+  }
 }
 // References stay on one line; the description below them wraps.
 .sales-journal-ref {
@@ -262,33 +292,35 @@
 .sales-sum--box .cds--tag {
   margin: 0;
 }
-// Count, Withdraw and Deposit share the row equally; in a narrow panel they keep only their icons.
+// Count across the whole row, Withdraw (red, like Out) and Deposit (green, like In) side by side below it.
 .sales-register-actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: 1px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-03;
 }
 .sales-register-actions .cds--btn {
   inline-size: 100%;
   max-inline-size: none;
-  padding-inline-end: $spacing-09;
 }
-@container (max-width: 21rem) {
-  .sales-register-actions .cds--btn {
-    justify-content: center;
-    padding-inline: $spacing-03;
+.sales-register-actions__count {
+  grid-column: 1 / -1;
+}
+@mixin register-action($color, $hover, $active) {
+  background-color: $color;
+  color: theme.$text-on-color;
+  &:hover {
+    background-color: $hover;
+    color: theme.$text-on-color;
   }
-  .sales-register-actions .cds--btn .cds--btn__icon {
-    position: static;
+  &:active {
+    background-color: $active;
   }
-  .sales-register-actions__label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-  }
+}
+.sales-register-actions__out.cds--btn {
+  @include register-action(colors.$red-60, colors.$red-70, colors.$red-80);
+}
+.sales-register-actions__in.cds--btn {
+  @include register-action(colors.$green-60, colors.$green-70, colors.$green-80);
 }
 
 // Pricing -------------------------------------------------------------------------------------------------------------------
@@ -301,33 +333,6 @@
 }
 .sales-tab-count {
   margin-inline-start: $spacing-03;
-}
-.sales-rate {
-  display: inline-flex;
-  align-items: center;
-  gap: $spacing-03;
-  font-variant-numeric: tabular-nums;
-}
-// A rate is a ghost button that reads as the value; it keeps Carbon's hover and focus.
-.sales-rate.cds--btn--ghost {
-  padding-inline: $spacing-03;
-  margin-inline-start: -$spacing-03;
-  color: theme.$text-primary;
-}
-.sales-rate__value {
-  @include type-style('body-compact-01');
-}
-.sales-rate--fallback .sales-rate__value {
-  color: theme.$text-secondary;
-  font-style: italic;
-}
-.sales-rates td,
-.sales-rates th {
-  white-space: nowrap;
-}
-.sales-rates tr.sales-rates__group td {
-  background: theme.$layer-accent-01;
-  border-block-start: 0;
 }
 .sales-table-note {
   padding: $spacing-04 $spacing-05;
@@ -369,6 +374,9 @@
   @include type-style('helper-text-01');
   color: theme.$text-secondary;
 }
+.sales-block {
+  display: block;
+}
 .sales-inline {
   display: inline-flex;
   flex-wrap: wrap;
@@ -402,6 +410,12 @@
   }
   .sales-show-narrow {
     display: block;
+  }
+}
+// Next to the fields for a price change the name of the item needs the room more than its kind.
+@media (max-width: 98.98rem) {
+  .sales-items:has(.sales-items__change) .sales-items__kind {
+    display: none;
   }
 }
 
@@ -490,6 +504,10 @@
   background: theme.$layer-selected-01;
   border-block-end-color: theme.$border-subtle-selected-01;
 }
+// Red needs more contrast on the grey of the selected row, as in the other lists.
+.cds--data-table tbody tr:has(.sales-row-selected) .sales-num--due {
+  color: color-mix(in srgb, #{theme.$text-error} 80%, #{theme.$text-primary});
+}
 .sales-panel-empty {
   place-items: center;
   min-block-size: 12rem;
@@ -546,6 +564,10 @@
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+.sales-customer {
+  display: flex;
+  gap: $spacing-03;
+}
 .sales-summary--amounts {
   padding-block-start: $spacing-03;
   border-block-start: 1px solid theme.$border-subtle-01;
@@ -568,6 +590,82 @@
 .sales-summary--amounts .sales-summary__total dd {
   @include type-style('heading-compact-01');
   color: theme.$text-primary;
+}
+// The change of the total needs the width of the card for its fields.
+.sales-summary--amounts > .sales-summary__change {
+  grid-template-columns: minmax(0, 1fr);
+  gap: $spacing-03;
+}
+.sales-summary--amounts .sales-summary__change dd {
+  text-align: start;
+}
+.sales-summary > .sales-summary__field {
+  align-items: center;
+}
+
+// Items of an order with the fields that change a price ----------------------------------------------------------------
+.sales-change {
+  display: grid;
+  gap: $spacing-02;
+}
+.sales-change__amount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+}
+.sales-change .cds--select-input__wrapper,
+.sales-change .cds--select-input {
+  inline-size: 100%;
+}
+.sales-items .sales-change {
+  inline-size: 13rem;
+}
+.sales-items .cds--text-input,
+.sales-items .cds--select-input,
+.sales-summary__change .cds--text-input,
+.sales-summary__change .cds--select-input {
+  background: theme.$field-02;
+}
+.cds--data-table.sales-items td {
+  padding-block: $spacing-04;
+  vertical-align: top;
+}
+.cds--data-table.sales-items td.sales-num {
+  white-space: nowrap;
+}
+@media (max-width: 42rem) {
+  .sales-items thead {
+    display: none;
+  }
+  .cds--data-table.sales-items tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    block-size: auto;
+    padding-block: $spacing-03;
+    border-block-end: 1px solid theme.$border-subtle-01;
+  }
+  .cds--data-table.sales-items td {
+    padding-block: $spacing-02;
+    border: 0;
+    &:first-child {
+      grid-column: 1 / -1;
+    }
+    &.sales-items__change {
+      grid-row: 2 / 4;
+      grid-column: 1;
+    }
+    &.sales-items__base {
+      grid-row: 2;
+      grid-column: 2;
+    }
+    &.sales-items__amount {
+      grid-row: 3;
+      grid-column: 2;
+    }
+    &.sales-row-actions {
+      grid-row: 2;
+      grid-column: 3;
+    }
+  }
 }
 .sales-choice .cds--tile--selectable {
   margin-block-end: $spacing-03;
@@ -664,6 +762,12 @@
   max-block-size: 24rem;
   overflow: auto;
 }
+.sales-picker__table .cds--data-table thead th {
+  // Carbon positions sortable headers relative.
+  position: sticky !important;
+  inset-block-start: 0;
+  z-index: 1;
+}
 .sales-picker__row {
   cursor: pointer;
 }
@@ -689,4 +793,11 @@
   .sales-picker__folded {
     display: block;
   }
+}
+
+.sales-ready-customer {
+  padding-block: $spacing-02;
+  display: flex;
+  align-items: center;
+  gap: $spacing-04;
 }

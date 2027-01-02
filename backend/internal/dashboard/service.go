@@ -13,6 +13,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/opendays"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/orders"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/roles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/staffing"
 	"github.com/google/uuid"
@@ -27,6 +28,8 @@ type ItemKind string
 const (
 	ItemOpenDay    ItemKind = "open_day"
 	ItemEventShift ItemKind = "event_shift"
+	// ItemEventRegistration is an event the person attends.
+	ItemEventRegistration ItemKind = "event_registration"
 )
 
 type Person struct {
@@ -50,13 +53,16 @@ type Staffing struct {
 	// WarningWindowDays is how far ahead NextOpenPlace looks.
 	WarningWindowDays int
 	Counts            staffing.Counts
-	Standing          staffing.Standing
-	NextOpenPlace     *opendays.OpenPlace
-	NextOpenDay       *NextOpenDay
+	// Days are the open days or timeslots behind Counts, in the order they start.
+	Days          []staffing.CountedDay
+	Standing      staffing.Standing
+	NextOpenPlace *opendays.OpenPlace
+	NextOpenDay   *NextOpenDay
 }
 
-// ComingUpItem is one upcoming commitment. OpenDayID, PeriodID and ShortStaffed are set for open days, EventID and
-// PublicID for event shifts.
+// ComingUpItem is one upcoming commitment. OpenDayID, PeriodID PlaceKind and ShortStaffed are set for open days, EventID,
+// EventTitle, ShiftName, PositionName, PublicID and AssignmentVersion for event shifts; the version only while the shift can be left.
+// Registrations as an attendee set EventID, EventTitle, RegistrationName, PublicID and CanCancel.
 type ComingUpItem struct {
 	Kind             ItemKind
 	ID               uuid.UUID
@@ -67,7 +73,17 @@ type ComingUpItem struct {
 	PeriodID         *uuid.UUID
 	ShortStaffed     *bool
 	EventID          *uuid.UUID
-	PublicID         *string
+	EventTitle       *string
+	ShiftName        *string
+	PositionName     *string
+	// PlaceKind is the place the person holds on an open day.
+	PlaceKind *opendays.RequirementKind
+	PublicID  *string
+	// AssignmentVersion is what leaving the event shift expects.
+	AssignmentVersion *int64
+	// RegistrationName is the programme item or shift the person attends; nil for the whole event.
+	RegistrationName *string
+	CanCancel        *bool
 	// openSupervisorPlaces feeds NextOpenDay; it is not part of the item itself.
 	openSupervisorPlaces int
 }
@@ -167,6 +183,7 @@ func (s *Service) Get(ctx context.Context, principal authorization.Principal) (D
 				Kind: ItemOpenDay, ID: day.AssignmentID, Title: day.PeriodName,
 				StartsAt: day.StartsAt, EndsAt: day.EndsAt, OpenDayID: &day.OpenDayID, TimeslotID: &day.TimeslotID,
 				PeriodID:             &day.PeriodID,
+				PlaceKind:            &day.Kind,
 				ShortStaffed:         &shortStaffed,
 				openSupervisorPlaces: day.OpenSupervisorPlaces,
 			})
@@ -180,9 +197,30 @@ func (s *Service) Get(ctx context.Context, principal authorization.Principal) (D
 		item := ComingUpItem{
 			Kind: ItemEventShift, ID: shift.AssignmentID, Title: shift.EventTitle + " – " + shift.ShiftName,
 			StartsAt: shift.StartsAt, EndsAt: shift.EndsAt, EventID: &shift.EventID,
+			EventTitle: &shift.EventTitle, ShiftName: &shift.ShiftName, PositionName: &shift.PositionName,
+			AssignmentVersion: shift.Version,
 		}
 		if shift.PublicID != "" {
 			item.PublicID = &shift.PublicID
+		}
+		result.ComingUp = append(result.ComingUp, item)
+	}
+	registrations, err := s.events.OwnComingUpRegistrations(ctx, principal, now)
+	if err != nil {
+		return Dashboard{}, err
+	}
+	for _, registration := range registrations {
+		item := ComingUpItem{
+			Kind: ItemEventRegistration, ID: registration.AttendeeID, Title: registration.EventTitle,
+			StartsAt: registration.StartsAt, EndsAt: registration.EndsAt, EventID: &registration.EventID,
+			EventTitle: &registration.EventTitle, CanCancel: &registration.CanCancel,
+		}
+		if registration.ItemName != "" {
+			item.Title += " – " + registration.ItemName
+			item.RegistrationName = &registration.ItemName
+		}
+		if registration.PublicID != "" {
+			item.PublicID = &registration.PublicID
 		}
 		result.ComingUp = append(result.ComingUp, item)
 	}
@@ -213,32 +251,11 @@ func (s *Service) Get(ctx context.Context, principal authorization.Principal) (D
 // finance fills the balance, recent orders and recent jobs the principal may see.
 func (s *Service) finance(ctx context.Context, principal authorization.Principal, result *Dashboard) error {
 	if principal.Has(authorization.OrdersRead) {
-		unpaid, err := s.orders.OwnUnpaidOrders(ctx, principal)
+		balance, err := s.balance(ctx, principal, principal.PersonID)
 		if err != nil {
 			return err
 		}
-		unbilled, err := s.jobs.OwnUnbilledJobs(ctx, principal)
-		if err != nil {
-			return err
-		}
-		ordersTotal, jobsTotal := decimal.Zero, decimal.Zero
-		for _, order := range unpaid {
-			outstanding, err := decimal.NewFromString(order.OutstandingAmount)
-			if err != nil {
-				return err
-			}
-			ordersTotal = ordersTotal.Add(outstanding)
-		}
-		for _, job := range unbilled {
-			jobsTotal = jobsTotal.Add(job.Price)
-		}
-		result.Balance = &Balance{
-			UnpaidOrders:      unpaid,
-			UnbilledJobs:      unbilled,
-			UnpaidOrdersTotal: ordersTotal.StringFixed(2),
-			UnbilledJobsTotal: jobsTotal.StringFixed(2),
-			Total:             ordersTotal.Add(jobsTotal).StringFixed(2),
-		}
+		result.Balance = &balance
 		if result.RecentOrders, err = s.orders.OwnRecentOrders(ctx, principal); err != nil {
 			return err
 		}
@@ -251,6 +268,55 @@ func (s *Service) finance(ctx context.Context, principal authorization.Principal
 		result.RecentJobs = jobs
 	}
 	return nil
+}
+
+// Balance is what a person the principal may read still has to pay.
+func (s *Service) Balance(
+	ctx context.Context,
+	principal authorization.Principal,
+	personID uuid.UUID,
+) (Balance, error) {
+	if !principal.Has(authorization.OrdersRead) || !principal.CanReadPerson(personID) {
+		return Balance{}, apperror.PermissionDenied
+	}
+	return s.balance(ctx, principal, personID)
+}
+
+func (s *Service) balance(
+	ctx context.Context,
+	principal authorization.Principal,
+	personID uuid.UUID,
+) (Balance, error) {
+	unpaid, err := s.orders.UnpaidOrdersOf(ctx, principal, personID)
+	if err != nil {
+		return Balance{}, err
+	}
+	unbilled, err := s.jobs.UnbilledJobsOf(ctx, principal, personID)
+	if err != nil {
+		return Balance{}, err
+	}
+	ordersTotal, jobsTotal := decimal.Zero, decimal.Zero
+	for _, order := range unpaid {
+		outstanding, err := decimal.NewFromString(order.OutstandingAmount)
+		if err != nil {
+			return Balance{}, err
+		}
+		ordersTotal = ordersTotal.Add(outstanding)
+	}
+	for _, job := range unbilled {
+		jobsTotal = jobsTotal.Add(job.Price)
+	}
+	if personID != principal.PersonID && !principal.Has(authorization.MachineJobsRead) {
+		// What somebody else made stays with machine_jobs.read; the amount is enough to settle it.
+		unbilled = []machinelogbook.OwnUnbilledJob{}
+	}
+	return Balance{
+		UnpaidOrders:      unpaid,
+		UnbilledJobs:      unbilled,
+		UnpaidOrdersTotal: ordersTotal.StringFixed(2),
+		UnbilledJobsTotal: jobsTotal.StringFixed(2),
+		Total:             ordersTotal.Add(jobsTotal).StringFixed(2),
+	}, nil
 }
 
 func (s *Service) staffingSection(
@@ -272,6 +338,10 @@ func (s *Service) staffingSection(
 	if err != nil {
 		return nil, err
 	}
+	days, err := s.staffing.CountedDays(ctx, rules, semester, now, principal.PersonID)
+	if err != nil {
+		return nil, err
+	}
 	minimums, err := s.staffing.Minimums(ctx, rules, semester, &principal.PersonID)
 	if err != nil {
 		return nil, err
@@ -289,6 +359,7 @@ func (s *Service) staffingSection(
 		TraineeThreshold:  rules.TraineeReadyAfter,
 		WarningWindowDays: rules.WarningWindowDays,
 		Counts:            personCounts,
+		Days:              days,
 		Standing:          staffing.StatusFor(kind, personCounts, rules, minimum),
 		NextOpenPlace:     place,
 	}

@@ -115,9 +115,13 @@ func (s *Service) reverseRunConsumption(
 			if err != nil {
 				return decimal.Zero, err
 			}
-			quantity := decimalFromNumeric(ledger.Quantity).Neg()
+			topUps, err := q.SumRunUsageTopUps(ctx, &u.ID)
+			if err != nil {
+				return decimal.Zero, err
+			}
+			quantity := decimalFromNumeric(topUps.Quantity).Sub(decimalFromNumeric(ledger.Quantity))
 			if quantity.IsPositive() {
-				value := decimalFromNumeric(ledger.Value).Neg()
+				value := decimalFromNumeric(topUps.Value).Sub(decimalFromNumeric(ledger.Value))
 				unitCost := value.Div(quantity).Round(6)
 				spool, err := s.reversalSpool(ctx, q, u)
 				if err != nil {
@@ -148,6 +152,9 @@ func (s *Service) reverseRunConsumption(
 					},
 					requestID,
 				); err != nil {
+					return decimal.Zero, err
+				}
+				if err = s.undoSpoolTopUp(ctx, tx, q, p, u, spool, requestID); err != nil {
 					return decimal.Zero, err
 				}
 				total = total.Add(quantity)

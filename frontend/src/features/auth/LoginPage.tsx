@@ -1,5 +1,14 @@
 import { type ComponentType, type FormEvent, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Form, InlineNotification, Link as CarbonLink, PasswordInput, Stack, TextInput } from '@carbon/react';
+import {
+  Button,
+  Checkbox,
+  Form,
+  InlineNotification,
+  Link as CarbonLink,
+  PasswordInput,
+  Stack,
+  TextInput,
+} from '@carbon/react';
 import {
   ArrowRight,
   Email,
@@ -29,6 +38,8 @@ import {
 import { defaultPublicConfiguration, useBranding, usePageTitle } from '../branding/branding';
 import { LegalLinks } from '../branding/LegalLinks';
 import { KioskReturn } from './KioskReturn';
+import { forDays, staySignedInWanted, wantStaySignedIn } from './staySignedIn';
+import { useEmailLinkSignIn } from './useEmailLinkSignIn';
 import type { MachineSceneProps } from './machine-scene/MachineScene';
 
 // Second-factor and passkey code (including the base64url helpers) loads only when someone needs it.
@@ -85,7 +96,13 @@ export function LoginPage() {
   const [codeSentTo, setCodeSentTo] = useState<string>();
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string>();
+  const linkError = useEmailLinkSignIn({
+    active: method === 'email_code' && Boolean(codeSentTo) && !secondFactor,
+    purpose: forNotificationSettings ? 'notification_settings' : undefined,
+    onSecondFactor: setSecondFactor,
+  });
   const codeRef = useRef<HTMLInputElement>(null);
+  const [staySignedIn, setStaySignedIn] = useState(staySignedInWanted);
   const [sceneFailed, setSceneFailed] = useState(false);
   const onSceneUnavailable = useCallback(() => setSceneFailed(true), []);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
@@ -138,7 +155,7 @@ export function LoginPage() {
     try {
       await sendCodeMutation.mutateAsync(address);
     } catch {
-      setCodeEmailError('We could not send the code. Try again in a moment.');
+      setCodeEmailError('We could not send the email. Try again in a moment.');
       return;
     }
     emailCodeMutation.reset();
@@ -194,11 +211,12 @@ export function LoginPage() {
   const rateLimited =
     (loginMutation.error instanceof ApiError && loginMutation.error.status === 429) ||
     (emailCodeMutation.error instanceof ApiError && emailCodeMutation.error.status === 429);
-  const loginError = loginMutation.isError || emailCodeMutation.isError;
+  const loginError = loginMutation.isError || emailCodeMutation.isError || Boolean(linkError);
   // The server only answers this after the credentials were right, so naming the reason leaks nothing.
   const notPermitted =
     apiErrorCode(loginMutation.error) === 'web_sign_in_not_permitted' ||
-    apiErrorCode(emailCodeMutation.error) === 'web_sign_in_not_permitted';
+    apiErrorCode(emailCodeMutation.error) === 'web_sign_in_not_permitted' ||
+    apiErrorCode(linkError) === 'web_sign_in_not_permitted';
 
   return (
     <main className={showScene ? 'login-page login-page--scene' : 'login-page'}>
@@ -312,7 +330,7 @@ export function LoginPage() {
                       labelText="Email"
                       helperText={
                         codeSentTo
-                          ? `If this address can sign in with a code, we sent one to ${codeSentTo}.`
+                          ? `If this address can sign in by email, we sent a link to ${codeSentTo}. Open it on any device and keep this page open: it then signs you in.`
                           : undefined
                       }
                       readOnly={Boolean(codeSentTo)}
@@ -334,6 +352,7 @@ export function LoginPage() {
                           maxLength={6}
                           autoComplete="one-time-code"
                           labelText="Code"
+                          helperText="Or enter the code from the email."
                           value={code}
                           invalid={Boolean(codeError)}
                           invalidText={codeError}
@@ -358,7 +377,7 @@ export function LoginPage() {
                             disabled={sendCodeMutation.isPending}
                             onClick={() => void sendCode()}
                           >
-                            Send a new code
+                            Send a new email
                           </Button>
                           <Button
                             type="button"
@@ -381,11 +400,24 @@ export function LoginPage() {
                         renderIcon={ArrowRight}
                         disabled={sendCodeMutation.isPending}
                       >
-                        {sendCodeMutation.isPending ? 'Sending…' : 'Email me a sign-in code'}
+                        {sendCodeMutation.isPending ? 'Sending…' : 'Email me a sign-in link'}
                       </Button>
                     )}
                   </Stack>
                 </Form>
+              )}
+
+              {/* Shared devices never keep anybody signed in, and a mailed settings link opens a short session only. */}
+              {!fromKiosk && !forNotificationSettings && branding.staySignedInDays && (
+                <Checkbox
+                  id="login-stay-signed-in"
+                  labelText={`Don’t ask again ${forDays(branding.staySignedInDays)}`}
+                  checked={staySignedIn}
+                  onChange={(_event, { checked }) => {
+                    setStaySignedIn(checked);
+                    wantStaySignedIn(checked);
+                  }}
+                />
               )}
 
               <section className="auth-card__alternatives" aria-labelledby="login-alternatives">
@@ -411,7 +443,7 @@ export function LoginPage() {
                       if (!codeEmail && credentials.email.trim()) setCodeEmail(credentials.email.trim());
                     }}
                   >
-                    Sign in with email code
+                    Sign in by email
                   </Button>
                 ) : (
                   <Button

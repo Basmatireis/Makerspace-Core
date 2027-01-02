@@ -117,6 +117,12 @@ func effectivePriceForRow(job machinelogbookdb.MachineJob, calculated pgtype.Num
 	return numericFromDecimal(*result)
 }
 
+// jobPriceAllowed says whether a price may still be set on the job itself. Discounts and other price changes belong to
+// the order; what stays is charging nothing for a job, and a price for a job that has none.
+func jobPriceAllowed(job machinelogbookdb.MachineJob, kind PriceAdjustmentKind, value decimal.Decimal) bool {
+	return kind == AdjustmentFixed && (value.IsZero() || PricingStatus(job.PricingStatus) == PricingIncomplete)
+}
+
 func (s *Service) SetJobPriceAdjustment(
 	ctx context.Context,
 	p authorization.Principal,
@@ -156,6 +162,13 @@ func (s *Service) SetJobPriceAdjustment(
 	}
 	if current.Version != expected {
 		return MachineJob{}, apperror.StaleWrite
+	}
+	if !jobPriceAllowed(current, kind, amount) {
+		return MachineJob{}, apperror.New(
+			http.StatusUnprocessableEntity,
+			"price_change_on_order",
+			"Discounts and extra charges are set on the order; a job can only be free or get a price while its price is incomplete",
+		)
 	}
 	adjustmentKind := string(kind)
 	current.PriceAdjustmentKind = &adjustmentKind

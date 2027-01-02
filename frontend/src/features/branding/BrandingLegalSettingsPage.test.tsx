@@ -131,12 +131,11 @@ describe('branding and legal settings', () => {
     const user = userEvent.setup();
     renderRoute(<BrandingLegalSettingsPage />, '/settings/branding-legal');
 
-    const heading = await screen.findByRole('heading', { name: 'Branding & legal' });
-    const shell = heading.closest('[data-page-shell]');
+    // The title is there before the configuration has loaded; the tabs are not.
+    const tabs = await screen.findByRole('tablist', { name: 'Branding configuration sections' });
+    const shell = tabs.closest('[data-page-shell]');
     expect(shell).toHaveAttribute('data-page-width', 'standard');
-    expect(shell?.querySelector('.page-header__tabs')).toContainElement(
-      screen.getByRole('tablist', { name: 'Branding configuration sections' }),
-    );
+    expect(shell?.querySelector('.page-header__tabs')).toContainElement(tabs);
     const displayName = screen.getByLabelText('Display name');
     await user.clear(displayName);
     await user.type(displayName, 'Open Workshop');
@@ -154,8 +153,7 @@ describe('branding and legal settings', () => {
     server.use(http.get('*/api/v1/branding/configuration', () => HttpResponse.json(configuration)));
     renderRoute(<BrandingLegalSettingsPage />, '/settings/branding-legal');
 
-    expect(await screen.findByRole('heading', { name: 'Branding & legal' })).toBeInTheDocument();
-    const picker = screen.getByLabelText('Choose primary color');
+    const picker = await screen.findByLabelText('Choose primary color');
     const textInput = screen.getByLabelText('Primary');
 
     fireEvent.change(picker, { target: { value: '#123456' } });

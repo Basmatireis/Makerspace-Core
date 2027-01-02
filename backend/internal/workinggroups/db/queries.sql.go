@@ -132,8 +132,56 @@ func (q *Queries) AddWorkingGroupTicketFollower(ctx context.Context, arg AddWork
 	return result.RowsAffected(), nil
 }
 
+const adoptMachineTickets = `-- name: AdoptMachineTickets :exec
+UPDATE working_group_tickets t
+SET group_id = $1,
+    column_id = CASE WHEN t.status = 'planned' THEN (
+        SELECT c.id FROM working_group_columns c WHERE c.group_id = $1 ORDER BY c.position, c.id LIMIT 1
+    ) END,
+    version = t.version + 1, updated_at = now()
+WHERE t.machine_id = $2 AND t.group_id IS NULL
+`
+
+type AdoptMachineTicketsParams struct {
+	GroupID   *uuid.UUID
+	MachineID *uuid.UUID
+}
+
+// Problems reported while nobody looked after the machine go to its new group; planned ones into its first column.
+func (q *Queries) AdoptMachineTickets(ctx context.Context, arg AdoptMachineTicketsParams) error {
+	_, err := q.db.Exec(ctx, adoptMachineTickets, arg.GroupID, arg.MachineID)
+	return err
+}
+
+const answerWorkingGroupForm = `-- name: AnswerWorkingGroupForm :exec
+UPDATE working_group_forms
+SET status = $1, answer_reason = $2, done_at = CASE WHEN $1 = 'done' THEN now() END,
+    iban = CASE WHEN $1 IN ('done', 'declined') THEN NULL ELSE iban END,
+    signed_file_id = CASE WHEN $3::boolean THEN NULL ELSE signed_file_id END,
+    version = version + 1, updated_at = now()
+WHERE id = $4
+`
+
+type AnswerWorkingGroupFormParams struct {
+	Status     string
+	Reason     *string
+	DropSigned bool
+	ID         uuid.UUID
+}
+
+// What HTU said. Nothing needs the IBAN once the form is closed.
+func (q *Queries) AnswerWorkingGroupForm(ctx context.Context, arg AnswerWorkingGroupFormParams) error {
+	_, err := q.db.Exec(ctx, answerWorkingGroupForm,
+		arg.Status,
+		arg.Reason,
+		arg.DropSigned,
+		arg.ID,
+	)
+	return err
+}
+
 const approveWorkingGroupPurchase = `-- name: ApproveWorkingGroupPurchase :exec
-UPDATE working_group_purchases SET status = 'approved', approved_at = now(), version = version + 1, updated_at = now()
+UPDATE working_group_purchases SET status = 'approved', approved_at = now(), decline_reason = NULL, version = version + 1, updated_at = now()
 WHERE id = $1
 `
 
@@ -142,9 +190,33 @@ func (q *Queries) ApproveWorkingGroupPurchase(ctx context.Context, id uuid.UUID)
 	return err
 }
 
+const callerSeesWorkingGroupForm = `-- name: CallerSeesWorkingGroupForm :one
+SELECT (EXISTS (SELECT 1 FROM working_group_forms f JOIN working_group_projects pr ON pr.id = f.project_id
+                LEFT JOIN working_group_members m ON m.group_id = pr.group_id AND m.person_id = $1
+                WHERE f.id = $2 AND (m.person_id IS NOT NULL OR (pr.group_id IS NULL AND pr.requester_person_id = $1)))
+     OR EXISTS (SELECT 1 FROM working_group_form_invoices inv JOIN working_group_purchases p ON p.invoice_id = inv.id
+                JOIN working_group_members m ON m.group_id = p.group_id AND m.person_id = $1
+                WHERE inv.form_id = $2)
+     OR EXISTS (SELECT 1 FROM working_group_forms f WHERE f.id = $2
+                AND $1::uuid IN (f.payee_person_id, f.created_by_person_id)))::boolean
+`
+
+type CallerSeesWorkingGroupFormParams struct {
+	CallerPersonID uuid.UUID
+	FormID         uuid.UUID
+}
+
+// A form is visible with its project or with one of its purchases.
+func (q *Queries) CallerSeesWorkingGroupForm(ctx context.Context, arg CallerSeesWorkingGroupFormParams) (bool, error) {
+	row := q.db.QueryRow(ctx, callerSeesWorkingGroupForm, arg.CallerPersonID, arg.FormID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const chooseWorkingGroupProjectOffer = `-- name: ChooseWorkingGroupProjectOffer :exec
 UPDATE working_group_project_items AS it SET chosen_offer_id = $1,
-    planned_amount = (SELECT o.price FROM working_group_project_offers o WHERE o.id = $1)
+    planned_amount = it.quantity * (SELECT o.price FROM working_group_project_offers o WHERE o.id = $1)
 WHERE it.id = $2
 `
 
@@ -153,8 +225,97 @@ type ChooseWorkingGroupProjectOfferParams struct {
 	ItemID  uuid.UUID
 }
 
+// An offer is the price of one piece.
 func (q *Queries) ChooseWorkingGroupProjectOffer(ctx context.Context, arg ChooseWorkingGroupProjectOfferParams) error {
 	_, err := q.db.Exec(ctx, chooseWorkingGroupProjectOffer, arg.OfferID, arg.ItemID)
+	return err
+}
+
+const clearGroupPlanAssignees = `-- name: ClearGroupPlanAssignees :exec
+UPDATE machine_maintenance_plans p SET assignee_person_id = NULL, version = version + 1, updated_at = now()
+FROM working_group_machines wm
+WHERE wm.machine_id = p.machine_id AND wm.group_id = $1 AND p.assignee_person_id IS NOT NULL
+`
+
+// The group is deleted: nobody of it carries the maintenance of its machines any more.
+func (q *Queries) ClearGroupPlanAssignees(ctx context.Context, groupID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearGroupPlanAssignees, groupID)
+	return err
+}
+
+const clearMachinePlanAssignees = `-- name: ClearMachinePlanAssignees :exec
+UPDATE machine_maintenance_plans p SET assignee_person_id = NULL, version = version + 1, updated_at = now()
+WHERE p.machine_id = $1 AND p.assignee_person_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM working_group_machines wm JOIN working_group_members m ON m.group_id = wm.group_id
+    WHERE wm.machine_id = p.machine_id AND m.person_id = p.assignee_person_id
+)
+`
+
+// An assignee who is not a member of the machine's (new) group no longer carries its maintenance.
+func (q *Queries) ClearMachinePlanAssignees(ctx context.Context, machineID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearMachinePlanAssignees, machineID)
+	return err
+}
+
+const clearMachineStatusNote = `-- name: ClearMachineStatusNote :execrows
+WITH latest AS (
+    UPDATE machines m SET condition_note = NULL
+    FROM working_group_status_changes c
+    WHERE c.id = $1 AND c.machine_id = m.id AND m.id = $2 AND c.changed_at = m.condition_changed_at
+    RETURNING 1
+)
+UPDATE working_group_status_changes SET note = NULL
+WHERE working_group_status_changes.id = $1 AND working_group_status_changes.machine_id = $2::uuid
+`
+
+type ClearMachineStatusNoteParams struct {
+	ID        uuid.UUID
+	MachineID uuid.UUID
+}
+
+// The change itself stays, because the days out of use are counted from it. The note goes from the machine too while the
+// change is its latest one.
+func (q *Queries) ClearMachineStatusNote(ctx context.Context, arg ClearMachineStatusNoteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearMachineStatusNote, arg.ID, arg.MachineID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const clearTicketStatusNotes = `-- name: ClearTicketStatusNotes :exec
+WITH changes AS (
+    UPDATE working_group_status_changes c SET note = NULL
+    WHERE c.note = $2::text AND (c.machine_id = $1 OR c.place_id = $3) RETURNING 1
+), held AS (
+    UPDATE machine_maintenance_plans p SET held_condition_note = NULL
+    WHERE p.machine_id = $1 AND p.held_condition_note = $2::text RETURNING 1
+), places AS (
+    UPDATE working_group_places w SET status_note = NULL
+    WHERE w.id = $3 AND w.status_note = $2::text RETURNING 1
+)
+UPDATE machines m SET condition_note = NULL WHERE m.id = $1 AND m.condition_note = $2::text
+`
+
+type ClearTicketStatusNotesParams struct {
+	MachineID *uuid.UUID
+	Subject   string
+	PlaceID   *uuid.UUID
+}
+
+// A report that set the status left its subject there as the reason; it goes with the ticket.
+func (q *Queries) ClearTicketStatusNotes(ctx context.Context, arg ClearTicketStatusNotesParams) error {
+	_, err := q.db.Exec(ctx, clearTicketStatusNotes, arg.MachineID, arg.Subject, arg.PlaceID)
+	return err
+}
+
+const clearWorkingGroupInvoiceFiles = `-- name: ClearWorkingGroupInvoiceFiles :exec
+WITH line AS (UPDATE working_group_form_invoices AS i SET file_id = NULL WHERE i.id = $1 RETURNING i.form_id)
+UPDATE working_group_forms AS f SET signed_file_id = NULL, version = f.version + 1, updated_at = now() FROM line WHERE f.id = line.form_id
+`
+
+func (q *Queries) ClearWorkingGroupInvoiceFiles(ctx context.Context, invoiceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearWorkingGroupInvoiceFiles, invoiceID)
 	return err
 }
 
@@ -167,13 +328,38 @@ func (q *Queries) ClearWorkingGroupLead(ctx context.Context, groupID uuid.UUID) 
 	return err
 }
 
+const clearWorkingGroupPlanAssignments = `-- name: ClearWorkingGroupPlanAssignments :exec
+UPDATE machine_maintenance_plans p SET assignee_person_id = NULL, version = version + 1, updated_at = now()
+FROM working_group_machines wm
+WHERE wm.machine_id = p.machine_id AND wm.group_id = $1 AND p.assignee_person_id = $2
+`
+
+type ClearWorkingGroupPlanAssignmentsParams struct {
+	GroupID  uuid.UUID
+	PersonID *uuid.UUID
+}
+
+func (q *Queries) ClearWorkingGroupPlanAssignments(ctx context.Context, arg ClearWorkingGroupPlanAssignmentsParams) error {
+	_, err := q.db.Exec(ctx, clearWorkingGroupPlanAssignments, arg.GroupID, arg.PersonID)
+	return err
+}
+
+const clearWorkingGroupPurchaseOrderInvoice = `-- name: ClearWorkingGroupPurchaseOrderInvoice :exec
+UPDATE working_group_purchase_orders SET invoice_file_id = NULL, version = version + 1, updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) ClearWorkingGroupPurchaseOrderInvoice(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearWorkingGroupPurchaseOrderInvoice, id)
+	return err
+}
+
 const clearWorkingGroupTicketAssignments = `-- name: ClearWorkingGroupTicketAssignments :exec
 UPDATE working_group_tickets SET assignee_person_id = NULL, version = version + 1, updated_at = now()
 WHERE group_id = $1 AND assignee_person_id = $2
 `
 
 type ClearWorkingGroupTicketAssignmentsParams struct {
-	GroupID  uuid.UUID
+	GroupID  *uuid.UUID
 	PersonID *uuid.UUID
 }
 
@@ -189,7 +375,7 @@ WHERE group_id = $1 AND assignee_person_id = $2
 `
 
 type ClearWorkingGroupTodoAssignmentsParams struct {
-	GroupID  uuid.UUID
+	GroupID  *uuid.UUID
 	PersonID *uuid.UUID
 }
 
@@ -244,9 +430,11 @@ const countWorkingGroupFinanceRecords = `-- name: CountWorkingGroupFinanceRecord
 SELECT ((SELECT count(*) FROM working_group_purchases WHERE group_id = $1::uuid)
       + (SELECT count(*) FROM working_group_bookings WHERE group_id = $1::uuid)
       + (SELECT count(*) FROM working_group_budget_shares WHERE group_id = $1::uuid)
-      + (SELECT count(*) FROM working_group_projects WHERE group_id = $1::uuid AND status IN ('wiref', 'running', 'completed')))::bigint AS total,
+      + (SELECT count(*) FROM working_group_projects WHERE $1::uuid IN (group_id, budget_group_id)
+           AND status IN ('wiref', 'running', 'completed', 'stopped')))::bigint AS total,
      ((SELECT count(*) FROM working_group_purchases x JOIN working_group_budget_periods per ON per.id = x.period_id
-        WHERE x.group_id = $1::uuid AND per.closed_at IS NOT NULL)
+        LEFT JOIN working_group_projects xp ON xp.id = x.project_id
+        WHERE $1::uuid IN (x.group_id, xp.budget_group_id) AND per.closed_at IS NOT NULL)
       + (SELECT count(*) FROM working_group_bookings x JOIN working_group_budget_periods per ON per.id = x.period_id
         WHERE x.group_id = $1::uuid AND per.closed_at IS NOT NULL)
       + (SELECT count(*) FROM working_group_budget_shares x JOIN working_group_budget_periods per ON per.id = x.period_id
@@ -264,6 +452,31 @@ func (q *Queries) CountWorkingGroupFinanceRecords(ctx context.Context, targetGro
 	var i CountWorkingGroupFinanceRecordsRow
 	err := row.Scan(&i.Total, &i.InClosed)
 	return i, err
+}
+
+const countWorkingGroupFormPurchasesInClosedPeriods = `-- name: CountWorkingGroupFormPurchasesInClosedPeriods :one
+SELECT count(*)::bigint FROM working_group_purchases p
+JOIN working_group_form_invoices inv ON inv.id = p.invoice_id
+JOIN working_group_budget_periods per ON per.id = p.period_id
+WHERE inv.form_id = $1 AND per.closed_at IS NOT NULL
+`
+
+func (q *Queries) CountWorkingGroupFormPurchasesInClosedPeriods(ctx context.Context, formID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countWorkingGroupFormPurchasesInClosedPeriods, formID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countWorkingGroupMachines = `-- name: CountWorkingGroupMachines :one
+SELECT count(*) FROM working_group_machines WHERE group_id = $1
+`
+
+func (q *Queries) CountWorkingGroupMachines(ctx context.Context, groupID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countWorkingGroupMachines, groupID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countWorkingGroupProjectItems = `-- name: CountWorkingGroupProjectItems :one
@@ -286,6 +499,53 @@ func (q *Queries) CountWorkingGroupProjectOffers(ctx context.Context, itemID uui
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const createMachinePlan = `-- name: CreateMachinePlan :exec
+INSERT INTO machine_maintenance_plans (id, machine_id, task, every_days, every_run_hours, every_runs, steps, minutes, part, blocks_use,
+                                       ahead_days, assignee_person_id, counting_since, due_on, created_by_person_id)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7::text[], $8, $9, $10, $11,
+        $12, $13, $14::date, $15)
+`
+
+type CreateMachinePlanParams struct {
+	ID                uuid.UUID
+	MachineID         uuid.UUID
+	Task              string
+	EveryDays         *int32
+	EveryRunHours     *int32
+	EveryRuns         *int32
+	Steps             []string
+	Minutes           *int32
+	Part              *string
+	BlocksUse         bool
+	AheadDays         int32
+	AssigneePersonID  *uuid.UUID
+	CountingSince     time.Time
+	DueOn             pgtype.Date
+	CreatedByPersonID *uuid.UUID
+}
+
+func (q *Queries) CreateMachinePlan(ctx context.Context, arg CreateMachinePlanParams) error {
+	_, err := q.db.Exec(ctx, createMachinePlan,
+		arg.ID,
+		arg.MachineID,
+		arg.Task,
+		arg.EveryDays,
+		arg.EveryRunHours,
+		arg.EveryRuns,
+		arg.Steps,
+		arg.Minutes,
+		arg.Part,
+		arg.BlocksUse,
+		arg.AheadDays,
+		arg.AssigneePersonID,
+		arg.CountingSince,
+		arg.DueOn,
+		arg.CreatedByPersonID,
+	)
+	return err
 }
 
 const createWorkingGroup = `-- name: CreateWorkingGroup :exec
@@ -353,6 +613,76 @@ func (q *Queries) CreateWorkingGroupBudgetPeriod(ctx context.Context, arg Create
 	return err
 }
 
+const createWorkingGroupForm = `-- name: CreateWorkingGroupForm :exec
+INSERT INTO working_group_forms (id, kind, group_id, project_id, project_number, title, pay, payee_person_id, payee_name, iban,
+                                 advance_amount, transfer_on, created_by_person_id)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8, $9, $10, $11::text::numeric,
+        $12, $13)
+`
+
+type CreateWorkingGroupFormParams struct {
+	ID                uuid.UUID
+	Kind              string
+	GroupID           *uuid.UUID
+	ProjectID         *uuid.UUID
+	ProjectNumber     *string
+	Title             string
+	Pay               *string
+	PayeePersonID     *uuid.UUID
+	PayeeName         *string
+	Iban              *string
+	AdvanceAmount     *string
+	TransferOn        pgtype.Date
+	CreatedByPersonID *uuid.UUID
+}
+
+func (q *Queries) CreateWorkingGroupForm(ctx context.Context, arg CreateWorkingGroupFormParams) error {
+	_, err := q.db.Exec(ctx, createWorkingGroupForm,
+		arg.ID,
+		arg.Kind,
+		arg.GroupID,
+		arg.ProjectID,
+		arg.ProjectNumber,
+		arg.Title,
+		arg.Pay,
+		arg.PayeePersonID,
+		arg.PayeeName,
+		arg.Iban,
+		arg.AdvanceAmount,
+		arg.TransferOn,
+		arg.CreatedByPersonID,
+	)
+	return err
+}
+
+const createWorkingGroupFormInvoice = `-- name: CreateWorkingGroupFormInvoice :exec
+INSERT INTO working_group_form_invoices (id, form_id, position, text, invoice_date, amount, original)
+VALUES ($1, $2, (SELECT COALESCE(max(position) + 1, 0) FROM working_group_form_invoices WHERE form_id = $2),
+        $3, $4, $5::text::numeric, $6)
+`
+
+type CreateWorkingGroupFormInvoiceParams struct {
+	ID          uuid.UUID
+	FormID      uuid.UUID
+	Text        string
+	InvoiceDate pgtype.Date
+	Amount      string
+	Original    string
+}
+
+func (q *Queries) CreateWorkingGroupFormInvoice(ctx context.Context, arg CreateWorkingGroupFormInvoiceParams) error {
+	_, err := q.db.Exec(ctx, createWorkingGroupFormInvoice,
+		arg.ID,
+		arg.FormID,
+		arg.Text,
+		arg.InvoiceDate,
+		arg.Amount,
+		arg.Original,
+	)
+	return err
+}
+
 const createWorkingGroupNote = `-- name: CreateWorkingGroupNote :exec
 INSERT INTO working_group_notes (id, group_id, is_public, text, author_person_id)
 VALUES ($1, $2, $3, $4, $5)
@@ -385,7 +715,7 @@ VALUES ($1, $2, $3, $4, $5, $6,
 
 type CreateWorkingGroupPlannedPurchaseParams struct {
 	ID                uuid.UUID
-	GroupID           uuid.UUID
+	GroupID           *uuid.UUID
 	PeriodID          uuid.UUID
 	Item              string
 	Link              *string
@@ -415,26 +745,27 @@ func (q *Queries) CreateWorkingGroupPlannedPurchase(ctx context.Context, arg Cre
 }
 
 const createWorkingGroupProject = `-- name: CreateWorkingGroupProject :exec
-INSERT INTO working_group_projects (id, group_id, title, goal, benefit, starts_on, ends_on, people, planned_income, alcohol,
-                                    advance_requested, advance_amount, requester_person_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7,
-        $8, $9::text::numeric, $10, $11,
-        $12::text::numeric, $13)
+INSERT INTO working_group_projects (id, group_id, title, goal, starts_on, ends_on, people, planned_income, alcohol,
+                                    advance_requested, budget_source, budget_group_id, event_id, requester_person_id)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8::text::numeric, $9, $10,
+        $11, $12, $13, $14)
 `
 
 type CreateWorkingGroupProjectParams struct {
 	ID                uuid.UUID
-	GroupID           uuid.UUID
+	GroupID           *uuid.UUID
 	Title             string
 	Goal              string
-	Benefit           string
 	StartsOn          pgtype.Date
 	EndsOn            pgtype.Date
 	People            int32
 	PlannedIncome     string
 	Alcohol           bool
 	AdvanceRequested  bool
-	AdvanceAmount     *string
+	BudgetSource      string
+	BudgetGroupID     *uuid.UUID
+	EventID           *uuid.UUID
 	RequesterPersonID *uuid.UUID
 }
 
@@ -444,29 +775,31 @@ func (q *Queries) CreateWorkingGroupProject(ctx context.Context, arg CreateWorki
 		arg.GroupID,
 		arg.Title,
 		arg.Goal,
-		arg.Benefit,
 		arg.StartsOn,
 		arg.EndsOn,
 		arg.People,
 		arg.PlannedIncome,
 		arg.Alcohol,
 		arg.AdvanceRequested,
-		arg.AdvanceAmount,
+		arg.BudgetSource,
+		arg.BudgetGroupID,
+		arg.EventID,
 		arg.RequesterPersonID,
 	)
 	return err
 }
 
 const createWorkingGroupProjectItem = `-- name: CreateWorkingGroupProjectItem :exec
-INSERT INTO working_group_project_items (id, project_id, position, text, planned_amount, link, note)
+INSERT INTO working_group_project_items (id, project_id, position, text, quantity, planned_amount, link, note)
 VALUES ($1, $2, (SELECT COALESCE(max(position) + 1, 0) FROM working_group_project_items WHERE project_id = $2),
-        $3, $4::text::numeric, $5, $6)
+        $3, $4, $5::text::numeric, $6, $7)
 `
 
 type CreateWorkingGroupProjectItemParams struct {
 	ID            uuid.UUID
 	ProjectID     uuid.UUID
 	Text          string
+	Quantity      int32
 	PlannedAmount string
 	Link          *string
 	Note          *string
@@ -477,6 +810,7 @@ func (q *Queries) CreateWorkingGroupProjectItem(ctx context.Context, arg CreateW
 		arg.ID,
 		arg.ProjectID,
 		arg.Text,
+		arg.Quantity,
 		arg.PlannedAmount,
 		arg.Link,
 		arg.Note,
@@ -528,7 +862,7 @@ VALUES ($1, $2, $3, $4, $5, $6,
 
 type CreateWorkingGroupPurchaseParams struct {
 	ID                uuid.UUID
-	GroupID           uuid.UUID
+	GroupID           *uuid.UUID
 	PeriodID          uuid.UUID
 	Item              string
 	Link              *string
@@ -554,9 +888,9 @@ func (q *Queries) CreateWorkingGroupPurchase(ctx context.Context, arg CreateWork
 }
 
 const createWorkingGroupPurchaseOrder = `-- name: CreateWorkingGroupPurchaseOrder :exec
-INSERT INTO working_group_purchase_orders (id, period_id, shop, total_amount, project_request_id, project_number)
+INSERT INTO working_group_purchase_orders (id, period_id, shop, total_amount, project_request_id, project_number, project_id)
 VALUES ($1, $2, $3, $4::text::numeric,
-        $5, $6)
+        $5, $6, $7)
 `
 
 type CreateWorkingGroupPurchaseOrderParams struct {
@@ -566,6 +900,7 @@ type CreateWorkingGroupPurchaseOrderParams struct {
 	TotalAmount      string
 	ProjectRequestID *uuid.UUID
 	ProjectNumber    *string
+	ProjectID        *uuid.UUID
 }
 
 func (q *Queries) CreateWorkingGroupPurchaseOrder(ctx context.Context, arg CreateWorkingGroupPurchaseOrderParams) error {
@@ -576,24 +911,26 @@ func (q *Queries) CreateWorkingGroupPurchaseOrder(ctx context.Context, arg Creat
 		arg.TotalAmount,
 		arg.ProjectRequestID,
 		arg.ProjectNumber,
+		arg.ProjectID,
 	)
 	return err
 }
 
 const createWorkingGroupTicket = `-- name: CreateWorkingGroupTicket :exec
-INSERT INTO working_group_tickets (id, group_id, machine_id, kind, subject, body, blocks_use, author_person_id)
-VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $8)
+INSERT INTO working_group_tickets (id, group_id, machine_id, place_id, kind, subject, body, use_status, author_person_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8, $9)
 `
 
 type CreateWorkingGroupTicketParams struct {
 	ID             uuid.UUID
-	GroupID        uuid.UUID
+	GroupID        *uuid.UUID
 	MachineID      *uuid.UUID
+	PlaceID        *uuid.UUID
 	Kind           string
 	Subject        string
 	Body           string
-	BlocksUse      bool
+	UseStatus      *string
 	AuthorPersonID *uuid.UUID
 }
 
@@ -602,10 +939,11 @@ func (q *Queries) CreateWorkingGroupTicket(ctx context.Context, arg CreateWorkin
 		arg.ID,
 		arg.GroupID,
 		arg.MachineID,
+		arg.PlaceID,
 		arg.Kind,
 		arg.Subject,
 		arg.Body,
-		arg.BlocksUse,
+		arg.UseStatus,
 		arg.AuthorPersonID,
 	)
 	return err
@@ -613,26 +951,22 @@ func (q *Queries) CreateWorkingGroupTicket(ctx context.Context, arg CreateWorkin
 
 const createWorkingGroupTodo = `-- name: CreateWorkingGroupTodo :exec
 INSERT INTO working_group_todos (id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_days, created_by_person_id,
-                                 machine_id, repeat_every_run_hours, repeat_every_runs, usage_since)
+                                 machine_id)
 VALUES ($1, $2, $3, $4, $5::date,
         $6, $7::integer, $8,
-        $9::uuid, $10::integer, $11::integer,
-        $12::timestamptz)
+        $9::uuid)
 `
 
 type CreateWorkingGroupTodoParams struct {
-	ID                  uuid.UUID
-	GroupID             uuid.UUID
-	Title               string
-	AssigneePersonID    *uuid.UUID
-	DueOn               pgtype.Date
-	ColumnID            uuid.UUID
-	RepeatEveryDays     *int32
-	CreatedByPersonID   *uuid.UUID
-	MachineID           *uuid.UUID
-	RepeatEveryRunHours *int32
-	RepeatEveryRuns     *int32
-	UsageSince          pgtype.Timestamptz
+	ID                uuid.UUID
+	GroupID           *uuid.UUID
+	Title             string
+	AssigneePersonID  *uuid.UUID
+	DueOn             pgtype.Date
+	ColumnID          *uuid.UUID
+	RepeatEveryDays   *int32
+	CreatedByPersonID *uuid.UUID
+	MachineID         *uuid.UUID
 }
 
 func (q *Queries) CreateWorkingGroupTodo(ctx context.Context, arg CreateWorkingGroupTodoParams) error {
@@ -646,9 +980,6 @@ func (q *Queries) CreateWorkingGroupTodo(ctx context.Context, arg CreateWorkingG
 		arg.RepeatEveryDays,
 		arg.CreatedByPersonID,
 		arg.MachineID,
-		arg.RepeatEveryRunHours,
-		arg.RepeatEveryRuns,
-		arg.UsageSince,
 	)
 	return err
 }
@@ -686,18 +1017,45 @@ func (q *Queries) CurrentWorkingGroupBudgetPeriodRead(ctx context.Context, today
 
 const declineWorkingGroupPurchase = `-- name: DeclineWorkingGroupPurchase :exec
 UPDATE working_group_purchases
-SET status = 'declined', declined_at = now(), decline_reason = $1, version = version + 1, updated_at = now()
-WHERE id = $2
+SET status = $1, declined_at = now(), decline_reason = $2, version = version + 1, updated_at = now()
+WHERE id = $3
 `
 
 type DeclineWorkingGroupPurchaseParams struct {
+	Status string
 	Reason *string
 	ID     uuid.UUID
 }
 
 func (q *Queries) DeclineWorkingGroupPurchase(ctx context.Context, arg DeclineWorkingGroupPurchaseParams) error {
-	_, err := q.db.Exec(ctx, declineWorkingGroupPurchase, arg.Reason, arg.ID)
+	_, err := q.db.Exec(ctx, declineWorkingGroupPurchase, arg.Status, arg.Reason, arg.ID)
 	return err
+}
+
+const deleteMachinePlan = `-- name: DeleteMachinePlan :exec
+DELETE FROM machine_maintenance_plans WHERE id = $1
+`
+
+func (q *Queries) DeleteMachinePlan(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMachinePlan, id)
+	return err
+}
+
+const deleteMachineRecord = `-- name: DeleteMachineRecord :execrows
+DELETE FROM machine_maintenance_records WHERE id = $1 AND machine_id = $2
+`
+
+type DeleteMachineRecordParams struct {
+	ID        uuid.UUID
+	MachineID uuid.UUID
+}
+
+func (q *Queries) DeleteMachineRecord(ctx context.Context, arg DeleteMachineRecordParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMachineRecord, arg.ID, arg.MachineID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteWorkingGroup = `-- name: DeleteWorkingGroup :execrows
@@ -738,12 +1096,32 @@ func (q *Queries) DeleteWorkingGroupColumn(ctx context.Context, arg DeleteWorkin
 	return err
 }
 
-const deleteWorkingGroupFinanceSignature = `-- name: DeleteWorkingGroupFinanceSignature :one
-DELETE FROM working_group_finance_signatures WHERE person_id = $1 RETURNING file_id
+const deleteWorkingGroupForm = `-- name: DeleteWorkingGroupForm :one
+DELETE FROM working_group_forms WHERE id = $1 RETURNING signed_file_id
 `
 
-func (q *Queries) DeleteWorkingGroupFinanceSignature(ctx context.Context, personID uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, deleteWorkingGroupFinanceSignature, personID)
+func (q *Queries) DeleteWorkingGroupForm(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteWorkingGroupForm, id)
+	var signed_file_id *uuid.UUID
+	err := row.Scan(&signed_file_id)
+	return signed_file_id, err
+}
+
+const deleteWorkingGroupFormInvoice = `-- name: DeleteWorkingGroupFormInvoice :exec
+DELETE FROM working_group_form_invoices WHERE id = $1
+`
+
+func (q *Queries) DeleteWorkingGroupFormInvoice(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteWorkingGroupFormInvoice, id)
+	return err
+}
+
+const deleteWorkingGroupFormTemplate = `-- name: DeleteWorkingGroupFormTemplate :one
+DELETE FROM working_group_form_templates WHERE kind = $1 RETURNING file_id
+`
+
+func (q *Queries) DeleteWorkingGroupFormTemplate(ctx context.Context, kind string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteWorkingGroupFormTemplate, kind)
 	var file_id uuid.UUID
 	err := row.Scan(&file_id)
 	return file_id, err
@@ -759,20 +1137,6 @@ func (q *Queries) DeleteWorkingGroupIncome(ctx context.Context, id uuid.UUID) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const deleteWorkingGroupMachine = `-- name: DeleteWorkingGroupMachine :exec
-DELETE FROM working_group_machines WHERE group_id = $1 AND machine_id = $2
-`
-
-type DeleteWorkingGroupMachineParams struct {
-	GroupID   uuid.UUID
-	MachineID uuid.UUID
-}
-
-func (q *Queries) DeleteWorkingGroupMachine(ctx context.Context, arg DeleteWorkingGroupMachineParams) error {
-	_, err := q.db.Exec(ctx, deleteWorkingGroupMachine, arg.GroupID, arg.MachineID)
-	return err
 }
 
 const deleteWorkingGroupMember = `-- name: DeleteWorkingGroupMember :execrows
@@ -848,12 +1212,14 @@ func (q *Queries) DeleteWorkingGroupProjectOffer(ctx context.Context, id uuid.UU
 	return err
 }
 
-const deleteWorkingGroupProjectPlannedPurchases = `-- name: DeleteWorkingGroupProjectPlannedPurchases :exec
-DELETE FROM working_group_purchases WHERE project_id = $1 AND status = 'planned'
+const deleteWorkingGroupProjectPurchases = `-- name: DeleteWorkingGroupProjectPurchases :exec
+DELETE FROM working_group_purchases
+WHERE project_id = $1 AND status IN ('planned', 'wanted', 'returned', 'declined', 'approved')
 `
 
-func (q *Queries) DeleteWorkingGroupProjectPlannedPurchases(ctx context.Context, projectID *uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteWorkingGroupProjectPlannedPurchases, projectID)
+// The purchases of a deleted project, as long as nobody bought anything.
+func (q *Queries) DeleteWorkingGroupProjectPurchases(ctx context.Context, projectID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteWorkingGroupProjectPurchases, projectID)
 	return err
 }
 
@@ -867,6 +1233,57 @@ func (q *Queries) DeleteWorkingGroupProjectRequest(ctx context.Context, id uuid.
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteWorkingGroupProjectUnsentAdvance = `-- name: DeleteWorkingGroupProjectUnsentAdvance :many
+DELETE FROM working_group_forms WHERE project_id = $1 AND kind = 'advance' AND status IN ('sign', 'returned')
+RETURNING signed_file_id
+`
+
+func (q *Queries) DeleteWorkingGroupProjectUnsentAdvance(ctx context.Context, projectID *uuid.UUID) ([]*uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, deleteWorkingGroupProjectUnsentAdvance, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*uuid.UUID{}
+	for rows.Next() {
+		var signed_file_id *uuid.UUID
+		if err := rows.Scan(&signed_file_id); err != nil {
+			return nil, err
+		}
+		items = append(items, signed_file_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteWorkingGroupProjectUnsentForms = `-- name: DeleteWorkingGroupProjectUnsentForms :many
+DELETE FROM working_group_forms WHERE project_id = $1 AND kind IN ('project_request', 'advance') AND status IN ('sign', 'returned')
+RETURNING signed_file_id
+`
+
+// A stopped project needs neither its request nor its advance any more; invoices are still paid.
+func (q *Queries) DeleteWorkingGroupProjectUnsentForms(ctx context.Context, projectID *uuid.UUID) ([]*uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, deleteWorkingGroupProjectUnsentForms, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []*uuid.UUID{}
+	for rows.Next() {
+		var signed_file_id *uuid.UUID
+		if err := rows.Scan(&signed_file_id); err != nil {
+			return nil, err
+		}
+		items = append(items, signed_file_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteWorkingGroupPurchase = `-- name: DeleteWorkingGroupPurchase :one
@@ -964,18 +1381,23 @@ const findWorkingGroupPeople = `-- name: FindWorkingGroupPeople :many
 SELECT p.id, btrim(p.first_name || ' ' || p.last_name)::text AS display_name
 FROM people p
 WHERE ($1::text = ''
-       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($1::text) || '%')
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($1::text) || '%'
+       OR lower(btrim(p.email)) = lower($1::text)
+       OR ($2::boolean
+           AND strpos(lower(p.email), lower($1::text)) > 0))
   AND NOT EXISTS (
       SELECT 1 FROM person_roles pr JOIN roles r ON r.id = pr.role_id
       WHERE pr.person_id = p.id AND r.system_key = 'visitor'
   )
-ORDER BY p.last_name, p.first_name, p.id
-LIMIT $2
+ORDER BY strpos(' ' || lower(p.first_name || ' ' || p.last_name) || ' ', ' ' || lower($1::text) || ' ') > 0 DESC,
+         p.last_name, p.first_name, p.id
+LIMIT $3
 `
 
 type FindWorkingGroupPeopleParams struct {
-	Search    string
-	PageLimit int32
+	Search         string
+	MatchEmailPart bool
+	PageLimit      int32
 }
 
 type FindWorkingGroupPeopleRow struct {
@@ -984,7 +1406,7 @@ type FindWorkingGroupPeopleRow struct {
 }
 
 func (q *Queries) FindWorkingGroupPeople(ctx context.Context, arg FindWorkingGroupPeopleParams) ([]FindWorkingGroupPeopleRow, error) {
-	rows, err := q.db.Query(ctx, findWorkingGroupPeople, arg.Search, arg.PageLimit)
+	rows, err := q.db.Query(ctx, findWorkingGroupPeople, arg.Search, arg.MatchEmailPart, arg.PageLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -1001,6 +1423,133 @@ func (q *Queries) FindWorkingGroupPeople(ctx context.Context, arg FindWorkingGro
 		return nil, err
 	}
 	return items, nil
+}
+
+const getEventMoney = `-- name: GetEventMoney :one
+SELECT e.id, e.name, e.status, e.working_group_id, COALESCE(g.name, '')::text AS working_group_name, e.budget_source, e.budget_group_id,
+       COALESCE(bg.name, '')::text AS budget_group_name, e.project_request_needed,
+       pr.id AS project_id
+FROM events e LEFT JOIN working_group_projects pr ON pr.event_id = e.id LEFT JOIN working_groups g ON g.id = e.working_group_id LEFT JOIN working_groups bg ON bg.id = e.budget_group_id
+WHERE e.id = $1
+`
+
+type GetEventMoneyRow struct {
+	ID                   uuid.UUID
+	Name                 string
+	Status               string
+	WorkingGroupID       *uuid.UUID
+	WorkingGroupName     string
+	BudgetSource         string
+	BudgetGroupID        *uuid.UUID
+	BudgetGroupName      string
+	ProjectRequestNeeded bool
+	ProjectID            *uuid.UUID
+}
+
+// Which group runs an event, who pays for it, and its project request.
+func (q *Queries) GetEventMoney(ctx context.Context, id uuid.UUID) (GetEventMoneyRow, error) {
+	row := q.db.QueryRow(ctx, getEventMoney, id)
+	var i GetEventMoneyRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Status,
+		&i.WorkingGroupID,
+		&i.WorkingGroupName,
+		&i.BudgetSource,
+		&i.BudgetGroupID,
+		&i.BudgetGroupName,
+		&i.ProjectRequestNeeded,
+		&i.ProjectID,
+	)
+	return i, err
+}
+
+const getMachineGroupID = `-- name: GetMachineGroupID :one
+SELECT wm.group_id FROM machines m LEFT JOIN working_group_machines wm ON wm.machine_id = m.id WHERE m.id = $1
+`
+
+func (q *Queries) GetMachineGroupID(ctx context.Context, machineID uuid.UUID) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getMachineGroupID, machineID)
+	var group_id *uuid.UUID
+	err := row.Scan(&group_id)
+	return group_id, err
+}
+
+const getMachineHours = `-- name: GetMachineHours :one
+SELECT (r.id IS NOT NULL)::boolean AS has_reading, COALESCE(r.hours, 0)::float8 AS reading_hours, COALESCE(r.read_at, now())::timestamptz AS read_at,
+       machine_run_seconds(m.id, COALESCE(r.read_at, '-infinity'::timestamptz))::bigint AS run_seconds
+FROM machines m
+LEFT JOIN LATERAL (
+    SELECT id, hours, read_at FROM machine_hour_readings WHERE machine_id = m.id ORDER BY read_at DESC, id DESC LIMIT 1
+) r ON true
+WHERE m.id = $1
+`
+
+type GetMachineHoursRow struct {
+	HasReading   bool
+	ReadingHours float64
+	ReadAt       time.Time
+	RunSeconds   int64
+}
+
+// The last reading and the operating seconds since then, or of all runs without a reading.
+func (q *Queries) GetMachineHours(ctx context.Context, machineID uuid.UUID) (GetMachineHoursRow, error) {
+	row := q.db.QueryRow(ctx, getMachineHours, machineID)
+	var i GetMachineHoursRow
+	err := row.Scan(
+		&i.HasReading,
+		&i.ReadingHours,
+		&i.ReadAt,
+		&i.RunSeconds,
+	)
+	return i, err
+}
+
+const getMachinePlan = `-- name: GetMachinePlan :one
+SELECT id, machine_id, task, every_days, every_run_hours, every_runs, steps, minutes, part, blocks_use, ahead_days, assignee_person_id, counting_since, due_on, working_since, working_by_person_id, held_condition, held_condition_note, held_condition_until, created_by_person_id, version, created_at, updated_at FROM machine_maintenance_plans WHERE id = $1
+`
+
+func (q *Queries) GetMachinePlan(ctx context.Context, id uuid.UUID) (MachineMaintenancePlan, error) {
+	row := q.db.QueryRow(ctx, getMachinePlan, id)
+	var i MachineMaintenancePlan
+	err := row.Scan(
+		&i.ID,
+		&i.MachineID,
+		&i.Task,
+		&i.EveryDays,
+		&i.EveryRunHours,
+		&i.EveryRuns,
+		&i.Steps,
+		&i.Minutes,
+		&i.Part,
+		&i.BlocksUse,
+		&i.AheadDays,
+		&i.AssigneePersonID,
+		&i.CountingSince,
+		&i.DueOn,
+		&i.WorkingSince,
+		&i.WorkingByPersonID,
+		&i.HeldCondition,
+		&i.HeldConditionNote,
+		&i.HeldConditionUntil,
+		&i.CreatedByPersonID,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getMachinePlanMachine = `-- name: GetMachinePlanMachine :one
+SELECT machine_id FROM machine_maintenance_plans WHERE id = $1
+`
+
+func (q *Queries) GetMachinePlanMachine(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getMachinePlanMachine, id)
+	var machine_id uuid.UUID
+	err := row.Scan(&machine_id)
+	return machine_id, err
 }
 
 const getWorkingGroup = `-- name: GetWorkingGroup :one
@@ -1110,69 +1659,94 @@ func (q *Queries) GetWorkingGroupBudgetPeriod(ctx context.Context, id uuid.UUID)
 }
 
 const getWorkingGroupFinanceRules = `-- name: GetWorkingGroupFinanceRules :one
-SELECT project_threshold::text AS project_threshold, offers_threshold::text AS offers_threshold, version
+SELECT project_threshold::text AS project_threshold, offers_threshold::text AS offers_threshold, awareness_email, version
 FROM working_group_finance_rules WHERE singleton
 `
 
 type GetWorkingGroupFinanceRulesRow struct {
 	ProjectThreshold string
 	OffersThreshold  string
+	AwarenessEmail   string
 	Version          int64
 }
 
 func (q *Queries) GetWorkingGroupFinanceRules(ctx context.Context) (GetWorkingGroupFinanceRulesRow, error) {
 	row := q.db.QueryRow(ctx, getWorkingGroupFinanceRules)
 	var i GetWorkingGroupFinanceRulesRow
-	err := row.Scan(&i.ProjectThreshold, &i.OffersThreshold, &i.Version)
+	err := row.Scan(
+		&i.ProjectThreshold,
+		&i.OffersThreshold,
+		&i.AwarenessEmail,
+		&i.Version,
+	)
 	return i, err
 }
 
-const getWorkingGroupFinanceSignature = `-- name: GetWorkingGroupFinanceSignature :one
-SELECT file_id FROM working_group_finance_signatures WHERE person_id = $1
+const getWorkingGroupFormInvoice = `-- name: GetWorkingGroupFormInvoice :one
+SELECT id, form_id, file_id FROM working_group_form_invoices WHERE id = $1 AND form_id = $2
 `
 
-func (q *Queries) GetWorkingGroupFinanceSignature(ctx context.Context, personID uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getWorkingGroupFinanceSignature, personID)
+type GetWorkingGroupFormInvoiceParams struct {
+	ID     uuid.UUID
+	FormID uuid.UUID
+}
+
+type GetWorkingGroupFormInvoiceRow struct {
+	ID     uuid.UUID
+	FormID uuid.UUID
+	FileID *uuid.UUID
+}
+
+func (q *Queries) GetWorkingGroupFormInvoice(ctx context.Context, arg GetWorkingGroupFormInvoiceParams) (GetWorkingGroupFormInvoiceRow, error) {
+	row := q.db.QueryRow(ctx, getWorkingGroupFormInvoice, arg.ID, arg.FormID)
+	var i GetWorkingGroupFormInvoiceRow
+	err := row.Scan(&i.ID, &i.FormID, &i.FileID)
+	return i, err
+}
+
+const getWorkingGroupFormScope = `-- name: GetWorkingGroupFormScope :one
+SELECT group_id, project_id, signed_file_id FROM working_group_forms WHERE id = $1
+`
+
+type GetWorkingGroupFormScopeRow struct {
+	GroupID      *uuid.UUID
+	ProjectID    *uuid.UUID
+	SignedFileID *uuid.UUID
+}
+
+func (q *Queries) GetWorkingGroupFormScope(ctx context.Context, id uuid.UUID) (GetWorkingGroupFormScopeRow, error) {
+	row := q.db.QueryRow(ctx, getWorkingGroupFormScope, id)
+	var i GetWorkingGroupFormScopeRow
+	err := row.Scan(&i.GroupID, &i.ProjectID, &i.SignedFileID)
+	return i, err
+}
+
+const getWorkingGroupFormTemplate = `-- name: GetWorkingGroupFormTemplate :one
+SELECT file_id FROM working_group_form_templates WHERE kind = $1
+`
+
+func (q *Queries) GetWorkingGroupFormTemplate(ctx context.Context, kind string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getWorkingGroupFormTemplate, kind)
 	var file_id uuid.UUID
 	err := row.Scan(&file_id)
 	return file_id, err
 }
 
-const getWorkingGroupIncome = `-- name: GetWorkingGroupIncome :one
-SELECT i.id, i.period_id, i.amount::text AS amount, i.occurred_on, i.note, i.location, i.cash_movement_id,
-       btrim(p.first_name || ' ' || p.last_name)::text AS created_by_name, (p.id IS NOT NULL)::boolean AS has_creator, i.created_at
-FROM working_group_income i LEFT JOIN people p ON p.id = i.created_by_person_id
-WHERE i.id = $1
+const getWorkingGroupInvoiceFiles = `-- name: GetWorkingGroupInvoiceFiles :one
+SELECT i.file_id, f.signed_file_id, f.status FROM working_group_form_invoices i JOIN working_group_forms f ON f.id = i.form_id WHERE i.id = $1
 `
 
-type GetWorkingGroupIncomeRow struct {
-	ID             uuid.UUID
-	PeriodID       uuid.UUID
-	Amount         string
-	OccurredOn     pgtype.Date
-	Note           string
-	Location       string
-	CashMovementID *uuid.UUID
-	CreatedByName  string
-	HasCreator     bool
-	CreatedAt      time.Time
+type GetWorkingGroupInvoiceFilesRow struct {
+	FileID       *uuid.UUID
+	SignedFileID *uuid.UUID
+	Status       string
 }
 
-func (q *Queries) GetWorkingGroupIncome(ctx context.Context, id uuid.UUID) (GetWorkingGroupIncomeRow, error) {
-	row := q.db.QueryRow(ctx, getWorkingGroupIncome, id)
-	var i GetWorkingGroupIncomeRow
-	err := row.Scan(
-		&i.ID,
-		&i.PeriodID,
-		&i.Amount,
-		&i.OccurredOn,
-		&i.Note,
-		&i.Location,
-		&i.CashMovementID,
-		&i.CreatedByName,
-		&i.HasCreator,
-		&i.CreatedAt,
-	)
+// The files of an invoice and of its form, to delete them.
+func (q *Queries) GetWorkingGroupInvoiceFiles(ctx context.Context, invoiceID uuid.UUID) (GetWorkingGroupInvoiceFilesRow, error) {
+	row := q.db.QueryRow(ctx, getWorkingGroupInvoiceFiles, invoiceID)
+	var i GetWorkingGroupInvoiceFilesRow
+	err := row.Scan(&i.FileID, &i.SignedFileID, &i.Status)
 	return i, err
 }
 
@@ -1297,13 +1871,24 @@ func (q *Queries) GetWorkingGroupPlaceStatus(ctx context.Context, arg GetWorking
 	return i, err
 }
 
+const getWorkingGroupProjectAwarenessFile = `-- name: GetWorkingGroupProjectAwarenessFile :one
+SELECT awareness_file_id FROM working_group_projects WHERE id = $1
+`
+
+func (q *Queries) GetWorkingGroupProjectAwarenessFile(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getWorkingGroupProjectAwarenessFile, id)
+	var awareness_file_id *uuid.UUID
+	err := row.Scan(&awareness_file_id)
+	return awareness_file_id, err
+}
+
 const getWorkingGroupProjectGroup = `-- name: GetWorkingGroupProjectGroup :one
 SELECT group_id FROM working_group_projects WHERE id = $1
 `
 
-func (q *Queries) GetWorkingGroupProjectGroup(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+func (q *Queries) GetWorkingGroupProjectGroup(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, getWorkingGroupProjectGroup, id)
-	var group_id uuid.UUID
+	var group_id *uuid.UUID
 	err := row.Scan(&group_id)
 	return group_id, err
 }
@@ -1323,9 +1908,9 @@ const getWorkingGroupProjectLinkTarget = `-- name: GetWorkingGroupProjectLinkTar
 SELECT group_id FROM working_group_projects WHERE id = $1
 `
 
-func (q *Queries) GetWorkingGroupProjectLinkTarget(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+func (q *Queries) GetWorkingGroupProjectLinkTarget(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, getWorkingGroupProjectLinkTarget, id)
-	var group_id uuid.UUID
+	var group_id *uuid.UUID
 	err := row.Scan(&group_id)
 	return group_id, err
 }
@@ -1388,30 +1973,9 @@ func (q *Queries) GetWorkingGroupProjectRequest(ctx context.Context, id uuid.UUI
 	return i, err
 }
 
-const getWorkingGroupProjectRequestPDF = `-- name: GetWorkingGroupProjectRequestPDF :one
-SELECT request_pdf_file_id FROM working_group_projects WHERE id = $1
-`
-
-func (q *Queries) GetWorkingGroupProjectRequestPDF(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getWorkingGroupProjectRequestPDF, id)
-	var request_pdf_file_id *uuid.UUID
-	err := row.Scan(&request_pdf_file_id)
-	return request_pdf_file_id, err
-}
-
-const getWorkingGroupProjectSignature = `-- name: GetWorkingGroupProjectSignature :one
-SELECT request_signature_file_id FROM working_group_projects WHERE id = $1
-`
-
-func (q *Queries) GetWorkingGroupProjectSignature(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getWorkingGroupProjectSignature, id)
-	var request_signature_file_id *uuid.UUID
-	err := row.Scan(&request_signature_file_id)
-	return request_signature_file_id, err
-}
-
 const getWorkingGroupPurchaseFiles = `-- name: GetWorkingGroupPurchaseFiles :one
-SELECT attachment_file_id, receipt_file_id FROM working_group_purchases WHERE id = $1
+SELECT p.attachment_file_id, COALESCE(p.receipt_file_id, inv.file_id) AS receipt_file_id
+FROM working_group_purchases p LEFT JOIN working_group_form_invoices inv ON inv.id = p.invoice_id WHERE p.id = $1
 `
 
 type GetWorkingGroupPurchaseFilesRow struct {
@@ -1434,7 +1998,7 @@ FROM working_group_purchases WHERE id = $1 FOR UPDATE
 
 type GetWorkingGroupPurchaseForProjectRow struct {
 	ID                uuid.UUID
-	GroupID           uuid.UUID
+	GroupID           *uuid.UUID
 	Item              string
 	Link              string
 	Quantity          int32
@@ -1466,23 +2030,28 @@ func (q *Queries) GetWorkingGroupPurchaseForProject(ctx context.Context, id uuid
 }
 
 const getWorkingGroupPurchaseGroup = `-- name: GetWorkingGroupPurchaseGroup :one
-SELECT group_id FROM working_group_purchases WHERE id = $1
+SELECT group_id, project_id FROM working_group_purchases WHERE id = $1
 `
 
-func (q *Queries) GetWorkingGroupPurchaseGroup(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+type GetWorkingGroupPurchaseGroupRow struct {
+	GroupID   *uuid.UUID
+	ProjectID *uuid.UUID
+}
+
+func (q *Queries) GetWorkingGroupPurchaseGroup(ctx context.Context, id uuid.UUID) (GetWorkingGroupPurchaseGroupRow, error) {
 	row := q.db.QueryRow(ctx, getWorkingGroupPurchaseGroup, id)
-	var group_id uuid.UUID
-	err := row.Scan(&group_id)
-	return group_id, err
+	var i GetWorkingGroupPurchaseGroupRow
+	err := row.Scan(&i.GroupID, &i.ProjectID)
+	return i, err
 }
 
 const getWorkingGroupPurchaseLinkTarget = `-- name: GetWorkingGroupPurchaseLinkTarget :one
 SELECT group_id FROM working_group_purchases WHERE id = $1
 `
 
-func (q *Queries) GetWorkingGroupPurchaseLinkTarget(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+func (q *Queries) GetWorkingGroupPurchaseLinkTarget(ctx context.Context, id uuid.UUID) (*uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, getWorkingGroupPurchaseLinkTarget, id)
-	var group_id uuid.UUID
+	var group_id *uuid.UUID
 	err := row.Scan(&group_id)
 	return group_id, err
 }
@@ -1499,7 +2068,7 @@ func (q *Queries) GetWorkingGroupPurchaseOrderInvoice(ctx context.Context, id uu
 }
 
 const getWorkingGroupRequestDefaults = `-- name: GetWorkingGroupRequestDefaults :one
-SELECT r.request_unit_kind, r.request_unit_name, r.request_add_group_name, r.request_responsible_person_id,
+SELECT r.request_unit_kind, r.request_unit_name, r.request_responsible_person_id,
        COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS responsible_display_name,
        COALESCE(p.first_name, '')::text AS responsible_first_name, COALESCE(p.last_name, '')::text AS responsible_last_name,
        r.request_place
@@ -1509,7 +2078,6 @@ FROM working_group_finance_rules r LEFT JOIN people p ON p.id = r.request_respon
 type GetWorkingGroupRequestDefaultsRow struct {
 	RequestUnitKind            string
 	RequestUnitName            string
-	RequestAddGroupName        bool
 	RequestResponsiblePersonID *uuid.UUID
 	ResponsibleDisplayName     string
 	ResponsibleFirstName       string
@@ -1523,7 +2091,6 @@ func (q *Queries) GetWorkingGroupRequestDefaults(ctx context.Context) (GetWorkin
 	err := row.Scan(
 		&i.RequestUnitKind,
 		&i.RequestUnitName,
-		&i.RequestAddGroupName,
 		&i.RequestResponsiblePersonID,
 		&i.ResponsibleDisplayName,
 		&i.ResponsibleFirstName,
@@ -1533,16 +2100,53 @@ func (q *Queries) GetWorkingGroupRequestDefaults(ctx context.Context) (GetWorkin
 	return i, err
 }
 
+const getWorkingGroupSharedBudgetFigures = `-- name: GetWorkingGroupSharedBudgetFigures :one
+SELECT COALESCE((SELECT sum(COALESCE(p.receipt_amount, p.quantity * p.unit_price)) FROM working_group_purchases p
+                 JOIN working_group_projects xp ON xp.id = p.project_id
+                 WHERE xp.budget_source = 'shared' AND p.period_id = $1
+                   AND p.status IN ('ordered', 'bought', 'received', 'refunded')), 0)::text AS spent,
+       (COALESCE((SELECT sum(p.quantity * p.unit_price) FROM working_group_purchases p
+                  JOIN working_group_projects xp ON xp.id = p.project_id
+                  WHERE xp.budget_source = 'shared' AND p.period_id = $1 AND p.status = 'approved'), 0)
+        + CASE WHEN EXISTS (SELECT 1 FROM working_group_budget_periods bp WHERE bp.id = $1 AND bp.closed_at IS NULL
+                            AND $2::date BETWEEN bp.starts_on AND bp.ends_on)
+               THEN COALESCE((SELECT sum(GREATEST(0,
+                        (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = pr.id)
+                        - (SELECT COALESCE(sum(COALESCE(pu.receipt_amount, pu.quantity * pu.unit_price)), 0) FROM working_group_purchases pu
+                           WHERE pu.project_id = pr.id AND pu.status IN ('approved', 'ordered', 'received', 'bought', 'refunded'))))
+                      FROM working_group_projects pr WHERE pr.budget_source = 'shared' AND pr.status = 'running'), 0)
+               ELSE 0 END)::text AS reserved
+`
+
+type GetWorkingGroupSharedBudgetFiguresParams struct {
+	PeriodID uuid.UUID
+	Today    pgtype.Date
+}
+
+type GetWorkingGroupSharedBudgetFiguresRow struct {
+	Spent    string
+	Reserved string
+}
+
+// What projects paid from the part that is kept back for everybody have spent and reserved.
+func (q *Queries) GetWorkingGroupSharedBudgetFigures(ctx context.Context, arg GetWorkingGroupSharedBudgetFiguresParams) (GetWorkingGroupSharedBudgetFiguresRow, error) {
+	row := q.db.QueryRow(ctx, getWorkingGroupSharedBudgetFigures, arg.PeriodID, arg.Today)
+	var i GetWorkingGroupSharedBudgetFiguresRow
+	err := row.Scan(&i.Spent, &i.Reserved)
+	return i, err
+}
+
 const getWorkingGroupTicketCore = `-- name: GetWorkingGroupTicketCore :one
-SELECT id, group_id, machine_id, status, author_person_id, assignee_person_id, due_on, column_id, version,
+SELECT id, group_id, machine_id, place_id, status, author_person_id, assignee_person_id, due_on, column_id, version,
        subject, purchase_id, project_id
 FROM working_group_tickets WHERE id = $1
 `
 
 type GetWorkingGroupTicketCoreRow struct {
 	ID               uuid.UUID
-	GroupID          uuid.UUID
+	GroupID          *uuid.UUID
 	MachineID        *uuid.UUID
+	PlaceID          *uuid.UUID
 	Status           string
 	AuthorPersonID   *uuid.UUID
 	AssigneePersonID *uuid.UUID
@@ -1561,6 +2165,7 @@ func (q *Queries) GetWorkingGroupTicketCore(ctx context.Context, id uuid.UUID) (
 		&i.ID,
 		&i.GroupID,
 		&i.MachineID,
+		&i.PlaceID,
 		&i.Status,
 		&i.AuthorPersonID,
 		&i.AssigneePersonID,
@@ -1576,27 +2181,23 @@ func (q *Queries) GetWorkingGroupTicketCore(ctx context.Context, id uuid.UUID) (
 
 const getWorkingGroupTodoCore = `-- name: GetWorkingGroupTodoCore :one
 SELECT id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_days, done_at, version,
-       purchase_id, project_id, machine_id, repeat_every_run_hours, repeat_every_runs, usage_since, usage_reached
+       purchase_id, project_id, machine_id
 FROM working_group_todos WHERE id = $1
 `
 
 type GetWorkingGroupTodoCoreRow struct {
-	ID                  uuid.UUID
-	GroupID             uuid.UUID
-	Title               string
-	AssigneePersonID    *uuid.UUID
-	DueOn               pgtype.Date
-	ColumnID            uuid.UUID
-	RepeatEveryDays     *int32
-	DoneAt              pgtype.Timestamptz
-	Version             int64
-	PurchaseID          *uuid.UUID
-	ProjectID           *uuid.UUID
-	MachineID           *uuid.UUID
-	RepeatEveryRunHours *int32
-	RepeatEveryRuns     *int32
-	UsageSince          pgtype.Timestamptz
-	UsageReached        *string
+	ID               uuid.UUID
+	GroupID          *uuid.UUID
+	Title            string
+	AssigneePersonID *uuid.UUID
+	DueOn            pgtype.Date
+	ColumnID         *uuid.UUID
+	RepeatEveryDays  *int32
+	DoneAt           pgtype.Timestamptz
+	Version          int64
+	PurchaseID       *uuid.UUID
+	ProjectID        *uuid.UUID
+	MachineID        *uuid.UUID
 }
 
 func (q *Queries) GetWorkingGroupTodoCore(ctx context.Context, id uuid.UUID) (GetWorkingGroupTodoCoreRow, error) {
@@ -1615,29 +2216,66 @@ func (q *Queries) GetWorkingGroupTodoCore(ctx context.Context, id uuid.UUID) (Ge
 		&i.PurchaseID,
 		&i.ProjectID,
 		&i.MachineID,
-		&i.RepeatEveryRunHours,
-		&i.RepeatEveryRuns,
-		&i.UsageSince,
-		&i.UsageReached,
 	)
 	return i, err
 }
 
-const handInWorkingGroupPurchaseReceipt = `-- name: HandInWorkingGroupPurchaseReceipt :exec
-UPDATE working_group_purchases
-SET status = 'bought', bought_at = now(), receipt_amount = $1::text::numeric, receipt_file_id = $2,
-    version = version + 1, updated_at = now()
-WHERE id = $3
+const insertMachineHourReading = `-- name: InsertMachineHourReading :exec
+INSERT INTO machine_hour_readings (id, machine_id, hours, correction, read_at, read_by_person_id)
+VALUES ($1, $2, $3::float8::numeric, $4::float8::numeric, $5, $6)
 `
 
-type HandInWorkingGroupPurchaseReceiptParams struct {
-	Amount string
-	FileID *uuid.UUID
-	ID     uuid.UUID
+type InsertMachineHourReadingParams struct {
+	ID             uuid.UUID
+	MachineID      uuid.UUID
+	Hours          float64
+	Correction     float64
+	ReadAt         time.Time
+	ReadByPersonID *uuid.UUID
 }
 
-func (q *Queries) HandInWorkingGroupPurchaseReceipt(ctx context.Context, arg HandInWorkingGroupPurchaseReceiptParams) error {
-	_, err := q.db.Exec(ctx, handInWorkingGroupPurchaseReceipt, arg.Amount, arg.FileID, arg.ID)
+func (q *Queries) InsertMachineHourReading(ctx context.Context, arg InsertMachineHourReadingParams) error {
+	_, err := q.db.Exec(ctx, insertMachineHourReading,
+		arg.ID,
+		arg.MachineID,
+		arg.Hours,
+		arg.Correction,
+		arg.ReadAt,
+		arg.ReadByPersonID,
+	)
+	return err
+}
+
+const insertMachineRecord = `-- name: InsertMachineRecord :exec
+INSERT INTO machine_maintenance_records (id, machine_id, plan_id, kind, task, note, done_at, done_by_person_id, machine_hours)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8, $9::float8::numeric)
+`
+
+type InsertMachineRecordParams struct {
+	ID             uuid.UUID
+	MachineID      uuid.UUID
+	PlanID         *uuid.UUID
+	Kind           string
+	Task           string
+	Note           string
+	DoneAt         time.Time
+	DoneByPersonID *uuid.UUID
+	MachineHours   *float64
+}
+
+func (q *Queries) InsertMachineRecord(ctx context.Context, arg InsertMachineRecordParams) error {
+	_, err := q.db.Exec(ctx, insertMachineRecord,
+		arg.ID,
+		arg.MachineID,
+		arg.PlanID,
+		arg.Kind,
+		arg.Task,
+		arg.Note,
+		arg.DoneAt,
+		arg.DoneByPersonID,
+		arg.MachineHours,
+	)
 	return err
 }
 
@@ -1695,17 +2333,20 @@ func (q *Queries) InsertWorkingGroupIncome(ctx context.Context, arg InsertWorkin
 }
 
 const insertWorkingGroupStatusChange = `-- name: InsertWorkingGroupStatusChange :exec
-INSERT INTO working_group_status_changes (id, group_id, machine_id, place_id, status, changed_at)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO working_group_status_changes (id, group_id, machine_id, place_id, status, changed_at, note, changed_by_person_id)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8)
 `
 
 type InsertWorkingGroupStatusChangeParams struct {
-	ID        uuid.UUID
-	GroupID   *uuid.UUID
-	MachineID *uuid.UUID
-	PlaceID   *uuid.UUID
-	Status    string
-	ChangedAt time.Time
+	ID                uuid.UUID
+	GroupID           *uuid.UUID
+	MachineID         *uuid.UUID
+	PlaceID           *uuid.UUID
+	Status            string
+	ChangedAt         time.Time
+	Note              *string
+	ChangedByPersonID *uuid.UUID
 }
 
 func (q *Queries) InsertWorkingGroupStatusChange(ctx context.Context, arg InsertWorkingGroupStatusChangeParams) error {
@@ -1716,6 +2357,8 @@ func (q *Queries) InsertWorkingGroupStatusChange(ctx context.Context, arg Insert
 		arg.PlaceID,
 		arg.Status,
 		arg.ChangedAt,
+		arg.Note,
+		arg.ChangedByPersonID,
 	)
 	return err
 }
@@ -1795,8 +2438,39 @@ func (q *Queries) LeadsAnyWorkingGroup(ctx context.Context, personID uuid.UUID) 
 	return exists, err
 }
 
+const limitHeldCondition = `-- name: LimitHeldCondition :exec
+UPDATE machine_maintenance_plans
+SET held_condition = 'limited', held_condition_note = $1::text, held_condition_until = NULL
+WHERE machine_id = $2 AND held_condition = 'ok'
+`
+
+type LimitHeldConditionParams struct {
+	Note      string
+	MachineID uuid.UUID
+}
+
+// A problem reported during maintenance: the machine comes back with limits instead of as working.
+func (q *Queries) LimitHeldCondition(ctx context.Context, arg LimitHeldConditionParams) error {
+	_, err := q.db.Exec(ctx, limitHeldCondition, arg.Note, arg.MachineID)
+	return err
+}
+
+const linkWorkingGroupProjectToEvent = `-- name: LinkWorkingGroupProjectToEvent :exec
+UPDATE working_group_projects SET event_id = $1, version = version + 1, updated_at = now() WHERE id = $2
+`
+
+type LinkWorkingGroupProjectToEventParams struct {
+	EventID *uuid.UUID
+	ID      uuid.UUID
+}
+
+func (q *Queries) LinkWorkingGroupProjectToEvent(ctx context.Context, arg LinkWorkingGroupProjectToEventParams) error {
+	_, err := q.db.Exec(ctx, linkWorkingGroupProjectToEvent, arg.EventID, arg.ID)
+	return err
+}
+
 const linkWorkingGroupPurchaseToProject = `-- name: LinkWorkingGroupPurchaseToProject :exec
-UPDATE working_group_purchases SET status = 'planned', project_id = $1, project_item_id = $2,
+UPDATE working_group_purchases SET status = 'planned', decline_reason = NULL, declined_at = NULL, project_id = $1, project_item_id = $2,
     version = version + 1, updated_at = now() WHERE id = $3
 `
 
@@ -1827,23 +2501,70 @@ func (q *Queries) LinkWorkingGroupRunningPurchase(ctx context.Context, arg LinkW
 	return err
 }
 
-const listExistingMachineIDs = `-- name: ListExistingMachineIDs :many
-SELECT id FROM machines WHERE id = ANY($1::uuid[])
+const listMachineHistory = `-- name: ListMachineHistory :many
+SELECT h.id, h.kind, h.at, h.text, h.note, h.status, h.hours, h.person_id,
+       COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS person_name
+FROM (
+    SELECT c.id, 'status'::text AS kind, c.changed_at AS at, COALESCE(c.note, '')::text AS text, ''::text AS note, c.status,
+           NULL::float8 AS hours, c.changed_by_person_id AS person_id
+    FROM working_group_status_changes c WHERE c.machine_id = $1
+    UNION ALL
+    SELECT t.id, 'problem', t.created_at, t.subject, t.body, t.status, NULL, t.author_person_id
+    FROM working_group_tickets t WHERE t.machine_id = $1 AND t.kind = 'problem' AND $2::boolean
+    UNION ALL
+    SELECT r.id, r.kind, r.done_at, r.task, r.note, '', r.machine_hours::float8, r.done_by_person_id
+    FROM machine_maintenance_records r WHERE r.machine_id = $1
+    UNION ALL
+    SELECT o.id, 'hours', o.read_at, '', '', '', o.hours::float8, o.read_by_person_id
+    FROM machine_hour_readings o WHERE o.machine_id = $1
+) h
+LEFT JOIN people p ON p.id = h.person_id
+ORDER BY h.at DESC, h.id DESC
+LIMIT $3
 `
 
-func (q *Queries) ListExistingMachineIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listExistingMachineIDs, ids)
+type ListMachineHistoryParams struct {
+	MachineID      *uuid.UUID
+	IncludeTickets bool
+	RowLimit       int32
+}
+
+type ListMachineHistoryRow struct {
+	ID         uuid.UUID
+	Kind       string
+	At         time.Time
+	Text       string
+	Note       string
+	Status     string
+	Hours      *float64
+	PersonID   *uuid.UUID
+	PersonName string
+}
+
+// What has happened to a machine, newest first. Tickets only with include_tickets.
+func (q *Queries) ListMachineHistory(ctx context.Context, arg ListMachineHistoryParams) ([]ListMachineHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listMachineHistory, arg.MachineID, arg.IncludeTickets, arg.RowLimit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []ListMachineHistoryRow{}
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i ListMachineHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.At,
+			&i.Text,
+			&i.Note,
+			&i.Status,
+			&i.Hours,
+			&i.PersonID,
+			&i.PersonName,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1851,25 +2572,258 @@ func (q *Queries) ListExistingMachineIDs(ctx context.Context, ids []uuid.UUID) (
 	return items, nil
 }
 
-const listMachineGroupAssignments = `-- name: ListMachineGroupAssignments :many
-SELECT machine_id, group_id FROM working_group_machines WHERE machine_id = ANY($1::uuid[])
+const listMachinePlanRecords = `-- name: ListMachinePlanRecords :many
+SELECT id, plan_id, kind, note, done_at, done_by_person_id, done_by_name FROM (
+    SELECT r.id, r.plan_id, r.kind, r.note, r.done_at, r.done_by_person_id,
+           COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS done_by_name,
+           row_number() OVER (PARTITION BY r.plan_id ORDER BY r.done_at DESC, r.id DESC) AS rn
+    FROM machine_maintenance_records r
+    LEFT JOIN people p ON p.id = r.done_by_person_id
+    WHERE r.plan_id = ANY($1::uuid[])
+) newest
+WHERE rn <= 10
+ORDER BY done_at DESC, id DESC
 `
 
-type ListMachineGroupAssignmentsRow struct {
-	MachineID uuid.UUID
-	GroupID   uuid.UUID
+type ListMachinePlanRecordsRow struct {
+	ID             uuid.UUID
+	PlanID         *uuid.UUID
+	Kind           string
+	Note           string
+	DoneAt         time.Time
+	DoneByPersonID *uuid.UUID
+	DoneByName     string
 }
 
-func (q *Queries) ListMachineGroupAssignments(ctx context.Context, ids []uuid.UUID) ([]ListMachineGroupAssignmentsRow, error) {
-	rows, err := q.db.Query(ctx, listMachineGroupAssignments, ids)
+// The newest ten records of each plan.
+func (q *Queries) ListMachinePlanRecords(ctx context.Context, planIds []uuid.UUID) ([]ListMachinePlanRecordsRow, error) {
+	rows, err := q.db.Query(ctx, listMachinePlanRecords, planIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []ListMachineGroupAssignmentsRow{}
+	items := []ListMachinePlanRecordsRow{}
 	for rows.Next() {
-		var i ListMachineGroupAssignmentsRow
-		if err := rows.Scan(&i.MachineID, &i.GroupID); err != nil {
+		var i ListMachinePlanRecordsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlanID,
+			&i.Kind,
+			&i.Note,
+			&i.DoneAt,
+			&i.DoneByPersonID,
+			&i.DoneByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMachinePlans = `-- name: ListMachinePlans :many
+SELECT p.id, p.machine_id, m.name AS machine_name, wm.group_id, COALESCE(g.name, '')::text AS group_name, p.task,
+       p.every_days, p.every_run_hours, p.every_runs, p.steps, p.minutes, p.part, p.blocks_use, p.ahead_days,
+       p.assignee_person_id, COALESCE(btrim(ap.first_name || ' ' || ap.last_name), '')::text AS assignee_name,
+       p.counting_since, p.due_on, p.working_since, p.working_by_person_id,
+       COALESCE(btrim(wp.first_name || ' ' || wp.last_name), '')::text AS working_by_name, p.version,
+       (CASE WHEN p.every_run_hours IS NULL THEN 0 ELSE GREATEST(0,
+           machine_run_seconds(p.machine_id, p.counting_since) + 3600 * COALESCE((
+               SELECT sum(h.correction) FROM machine_hour_readings h WHERE h.machine_id = p.machine_id AND h.read_at > p.counting_since
+           ), 0)) END)::bigint AS used_seconds,
+       (CASE WHEN p.every_runs IS NULL THEN 0 ELSE machine_run_count(p.machine_id, p.counting_since) END)::bigint AS used_runs,
+       EXISTS (SELECT 1 FROM working_group_members me WHERE me.group_id = wm.group_id AND me.person_id = $1) AS caller_is_member
+FROM machine_maintenance_plans p
+JOIN machines m ON m.id = p.machine_id
+LEFT JOIN working_group_machines wm ON wm.machine_id = p.machine_id
+LEFT JOIN working_groups g ON g.id = wm.group_id
+LEFT JOIN people ap ON ap.id = p.assignee_person_id
+LEFT JOIN people wp ON wp.id = p.working_by_person_id
+WHERE ($2::uuid IS NULL OR p.id = $2::uuid)
+  AND ($3::uuid[] IS NULL OR p.id = ANY($3::uuid[]))
+  AND ($4::uuid IS NULL OR p.machine_id = $4::uuid)
+  AND (m.status <> 'retired' OR $4::uuid IS NOT NULL OR $2::uuid IS NOT NULL)
+  AND ($5::boolean OR EXISTS (
+      SELECT 1 FROM working_group_members me WHERE me.group_id = wm.group_id AND me.person_id = $1
+  ))
+ORDER BY lower(m.name), lower(p.task), p.id
+`
+
+type ListMachinePlansParams struct {
+	CallerPersonID uuid.UUID
+	ID             *uuid.UUID
+	Ids            []uuid.UUID
+	MachineID      *uuid.UUID
+	AllPlans       bool
+}
+
+type ListMachinePlansRow struct {
+	ID                uuid.UUID
+	MachineID         uuid.UUID
+	MachineName       string
+	GroupID           *uuid.UUID
+	GroupName         string
+	Task              string
+	EveryDays         *int32
+	EveryRunHours     *int32
+	EveryRuns         *int32
+	Steps             []string
+	Minutes           *int32
+	Part              *string
+	BlocksUse         bool
+	AheadDays         int32
+	AssigneePersonID  *uuid.UUID
+	AssigneeName      string
+	CountingSince     time.Time
+	DueOn             pgtype.Date
+	WorkingSince      pgtype.Timestamptz
+	WorkingByPersonID *uuid.UUID
+	WorkingByName     string
+	Version           int64
+	UsedSeconds       int64
+	UsedRuns          int64
+	CallerIsMember    bool
+}
+
+// Every plan, or only those of the machines the caller's groups look after. Corrections from hour readings count towards
+// the hours since the last time.
+func (q *Queries) ListMachinePlans(ctx context.Context, arg ListMachinePlansParams) ([]ListMachinePlansRow, error) {
+	rows, err := q.db.Query(ctx, listMachinePlans,
+		arg.CallerPersonID,
+		arg.ID,
+		arg.Ids,
+		arg.MachineID,
+		arg.AllPlans,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMachinePlansRow{}
+	for rows.Next() {
+		var i ListMachinePlansRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MachineID,
+			&i.MachineName,
+			&i.GroupID,
+			&i.GroupName,
+			&i.Task,
+			&i.EveryDays,
+			&i.EveryRunHours,
+			&i.EveryRuns,
+			&i.Steps,
+			&i.Minutes,
+			&i.Part,
+			&i.BlocksUse,
+			&i.AheadDays,
+			&i.AssigneePersonID,
+			&i.AssigneeName,
+			&i.CountingSince,
+			&i.DueOn,
+			&i.WorkingSince,
+			&i.WorkingByPersonID,
+			&i.WorkingByName,
+			&i.Version,
+			&i.UsedSeconds,
+			&i.UsedRuns,
+			&i.CallerIsMember,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMachineStatusPoints = `-- name: ListMachineStatusPoints :many
+SELECT status, changed_at FROM working_group_status_changes c
+WHERE c.machine_id = $1 AND c.changed_at >= COALESCE((
+    SELECT max(b.changed_at) FROM working_group_status_changes b
+    WHERE b.machine_id = $1 AND b.changed_at < $2::timestamptz
+), '-infinity'::timestamptz)
+ORDER BY c.changed_at, c.id
+`
+
+type ListMachineStatusPointsParams struct {
+	MachineID   *uuid.UUID
+	WindowStart time.Time
+}
+
+type ListMachineStatusPointsRow struct {
+	Status    string
+	ChangedAt time.Time
+}
+
+// The status changes of one machine since the window started and the last one before it, oldest first.
+func (q *Queries) ListMachineStatusPoints(ctx context.Context, arg ListMachineStatusPointsParams) ([]ListMachineStatusPointsRow, error) {
+	rows, err := q.db.Query(ctx, listMachineStatusPoints, arg.MachineID, arg.WindowStart)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMachineStatusPointsRow{}
+	for rows.Next() {
+		var i ListMachineStatusPointsRow
+		if err := rows.Scan(&i.Status, &i.ChangedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMakerspaceTodosForSignage = `-- name: ListMakerspaceTodosForSignage :many
+SELECT id, title, due_on, done_at, (assignee_person_id IS NOT NULL)::boolean AS taken
+FROM working_group_todos
+WHERE group_id IS NULL
+  AND ((done_at IS NULL AND (repeat_every_days IS NULL OR due_on <= $1::date))
+       OR done_at >= $2::timestamptz)
+ORDER BY due_on NULLS LAST, created_at, id
+LIMIT $3
+`
+
+type ListMakerspaceTodosForSignageParams struct {
+	RepeatingDueUntil pgtype.Date
+	DoneSince         time.Time
+	RowLimit          int32
+}
+
+type ListMakerspaceTodosForSignageRow struct {
+	ID     uuid.UUID
+	Title  string
+	DueOn  pgtype.Date
+	DoneAt pgtype.Timestamptz
+	Taken  bool
+}
+
+// What the workshop screen shows: open to-dos of the whole makerspace, a repeating one only when it is due by
+// repeating_due_until, and the ones ticked off since done_since. Whether somebody took one, never who.
+func (q *Queries) ListMakerspaceTodosForSignage(ctx context.Context, arg ListMakerspaceTodosForSignageParams) ([]ListMakerspaceTodosForSignageRow, error) {
+	rows, err := q.db.Query(ctx, listMakerspaceTodosForSignage, arg.RepeatingDueUntil, arg.DoneSince, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMakerspaceTodosForSignageRow{}
+	for rows.Next() {
+		var i ListMakerspaceTodosForSignageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.DueOn,
+			&i.DoneAt,
+			&i.Taken,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1923,7 +2877,7 @@ LIMIT $4
 `
 
 type ListWorkingGroupActivityParams struct {
-	GroupID  uuid.UUID
+	GroupID  *uuid.UUID
 	Inside   bool
 	SeeMoney bool
 	RowLimit int32
@@ -2047,12 +3001,14 @@ const listWorkingGroupBudgetFigures = `-- name: ListWorkingGroupBudgetFigures :m
 SELECT g.id AS group_id, g.name AS group_name,
        COALESCE(s.amount, 0)::text AS given,
        (COALESCE((SELECT sum(COALESCE(p.receipt_amount, p.quantity * p.unit_price)) FROM working_group_purchases p
-                  WHERE p.group_id = g.id AND p.period_id = $1 AND p.status IN ('ordered', 'bought', 'received', 'refunded')
-                    AND NOT EXISTS (SELECT 1 FROM working_group_projects xp WHERE xp.id = p.project_id AND xp.paid_from = 'external')), 0)
+                  LEFT JOIN working_group_projects xp ON xp.id = p.project_id
+                  WHERE CASE WHEN xp.id IS NULL THEN p.group_id ELSE xp.budget_group_id END = g.id
+                    AND p.period_id = $1 AND p.status IN ('ordered', 'bought', 'received', 'refunded')), 0)
         + COALESCE((SELECT sum(b.amount) FROM working_group_bookings b WHERE b.group_id = g.id AND b.period_id = $1), 0))::text AS spent,
        (COALESCE((SELECT sum(p.quantity * p.unit_price) FROM working_group_purchases p
-                  WHERE p.group_id = g.id AND p.period_id = $1 AND p.status = 'approved'
-                    AND NOT EXISTS (SELECT 1 FROM working_group_projects xp WHERE xp.id = p.project_id AND xp.paid_from = 'external')), 0)
+                  LEFT JOIN working_group_projects xp ON xp.id = p.project_id
+                  WHERE CASE WHEN xp.id IS NULL THEN p.group_id ELSE xp.budget_group_id END = g.id
+                    AND p.period_id = $1 AND p.status = 'approved'), 0)
         -- A running project paid from the group budget reserves what is still planned beyond its purchases; it counts
         -- in the period that is open today.
         + CASE WHEN EXISTS (SELECT 1 FROM working_group_budget_periods bp WHERE bp.id = $1 AND bp.closed_at IS NULL
@@ -2061,7 +3017,7 @@ SELECT g.id AS group_id, g.name AS group_name,
                         (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = pr.id)
                         - (SELECT COALESCE(sum(COALESCE(pu.receipt_amount, pu.quantity * pu.unit_price)), 0) FROM working_group_purchases pu
                            WHERE pu.project_id = pr.id AND pu.status IN ('approved', 'ordered', 'received', 'bought', 'refunded'))))
-                      FROM working_group_projects pr WHERE pr.group_id = g.id AND pr.status = 'running' AND pr.paid_from = 'group'), 0)
+                      FROM working_group_projects pr WHERE pr.budget_group_id = g.id AND pr.status = 'running'), 0)
                ELSE 0 END)::text AS reserved
 FROM working_groups g
 LEFT JOIN working_group_budget_shares s ON s.group_id = g.id AND s.period_id = $1
@@ -2087,8 +3043,9 @@ type ListWorkingGroupBudgetFiguresRow struct {
 	Reserved  string
 }
 
-// The figures of every group (all_groups) or of the groups the caller is a member of, optionally of one group.
-// Purchases of a project paid from an external source never count against the group budget.
+// The figures of every group (all_groups) or of the groups the caller is a member of. A purchase counts against the
+// budget of its project, which may be another group's, the shared part or none of ours; without a project against the
+// budget of its own group.
 func (q *Queries) ListWorkingGroupBudgetFigures(ctx context.Context, arg ListWorkingGroupBudgetFiguresParams) ([]ListWorkingGroupBudgetFiguresRow, error) {
 	rows, err := q.db.Query(ctx, listWorkingGroupBudgetFigures,
 		arg.PeriodID,
@@ -2204,12 +3161,17 @@ UNION
 SELECT o.file_id::uuid FROM working_group_project_offers o JOIN working_group_project_items i ON i.id = o.item_id
 JOIN working_group_projects pr ON pr.id = i.project_id WHERE pr.group_id = $1::uuid AND o.file_id IS NOT NULL
 UNION
-SELECT request_pdf_file_id::uuid FROM working_group_projects WHERE group_id = $1::uuid AND request_pdf_file_id IS NOT NULL
+SELECT awareness_file_id::uuid FROM working_group_projects WHERE group_id = $1::uuid AND awareness_file_id IS NOT NULL
 UNION
-SELECT request_signature_file_id::uuid FROM working_group_projects WHERE group_id = $1::uuid AND request_signature_file_id IS NOT NULL
+SELECT f.signed_file_id::uuid FROM working_group_forms f LEFT JOIN working_group_projects pr ON pr.id = f.project_id
+WHERE (f.group_id = $1::uuid OR pr.group_id = $1::uuid) AND f.signed_file_id IS NOT NULL
+UNION
+SELECT inv.file_id::uuid FROM working_group_form_invoices inv JOIN working_group_forms f ON f.id = inv.form_id
+LEFT JOIN working_group_projects pr ON pr.id = f.project_id
+WHERE (f.group_id = $1::uuid OR pr.group_id = $1::uuid) AND inv.file_id IS NOT NULL
 `
 
-// Every stored file of the purchases of a group, collected before the group is deleted.
+// Every stored file of the purchases, projects and forms of a group, collected before the group is deleted.
 func (q *Queries) ListWorkingGroupFileIDs(ctx context.Context, targetGroup uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listWorkingGroupFileIDs, targetGroup)
 	if err != nil {
@@ -2230,9 +3192,276 @@ func (q *Queries) ListWorkingGroupFileIDs(ctx context.Context, targetGroup uuid.
 	return items, nil
 }
 
+const listWorkingGroupFormInvoices = `-- name: ListWorkingGroupFormInvoices :many
+SELECT id, form_id, text, invoice_date, amount::text AS amount, original, file_id
+FROM working_group_form_invoices WHERE form_id = ANY(($1::text[])::uuid[]) ORDER BY form_id, position, id
+`
+
+type ListWorkingGroupFormInvoicesRow struct {
+	ID          uuid.UUID
+	FormID      uuid.UUID
+	Text        string
+	InvoiceDate pgtype.Date
+	Amount      string
+	Original    string
+	FileID      *uuid.UUID
+}
+
+func (q *Queries) ListWorkingGroupFormInvoices(ctx context.Context, formIds []string) ([]ListWorkingGroupFormInvoicesRow, error) {
+	rows, err := q.db.Query(ctx, listWorkingGroupFormInvoices, formIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkingGroupFormInvoicesRow{}
+	for rows.Next() {
+		var i ListWorkingGroupFormInvoicesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FormID,
+			&i.Text,
+			&i.InvoiceDate,
+			&i.Amount,
+			&i.Original,
+			&i.FileID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkingGroupFormOfferFiles = `-- name: ListWorkingGroupFormOfferFiles :many
+SELECT DISTINCT inv.form_id, i.position, o.created_at, o.id, o.shop, o.file_id
+FROM working_group_form_invoices inv
+JOIN working_group_purchases p ON p.invoice_id = inv.id
+JOIN working_group_project_items i ON i.id = p.project_item_id
+JOIN working_group_project_offers o ON o.item_id = i.id
+WHERE inv.form_id = ANY(($1::text[])::uuid[]) AND o.file_id IS NOT NULL
+ORDER BY inv.form_id, i.position, o.created_at, o.id
+`
+
+type ListWorkingGroupFormOfferFilesRow struct {
+	FormID    uuid.UUID
+	Position  int32
+	CreatedAt time.Time
+	ID        uuid.UUID
+	Shop      string
+	FileID    *uuid.UUID
+}
+
+func (q *Queries) ListWorkingGroupFormOfferFiles(ctx context.Context, formIds []string) ([]ListWorkingGroupFormOfferFilesRow, error) {
+	rows, err := q.db.Query(ctx, listWorkingGroupFormOfferFiles, formIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkingGroupFormOfferFilesRow{}
+	for rows.Next() {
+		var i ListWorkingGroupFormOfferFilesRow
+		if err := rows.Scan(
+			&i.FormID,
+			&i.Position,
+			&i.CreatedAt,
+			&i.ID,
+			&i.Shop,
+			&i.FileID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkingGroupFormPurchaseIDs = `-- name: ListWorkingGroupFormPurchaseIDs :many
+SELECT p.id, p.invoice_id::uuid AS invoice_id FROM working_group_purchases p JOIN working_group_form_invoices inv ON inv.id = p.invoice_id
+WHERE inv.form_id = ANY(($1::text[])::uuid[]) ORDER BY p.created_at, p.id
+`
+
+type ListWorkingGroupFormPurchaseIDsRow struct {
+	ID        uuid.UUID
+	InvoiceID uuid.UUID
+}
+
+func (q *Queries) ListWorkingGroupFormPurchaseIDs(ctx context.Context, formIds []string) ([]ListWorkingGroupFormPurchaseIDsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkingGroupFormPurchaseIDs, formIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkingGroupFormPurchaseIDsRow{}
+	for rows.Next() {
+		var i ListWorkingGroupFormPurchaseIDsRow
+		if err := rows.Scan(&i.ID, &i.InvoiceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkingGroupFormTemplates = `-- name: ListWorkingGroupFormTemplates :many
+SELECT kind, updated_at FROM working_group_form_templates ORDER BY kind
+`
+
+type ListWorkingGroupFormTemplatesRow struct {
+	Kind      string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) ListWorkingGroupFormTemplates(ctx context.Context) ([]ListWorkingGroupFormTemplatesRow, error) {
+	rows, err := q.db.Query(ctx, listWorkingGroupFormTemplates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkingGroupFormTemplatesRow{}
+	for rows.Next() {
+		var i ListWorkingGroupFormTemplatesRow
+		if err := rows.Scan(&i.Kind, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWorkingGroupForms = `-- name: ListWorkingGroupForms :many
+SELECT f.id, f.kind, f.status, f.group_id, f.project_id, f.title, COALESCE(f.pay, '')::text AS pay,
+       COALESCE(pr.wiref_number, f.project_number, '')::text AS project_number,
+       f.payee_person_id, COALESCE(btrim(payee.first_name || ' ' || payee.last_name), '')::text AS payee_display_name,
+       COALESCE(payee.first_name, '')::text AS payee_first_name, COALESCE(payee.last_name, '')::text AS payee_last_name,
+       COALESCE(f.payee_name, '')::text AS payee_name, COALESCE(f.iban, '')::text AS iban,
+       (CASE f.kind
+            WHEN 'advance' THEN f.advance_amount
+            WHEN 'incoming_invoice' THEN (SELECT COALESCE(sum(inv.amount), 0) FROM working_group_form_invoices inv WHERE inv.form_id = f.id)
+            ELSE (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = f.project_id) END)::text AS amount,
+       f.transfer_on, f.created_by_person_id, COALESCE(btrim(creator.first_name || ' ' || creator.last_name), '')::text AS created_by_display_name,
+       f.recipient_signed_at, f.management_signed_at, COALESCE(pr.status, '')::text AS project_status,
+       COALESCE((SELECT r.status FROM working_group_forms r WHERE r.project_id = f.project_id AND r.kind = 'project_request' AND r.status IN ('sign', 'sent')), '')::text AS request_status,
+       (f.signed_file_id IS NOT NULL)::boolean AS has_signed_file, f.signatures::text AS signatures, f.on_paper,
+       f.sent_at, f.sent_by_person_id, COALESCE(btrim(sender.first_name || ' ' || sender.last_name), '')::text AS sent_by_display_name,
+       COALESCE(f.answer_reason, '')::text AS answer_reason, f.done_at, f.version, f.created_at
+FROM working_group_forms f
+LEFT JOIN working_group_projects pr ON pr.id = f.project_id
+LEFT JOIN people payee ON payee.id = f.payee_person_id
+LEFT JOIN people creator ON creator.id = f.created_by_person_id
+LEFT JOIN people sender ON sender.id = f.sent_by_person_id
+WHERE f.id = ANY(($1::text[])::uuid[]) OR f.project_id = ANY(($2::text[])::uuid[])
+ORDER BY f.created_at DESC, f.id DESC
+`
+
+type ListWorkingGroupFormsParams struct {
+	FormIds    []string
+	ProjectIds []string
+}
+
+type ListWorkingGroupFormsRow struct {
+	ID                   uuid.UUID
+	Kind                 string
+	Status               string
+	GroupID              *uuid.UUID
+	ProjectID            *uuid.UUID
+	Title                string
+	Pay                  string
+	ProjectNumber        string
+	PayeePersonID        *uuid.UUID
+	PayeeDisplayName     string
+	PayeeFirstName       string
+	PayeeLastName        string
+	PayeeName            string
+	Iban                 string
+	Amount               string
+	TransferOn           pgtype.Date
+	CreatedByPersonID    *uuid.UUID
+	CreatedByDisplayName string
+	RecipientSignedAt    pgtype.Timestamptz
+	ManagementSignedAt   pgtype.Timestamptz
+	ProjectStatus        string
+	RequestStatus        string
+	HasSignedFile        bool
+	Signatures           string
+	OnPaper              bool
+	SentAt               pgtype.Timestamptz
+	SentByPersonID       *uuid.UUID
+	SentByDisplayName    string
+	AnswerReason         string
+	DoneAt               pgtype.Timestamptz
+	Version              int64
+	CreatedAt            time.Time
+}
+
+// Forms by their ids, and the forms of projects.
+func (q *Queries) ListWorkingGroupForms(ctx context.Context, arg ListWorkingGroupFormsParams) ([]ListWorkingGroupFormsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkingGroupForms, arg.FormIds, arg.ProjectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkingGroupFormsRow{}
+	for rows.Next() {
+		var i ListWorkingGroupFormsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Status,
+			&i.GroupID,
+			&i.ProjectID,
+			&i.Title,
+			&i.Pay,
+			&i.ProjectNumber,
+			&i.PayeePersonID,
+			&i.PayeeDisplayName,
+			&i.PayeeFirstName,
+			&i.PayeeLastName,
+			&i.PayeeName,
+			&i.Iban,
+			&i.Amount,
+			&i.TransferOn,
+			&i.CreatedByPersonID,
+			&i.CreatedByDisplayName,
+			&i.RecipientSignedAt,
+			&i.ManagementSignedAt,
+			&i.ProjectStatus,
+			&i.RequestStatus,
+			&i.HasSignedFile,
+			&i.Signatures,
+			&i.OnPaper,
+			&i.SentAt,
+			&i.SentByPersonID,
+			&i.SentByDisplayName,
+			&i.AnswerReason,
+			&i.DoneAt,
+			&i.Version,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkingGroupIncome = `-- name: ListWorkingGroupIncome :many
 SELECT i.id, i.period_id, i.amount::text AS amount, i.occurred_on, i.note, i.location, i.cash_movement_id,
-       btrim(p.first_name || ' ' || p.last_name)::text AS created_by_name, (p.id IS NOT NULL)::boolean AS has_creator, i.created_at
+       COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS created_by_name, (p.id IS NOT NULL)::boolean AS has_creator, i.created_at
 FROM working_group_income i LEFT JOIN people p ON p.id = i.created_by_person_id
 WHERE i.period_id = $1
 ORDER BY i.created_at DESC, i.id DESC
@@ -2522,46 +3751,6 @@ func (q *Queries) ListWorkingGroupLinkedTasks(ctx context.Context, arg ListWorki
 	return items, nil
 }
 
-const listWorkingGroupMachineOptions = `-- name: ListWorkingGroupMachineOptions :many
-SELECT mc.id, mc.name, wm.group_id AS working_group_id, g.name AS working_group_name
-FROM machines mc
-LEFT JOIN working_group_machines wm ON wm.machine_id = mc.id
-LEFT JOIN working_groups g ON g.id = wm.group_id
-ORDER BY lower(mc.name), mc.id
-`
-
-type ListWorkingGroupMachineOptionsRow struct {
-	ID               uuid.UUID
-	Name             string
-	WorkingGroupID   *uuid.UUID
-	WorkingGroupName *string
-}
-
-func (q *Queries) ListWorkingGroupMachineOptions(ctx context.Context) ([]ListWorkingGroupMachineOptionsRow, error) {
-	rows, err := q.db.Query(ctx, listWorkingGroupMachineOptions)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListWorkingGroupMachineOptionsRow{}
-	for rows.Next() {
-		var i ListWorkingGroupMachineOptionsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.WorkingGroupID,
-			&i.WorkingGroupName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listWorkingGroupMachines = `-- name: ListWorkingGroupMachines :many
 SELECT mc.id, mc.name, mc.condition AS status, mc.condition_note AS status_note, mc.condition_until AS status_until,
        mc.condition_changed_at AS status_changed_at, mc.condition_changed_by AS changed_by_person_id,
@@ -2724,6 +3913,36 @@ func (q *Queries) ListWorkingGroupNotes(ctx context.Context, arg ListWorkingGrou
 	return items, nil
 }
 
+const listWorkingGroupOrderForms = `-- name: ListWorkingGroupOrderForms :many
+SELECT DISTINCT p.order_id::uuid AS order_id, inv.form_id FROM working_group_purchases p JOIN working_group_form_invoices inv ON inv.id = p.invoice_id
+WHERE p.order_id = ANY(($1::text[])::uuid[])
+`
+
+type ListWorkingGroupOrderFormsRow struct {
+	OrderID uuid.UUID
+	FormID  uuid.UUID
+}
+
+func (q *Queries) ListWorkingGroupOrderForms(ctx context.Context, orderIds []string) ([]ListWorkingGroupOrderFormsRow, error) {
+	rows, err := q.db.Query(ctx, listWorkingGroupOrderForms, orderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListWorkingGroupOrderFormsRow{}
+	for rows.Next() {
+		var i ListWorkingGroupOrderFormsRow
+		if err := rows.Scan(&i.OrderID, &i.FormID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkingGroupOrderPurchaseIDs = `-- name: ListWorkingGroupOrderPurchaseIDs :many
 SELECT order_id::uuid AS order_id, id FROM working_group_purchases
 WHERE order_id = ANY(($1::text[])::uuid[]) ORDER BY created_at, id
@@ -2804,6 +4023,33 @@ func (q *Queries) ListWorkingGroupPlaces(ctx context.Context, groupID uuid.UUID)
 	return items, nil
 }
 
+const listWorkingGroupProjectFormFileIDs = `-- name: ListWorkingGroupProjectFormFileIDs :many
+SELECT sf.signed_file_id::uuid AS file_id FROM working_group_forms sf WHERE sf.project_id = $1 AND sf.signed_file_id IS NOT NULL
+UNION
+SELECT inv.file_id::uuid FROM working_group_form_invoices inv JOIN working_group_forms f ON f.id = inv.form_id
+WHERE f.project_id = $1 AND inv.file_id IS NOT NULL
+`
+
+func (q *Queries) ListWorkingGroupProjectFormFileIDs(ctx context.Context, projectID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listWorkingGroupProjectFormFileIDs, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var file_id uuid.UUID
+		if err := rows.Scan(&file_id); err != nil {
+			return nil, err
+		}
+		items = append(items, file_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWorkingGroupProjectHistory = `-- name: ListWorkingGroupProjectHistory :many
 SELECT h.status, h.actor_person_id, COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS actor_display_name,
        COALESCE(h.reason, '')::text AS reason, h.created_at
@@ -2870,7 +4116,7 @@ func (q *Queries) ListWorkingGroupProjectItemFileIDs(ctx context.Context, itemID
 }
 
 const listWorkingGroupProjectItems = `-- name: ListWorkingGroupProjectItems :many
-SELECT id, position, text, planned_amount::text AS planned_amount, COALESCE(link, '')::text AS link, COALESCE(note, '')::text AS note, chosen_offer_id, offers_waived
+SELECT id, position, text, quantity, planned_amount::text AS planned_amount, COALESCE(link, '')::text AS link, COALESCE(note, '')::text AS note, chosen_offer_id, offers_waived
 FROM working_group_project_items WHERE project_id = $1 ORDER BY position, id
 `
 
@@ -2878,6 +4124,7 @@ type ListWorkingGroupProjectItemsRow struct {
 	ID            uuid.UUID
 	Position      int32
 	Text          string
+	Quantity      int32
 	PlannedAmount string
 	Link          string
 	Note          string
@@ -2898,6 +4145,7 @@ func (q *Queries) ListWorkingGroupProjectItems(ctx context.Context, projectID uu
 			&i.ID,
 			&i.Position,
 			&i.Text,
+			&i.Quantity,
 			&i.PlannedAmount,
 			&i.Link,
 			&i.Note,
@@ -3122,13 +4370,13 @@ func (q *Queries) ListWorkingGroupProjectRequests(ctx context.Context) ([]ListWo
 }
 
 const listWorkingGroupProjects = `-- name: ListWorkingGroupProjects :many
-SELECT pr.id, pr.group_id, g.name AS group_name, pr.title, pr.goal, pr.benefit, pr.starts_on, pr.ends_on, pr.people,
-       pr.planned_income::text AS planned_income, pr.alcohol, pr.advance_requested, COALESCE(pr.advance_amount::text, '')::text AS advance_amount,
-       COALESCE(pr.advance_status, '')::text AS advance_status, COALESCE(pr.paid_from, '')::text AS paid_from,
+SELECT pr.id, pr.group_id, COALESCE(g.name, '')::text AS group_name, pr.title, pr.goal, pr.starts_on, pr.ends_on, pr.people,
+       pr.planned_income::text AS planned_income, pr.alcohol, pr.advance_requested, pr.advance_returned_at,
+       pr.budget_source, pr.budget_group_id, COALESCE(bg.name, '')::text AS budget_group_name,
+       pr.event_id, COALESCE(e.name, '')::text AS event_name, (pr.awareness_file_id IS NOT NULL)::boolean AS has_awareness_concept,
        COALESCE(pr.wiref_number, '')::text AS wiref_number, pr.status, pr.requester_person_id,
        COALESCE(btrim(rp.first_name || ' ' || rp.last_name), '')::text AS requester_display_name,
-       pr.wiref_request_sent_at, COALESCE(pr.completion_report, '')::text AS completion_report,
-       (pr.request_pdf_file_id IS NOT NULL)::boolean AS has_request_pdf, (pr.request_signature_file_id IS NOT NULL)::boolean AS has_request_signature, COALESCE(pr.request_form::text, '')::text AS request_form,
+       COALESCE(pr.completion_report, '')::text AS completion_report,
        (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = pr.id)::text AS planned_total,
        (SELECT COALESCE(sum(pu.quantity * pu.unit_price), 0) FROM working_group_purchases pu
         WHERE pu.project_id = pr.id AND pu.status <> 'declined')::text AS in_purchases,
@@ -3136,19 +4384,30 @@ SELECT pr.id, pr.group_id, g.name AS group_name, pr.title, pr.goal, pr.benefit, 
         WHERE pu.project_id = pr.id AND pu.status IN ('ordered', 'received', 'bought', 'refunded'))::text AS spent,
        (SELECT COALESCE(sum(COALESCE(pu.receipt_amount, pu.quantity * pu.unit_price)), 0) FROM working_group_purchases pu
         WHERE pu.project_id = pr.id AND pu.status IN ('approved', 'ordered', 'received', 'bought', 'refunded'))::text AS counted,
+       -- What is not finished yet: purchases that are not paid, and forms that are on their way.
+       ((SELECT count(*) FROM working_group_purchases pu LEFT JOIN working_group_form_invoices inv ON inv.id = pu.invoice_id
+         LEFT JOIN working_group_forms f ON f.id = inv.form_id LEFT JOIN working_group_purchase_orders o ON o.id = pu.order_id
+         WHERE pu.project_id = pr.id AND pu.status NOT IN ('declined', 'refunded')
+           AND NOT (pu.how = 'central' AND pu.status = 'received' AND (COALESCE(f.status, '') = 'done' OR (f.id IS NULL AND o.invoice_file_id IS NOT NULL))))
+        + (SELECT count(*) FROM working_group_forms f WHERE f.project_id = pr.id
+           AND (f.status IN ('sign', 'sent') OR (f.status = 'returned' AND f.kind <> 'project_request'))))::bigint AS open_points,
        pr.version, pr.created_at, pr.updated_at,
        EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = pr.group_id AND m.person_id = $1) AS caller_is_member,
        EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = pr.group_id AND m.person_id = $1 AND m.is_lead) AS caller_is_lead
 FROM working_group_projects pr
-JOIN working_groups g ON g.id = pr.group_id
+LEFT JOIN working_groups g ON g.id = pr.group_id
+LEFT JOIN working_groups bg ON bg.id = pr.budget_group_id
+LEFT JOIN events e ON e.id = pr.event_id
 LEFT JOIN people rp ON rp.id = pr.requester_person_id
 WHERE ($2::boolean
+       OR (pr.group_id IS NULL AND pr.requester_person_id = $1)
        OR EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = pr.group_id AND m.person_id = $1))
   AND ($3::uuid IS NULL OR pr.id = $3)
   AND ($4::uuid IS NULL OR pr.group_id = $4)
-  AND ($5::text IS NULL OR pr.status = $5)
+  AND ($5::uuid IS NULL OR pr.event_id = $5)
+  AND ($6::text IS NULL OR pr.status = $6)
 ORDER BY pr.created_at DESC, pr.id DESC
-LIMIT $6
+LIMIT $7
 `
 
 type ListWorkingGroupProjectsParams struct {
@@ -3156,39 +4415,40 @@ type ListWorkingGroupProjectsParams struct {
 	CallerFinance  bool
 	ProjectID      *uuid.UUID
 	GroupID        *uuid.UUID
+	EventID        *uuid.UUID
 	Status         *string
 	RowLimit       int32
 }
 
 type ListWorkingGroupProjectsRow struct {
 	ID                   uuid.UUID
-	GroupID              uuid.UUID
+	GroupID              *uuid.UUID
 	GroupName            string
 	Title                string
 	Goal                 string
-	Benefit              string
 	StartsOn             pgtype.Date
 	EndsOn               pgtype.Date
 	People               int32
 	PlannedIncome        string
 	Alcohol              bool
 	AdvanceRequested     bool
-	AdvanceAmount        string
-	AdvanceStatus        string
-	PaidFrom             string
+	AdvanceReturnedAt    pgtype.Timestamptz
+	BudgetSource         string
+	BudgetGroupID        *uuid.UUID
+	BudgetGroupName      string
+	EventID              *uuid.UUID
+	EventName            string
+	HasAwarenessConcept  bool
 	WirefNumber          string
 	Status               string
 	RequesterPersonID    *uuid.UUID
 	RequesterDisplayName string
-	WirefRequestSentAt   pgtype.Timestamptz
 	CompletionReport     string
-	HasRequestPdf        bool
-	HasRequestSignature  bool
-	RequestForm          string
 	PlannedTotal         string
 	InPurchases          string
 	Spent                string
 	Counted              string
+	OpenPoints           int64
 	Version              int64
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
@@ -3203,6 +4463,7 @@ func (q *Queries) ListWorkingGroupProjects(ctx context.Context, arg ListWorkingG
 		arg.CallerFinance,
 		arg.ProjectID,
 		arg.GroupID,
+		arg.EventID,
 		arg.Status,
 		arg.RowLimit,
 	)
@@ -3219,29 +4480,29 @@ func (q *Queries) ListWorkingGroupProjects(ctx context.Context, arg ListWorkingG
 			&i.GroupName,
 			&i.Title,
 			&i.Goal,
-			&i.Benefit,
 			&i.StartsOn,
 			&i.EndsOn,
 			&i.People,
 			&i.PlannedIncome,
 			&i.Alcohol,
 			&i.AdvanceRequested,
-			&i.AdvanceAmount,
-			&i.AdvanceStatus,
-			&i.PaidFrom,
+			&i.AdvanceReturnedAt,
+			&i.BudgetSource,
+			&i.BudgetGroupID,
+			&i.BudgetGroupName,
+			&i.EventID,
+			&i.EventName,
+			&i.HasAwarenessConcept,
 			&i.WirefNumber,
 			&i.Status,
 			&i.RequesterPersonID,
 			&i.RequesterDisplayName,
-			&i.WirefRequestSentAt,
 			&i.CompletionReport,
-			&i.HasRequestPdf,
-			&i.HasRequestSignature,
-			&i.RequestForm,
 			&i.PlannedTotal,
 			&i.InPurchases,
 			&i.Spent,
 			&i.Counted,
+			&i.OpenPoints,
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -3259,7 +4520,7 @@ func (q *Queries) ListWorkingGroupProjects(ctx context.Context, arg ListWorkingG
 }
 
 const listWorkingGroupPurchaseOrders = `-- name: ListWorkingGroupPurchaseOrders :many
-SELECT o.id, o.period_id, o.shop, o.total_amount::text AS total_amount, o.status, o.project_request_id, o.project_number,
+SELECT o.id, o.period_id, o.shop, o.total_amount::text AS total_amount, o.status, o.project_request_id, o.project_number, o.project_id,
        (o.invoice_file_id IS NOT NULL)::boolean AS has_invoice, o.arrived_at, o.version, o.created_at
 FROM working_group_purchase_orders o
 WHERE ($1::uuid IS NULL OR o.id = $1)
@@ -3280,6 +4541,7 @@ type ListWorkingGroupPurchaseOrdersRow struct {
 	Status           string
 	ProjectRequestID *uuid.UUID
 	ProjectNumber    *string
+	ProjectID        *uuid.UUID
 	HasInvoice       bool
 	ArrivedAt        pgtype.Timestamptz
 	Version          int64
@@ -3303,6 +4565,7 @@ func (q *Queries) ListWorkingGroupPurchaseOrders(ctx context.Context, arg ListWo
 			&i.Status,
 			&i.ProjectRequestID,
 			&i.ProjectNumber,
+			&i.ProjectID,
 			&i.HasInvoice,
 			&i.ArrivedAt,
 			&i.Version,
@@ -3319,23 +4582,28 @@ func (q *Queries) ListWorkingGroupPurchaseOrders(ctx context.Context, arg ListWo
 }
 
 const listWorkingGroupPurchases = `-- name: ListWorkingGroupPurchases :many
-SELECT p.id, p.group_id, g.name AS group_name, p.period_id, per.name AS period_name,
+SELECT p.id, p.group_id, COALESCE(g.name, '')::text AS group_name, p.period_id, per.name AS period_name,
        (per.closed_at IS NOT NULL)::boolean AS period_closed,
        p.item, p.link, p.quantity, p.unit_price::text AS unit_price, (p.quantity * p.unit_price)::text AS estimated_total,
        COALESCE(p.receipt_amount::text, '')::text AS receipt_amount, p.how, p.status, p.decline_reason,
        p.requester_person_id, COALESCE(btrim(rp.first_name || ' ' || rp.last_name), '')::text AS requester_display_name,
-       (p.attachment_file_id IS NOT NULL)::boolean AS has_attachment, (p.receipt_file_id IS NOT NULL)::boolean AS has_receipt,
-       p.order_id, p.created_at, p.approved_at, p.declined_at, p.ordered_at, p.received_at, p.bought_at, p.refunded_at, p.version,
-       p.project_id, p.project_item_id,
+       (p.attachment_file_id IS NOT NULL)::boolean AS has_attachment, (COALESCE(p.receipt_file_id, inv.file_id) IS NOT NULL)::boolean AS has_receipt,
+       p.invoice_id, inv.form_id, p.order_id, p.created_at, p.approved_at, p.declined_at, p.ordered_at, p.received_at, p.bought_at, p.refunded_at, p.version,
+       p.project_id, p.project_item_id, COALESCE((SELECT pr.title FROM working_group_projects pr WHERE pr.id = p.project_id), '')::text AS project_title,
        COALESCE((SELECT pr.status FROM working_group_projects pr WHERE pr.id = p.project_id), '')::text AS project_status,
        COALESCE((SELECT pr.status = 'running' FROM working_group_projects pr WHERE pr.id = p.project_id), false)::boolean AS project_running,
+       (SELECT pr.requester_person_id FROM working_group_projects pr WHERE pr.id = p.project_id) AS project_requester_person_id,
        EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = p.group_id AND m.person_id = $1) AS caller_is_member,
        EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = p.group_id AND m.person_id = $1 AND m.is_lead) AS caller_is_lead
 FROM working_group_purchases p
-JOIN working_groups g ON g.id = p.group_id
+LEFT JOIN working_groups g ON g.id = p.group_id
 JOIN working_group_budget_periods per ON per.id = p.period_id
 LEFT JOIN people rp ON rp.id = p.requester_person_id
+LEFT JOIN working_group_form_invoices inv ON inv.id = p.invoice_id
 WHERE ($2::boolean
+       -- A purchase of a project without a group belongs to whoever runs the project and whoever asked for it.
+       OR (p.group_id IS NULL AND (p.requester_person_id = $1
+           OR EXISTS (SELECT 1 FROM working_group_projects xp WHERE xp.id = p.project_id AND xp.requester_person_id = $1)))
        OR EXISTS (SELECT 1 FROM working_group_members m WHERE m.group_id = p.group_id AND m.person_id = $1))
   AND ($3::uuid IS NULL OR p.id = $3)
   AND ($4::uuid IS NULL OR p.group_id = $4)
@@ -3356,40 +4624,44 @@ type ListWorkingGroupPurchasesParams struct {
 }
 
 type ListWorkingGroupPurchasesRow struct {
-	ID                   uuid.UUID
-	GroupID              uuid.UUID
-	GroupName            string
-	PeriodID             uuid.UUID
-	PeriodName           string
-	PeriodClosed         bool
-	Item                 string
-	Link                 *string
-	Quantity             int32
-	UnitPrice            string
-	EstimatedTotal       string
-	ReceiptAmount        string
-	How                  string
-	Status               string
-	DeclineReason        *string
-	RequesterPersonID    *uuid.UUID
-	RequesterDisplayName string
-	HasAttachment        bool
-	HasReceipt           bool
-	OrderID              *uuid.UUID
-	CreatedAt            time.Time
-	ApprovedAt           pgtype.Timestamptz
-	DeclinedAt           pgtype.Timestamptz
-	OrderedAt            pgtype.Timestamptz
-	ReceivedAt           pgtype.Timestamptz
-	BoughtAt             pgtype.Timestamptz
-	RefundedAt           pgtype.Timestamptz
-	Version              int64
-	ProjectID            *uuid.UUID
-	ProjectItemID        *uuid.UUID
-	ProjectStatus        string
-	ProjectRunning       bool
-	CallerIsMember       bool
-	CallerIsLead         bool
+	ID                       uuid.UUID
+	GroupID                  *uuid.UUID
+	GroupName                string
+	PeriodID                 uuid.UUID
+	PeriodName               string
+	PeriodClosed             bool
+	Item                     string
+	Link                     *string
+	Quantity                 int32
+	UnitPrice                string
+	EstimatedTotal           string
+	ReceiptAmount            string
+	How                      string
+	Status                   string
+	DeclineReason            *string
+	RequesterPersonID        *uuid.UUID
+	RequesterDisplayName     string
+	HasAttachment            bool
+	HasReceipt               bool
+	InvoiceID                *uuid.UUID
+	FormID                   *uuid.UUID
+	OrderID                  *uuid.UUID
+	CreatedAt                time.Time
+	ApprovedAt               pgtype.Timestamptz
+	DeclinedAt               pgtype.Timestamptz
+	OrderedAt                pgtype.Timestamptz
+	ReceivedAt               pgtype.Timestamptz
+	BoughtAt                 pgtype.Timestamptz
+	RefundedAt               pgtype.Timestamptz
+	Version                  int64
+	ProjectID                *uuid.UUID
+	ProjectItemID            *uuid.UUID
+	ProjectTitle             string
+	ProjectStatus            string
+	ProjectRunning           bool
+	ProjectRequesterPersonID *uuid.UUID
+	CallerIsMember           bool
+	CallerIsLead             bool
 }
 
 // Purchases the caller may see: every one for a finance manager or management (caller_finance), otherwise those of the caller's groups.
@@ -3430,6 +4702,8 @@ func (q *Queries) ListWorkingGroupPurchases(ctx context.Context, arg ListWorking
 			&i.RequesterDisplayName,
 			&i.HasAttachment,
 			&i.HasReceipt,
+			&i.InvoiceID,
+			&i.FormID,
 			&i.OrderID,
 			&i.CreatedAt,
 			&i.ApprovedAt,
@@ -3441,8 +4715,10 @@ func (q *Queries) ListWorkingGroupPurchases(ctx context.Context, arg ListWorking
 			&i.Version,
 			&i.ProjectID,
 			&i.ProjectItemID,
+			&i.ProjectTitle,
 			&i.ProjectStatus,
 			&i.ProjectRunning,
+			&i.ProjectRequesterPersonID,
 			&i.CallerIsMember,
 			&i.CallerIsLead,
 		); err != nil {
@@ -3607,7 +4883,7 @@ func (q *Queries) ListWorkingGroupTicketFollowers(ctx context.Context, ticketID 
 
 const listWorkingGroupTicketRecipients = `-- name: ListWorkingGroupTicketRecipients :many
 SELECT r.person_id, EXISTS (
-    SELECT 1 FROM working_group_members me WHERE me.group_id = $1 AND me.person_id = r.person_id
+    SELECT 1 FROM working_group_members me WHERE me.group_id = $1::uuid AND me.person_id = r.person_id
 ) AS inside
 FROM (
     SELECT t.author_person_id AS person_id FROM working_group_tickets t WHERE t.id = $2 AND t.author_person_id IS NOT NULL
@@ -3617,7 +4893,7 @@ FROM (
 `
 
 type ListWorkingGroupTicketRecipientsParams struct {
-	GroupID  uuid.UUID
+	GroupID  *uuid.UUID
 	TicketID uuid.UUID
 }
 
@@ -3648,8 +4924,8 @@ func (q *Queries) ListWorkingGroupTicketRecipients(ctx context.Context, arg List
 }
 
 const listWorkingGroupTickets = `-- name: ListWorkingGroupTickets :many
-SELECT t.id, t.group_id, g.name AS group_name, t.machine_id, mc.name AS machine_name, t.kind, t.subject, t.body,
-       t.blocks_use, t.status,
+SELECT t.id, t.group_id, COALESCE(g.name, '')::text AS group_name, t.machine_id, mc.name AS machine_name,
+       t.place_id, pl.name AS place_name, t.kind, t.subject, t.body, t.use_status, t.status,
        t.author_person_id, COALESCE(btrim(author.first_name || ' ' || author.last_name), '')::text AS author_name,
        t.assignee_person_id, COALESCE(btrim(assignee.first_name || ' ' || assignee.last_name), '')::text AS assignee_name,
        t.due_on, t.column_id,
@@ -3672,13 +4948,14 @@ SELECT t.id, t.group_id, g.name AS group_name, t.machine_id, mc.name AS machine_
        (CASE WHEN lv.ok THEN COALESCE(lpu.item, lpr.title, '') ELSE '' END)::text AS link_title,
        (CASE WHEN lv.ok THEN COALESCE(lpu.status, lpr.status, '') ELSE '' END)::text AS link_status
 FROM working_group_tickets t
-JOIN working_groups g ON g.id = t.group_id
+LEFT JOIN working_groups g ON g.id = t.group_id
 CROSS JOIN LATERAL (SELECT ($3::boolean OR EXISTS (
     SELECT 1 FROM working_group_members me WHERE me.group_id = t.group_id AND me.person_id = $1
 )) AS ok) lv
 LEFT JOIN working_group_purchases lpu ON lpu.id = t.purchase_id
 LEFT JOIN working_group_projects lpr ON lpr.id = t.project_id
 LEFT JOIN machines mc ON mc.id = t.machine_id
+LEFT JOIN working_group_places pl ON pl.id = t.place_id
 LEFT JOIN people author ON author.id = t.author_person_id
 LEFT JOIN people assignee ON assignee.id = t.assignee_person_id
 WHERE ($4::uuid IS NULL OR t.id = $4::uuid)
@@ -3700,14 +4977,16 @@ type ListWorkingGroupTicketsParams struct {
 
 type ListWorkingGroupTicketsRow struct {
 	ID               uuid.UUID
-	GroupID          uuid.UUID
+	GroupID          *uuid.UUID
 	GroupName        string
 	MachineID        *uuid.UUID
 	MachineName      *string
+	PlaceID          *uuid.UUID
+	PlaceName        *string
 	Kind             string
 	Subject          string
 	Body             string
-	BlocksUse        bool
+	UseStatus        *string
 	Status           string
 	AuthorPersonID   *uuid.UUID
 	AuthorName       string
@@ -3754,10 +5033,12 @@ func (q *Queries) ListWorkingGroupTickets(ctx context.Context, arg ListWorkingGr
 			&i.GroupName,
 			&i.MachineID,
 			&i.MachineName,
+			&i.PlaceID,
+			&i.PlaceName,
 			&i.Kind,
 			&i.Subject,
 			&i.Body,
-			&i.BlocksUse,
+			&i.UseStatus,
 			&i.Status,
 			&i.AuthorPersonID,
 			&i.AuthorName,
@@ -3834,13 +5115,11 @@ func (q *Queries) ListWorkingGroupTodoComments(ctx context.Context, todoID *uuid
 }
 
 const listWorkingGroupTodos = `-- name: ListWorkingGroupTodos :many
-SELECT t.id, t.group_id, g.name AS group_name, t.title,
+SELECT t.id, t.group_id, COALESCE(g.name, '')::text AS group_name, t.title,
        t.assignee_person_id, COALESCE(btrim(assignee.first_name || ' ' || assignee.last_name), '')::text AS assignee_name,
        t.created_by_person_id, COALESCE(btrim(creator.first_name || ' ' || creator.last_name), '')::text AS creator_name,
        t.due_on, t.column_id, t.repeat_every_days, t.done_at,
-       t.machine_id, COALESCE(m.name, '')::text AS machine_name, t.repeat_every_run_hours, t.repeat_every_runs,
-       t.usage_since, COALESCE(t.usage_reached, '')::text AS usage_reached,
-       COALESCE(u.run_seconds, 0)::bigint AS usage_run_seconds, COALESCE(u.runs, 0)::bigint AS usage_runs,
+       t.machine_id, COALESCE(m.name, '')::text AS machine_name,
        COALESCE(t.assignee_person_id = $1, false)::boolean AS is_mine,
        (SELECT count(*) FROM working_group_comments c WHERE c.todo_id = t.id)::bigint AS comment_count,
        t.version, t.created_at, t.updated_at,
@@ -3849,7 +5128,7 @@ SELECT t.id, t.group_id, g.name AS group_name, t.title,
        (CASE WHEN lv.ok THEN COALESCE(lpu.item, lpr.title, '') ELSE '' END)::text AS link_title,
        (CASE WHEN lv.ok THEN COALESCE(lpu.status, lpr.status, '') ELSE '' END)::text AS link_status
 FROM working_group_todos t
-JOIN working_groups g ON g.id = t.group_id
+LEFT JOIN working_groups g ON g.id = t.group_id
 CROSS JOIN LATERAL (SELECT ($2::boolean OR EXISTS (
     SELECT 1 FROM working_group_members me WHERE me.group_id = t.group_id AND me.person_id = $1
 )) AS ok) lv
@@ -3858,27 +5137,12 @@ LEFT JOIN working_group_projects lpr ON lpr.id = t.project_id
 LEFT JOIN people assignee ON assignee.id = t.assignee_person_id
 LEFT JOIN people creator ON creator.id = t.created_by_person_id
 LEFT JOIN machines m ON m.id = t.machine_id
-LEFT JOIN LATERAL (
-    -- Operating seconds of the machine since usage_since (runs that started before count from then on) and the runs
-    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine. A running
-    -- recorded run counts up to 15 minutes after the printer was last heard of, so a lost connector does not add hours.
-    SELECT COALESCE(sum(GREATEST(0, extract(epoch FROM (
-               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN LEAST(now(), r.last_observed_at + interval '15 minutes') ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
-           )))), 0)::bigint AS run_seconds,
-           (count(*) FILTER (WHERE COALESCE(r.started_at, r.first_observed_at) >= t.usage_since))::bigint AS runs
-    FROM machine_runs r
-    WHERE t.done_at IS NULL AND t.usage_since IS NOT NULL
-      AND r.machine_id = t.machine_id AND r.deleted_at IS NULL
-      AND r.state IS DISTINCT FROM 'replaced' AND NOT (r.source = 'manual' AND r.state IS NOT DISTINCT FROM 'cancelled')
-      AND COALESCE(r.started_at, r.first_observed_at) >= t.usage_since - interval '30 days'
-      AND COALESCE(r.started_at, r.first_observed_at) <= now()
-) u ON true
-WHERE ($3::boolean OR EXISTS (
+WHERE ($3::boolean OR t.group_id IS NULL OR EXISTS (
           SELECT 1 FROM working_group_members me WHERE me.group_id = t.group_id AND me.person_id = $1
       ))
   AND ($4::uuid IS NULL OR t.id = $4::uuid)
   AND ($5::uuid IS NULL OR t.group_id = $5::uuid)
-ORDER BY (t.done_at IS NOT NULL), t.due_on, t.created_at, t.id
+ORDER BY (t.done_at IS NOT NULL), t.due_on NULLS LAST, t.created_at, t.id
 LIMIT $6
 `
 
@@ -3892,38 +5156,33 @@ type ListWorkingGroupTodosParams struct {
 }
 
 type ListWorkingGroupTodosRow struct {
-	ID                  uuid.UUID
-	GroupID             uuid.UUID
-	GroupName           string
-	Title               string
-	AssigneePersonID    *uuid.UUID
-	AssigneeName        string
-	CreatedByPersonID   *uuid.UUID
-	CreatorName         string
-	DueOn               pgtype.Date
-	ColumnID            uuid.UUID
-	RepeatEveryDays     *int32
-	DoneAt              pgtype.Timestamptz
-	MachineID           *uuid.UUID
-	MachineName         string
-	RepeatEveryRunHours *int32
-	RepeatEveryRuns     *int32
-	UsageSince          pgtype.Timestamptz
-	UsageReached        string
-	UsageRunSeconds     int64
-	UsageRuns           int64
-	IsMine              bool
-	CommentCount        int64
-	Version             int64
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	LinkKind            string
-	LinkID              uuid.UUID
-	LinkTitle           string
-	LinkStatus          string
+	ID                uuid.UUID
+	GroupID           *uuid.UUID
+	GroupName         string
+	Title             string
+	AssigneePersonID  *uuid.UUID
+	AssigneeName      string
+	CreatedByPersonID *uuid.UUID
+	CreatorName       string
+	DueOn             pgtype.Date
+	ColumnID          *uuid.UUID
+	RepeatEveryDays   *int32
+	DoneAt            pgtype.Timestamptz
+	MachineID         *uuid.UUID
+	MachineName       string
+	IsMine            bool
+	CommentCount      int64
+	Version           int64
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	LinkKind          string
+	LinkID            uuid.UUID
+	LinkTitle         string
+	LinkStatus        string
 }
 
-// To-dos exist only for people inside the group (a member or working_groups.manage); everybody else gets no rows.
+// To-dos of a group exist only for people inside it (a member or working_groups.manage); everybody else gets no rows.
+// To-dos without a group are for everybody who may read working groups.
 func (q *Queries) ListWorkingGroupTodos(ctx context.Context, arg ListWorkingGroupTodosParams) ([]ListWorkingGroupTodosRow, error) {
 	rows, err := q.db.Query(ctx, listWorkingGroupTodos,
 		arg.CallerPersonID,
@@ -3955,12 +5214,6 @@ func (q *Queries) ListWorkingGroupTodos(ctx context.Context, arg ListWorkingGrou
 			&i.DoneAt,
 			&i.MachineID,
 			&i.MachineName,
-			&i.RepeatEveryRunHours,
-			&i.RepeatEveryRuns,
-			&i.UsageSince,
-			&i.UsageReached,
-			&i.UsageRunSeconds,
-			&i.UsageRuns,
 			&i.IsMine,
 			&i.CommentCount,
 			&i.Version,
@@ -4080,6 +5333,16 @@ func (q *Queries) LockMachineCondition(ctx context.Context, machineID uuid.UUID)
 	return i, err
 }
 
+const lockMakerspaceTodos = `-- name: LockMakerspaceTodos :exec
+SELECT pg_advisory_xact_lock(hashtextextended('makerspace_todos', 0))
+`
+
+// Serializes changes of the to-dos without a group, which have no group row to lock.
+func (q *Queries) LockMakerspaceTodos(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockMakerspaceTodos)
+	return err
+}
+
 const lockWorkingGroup = `-- name: LockWorkingGroup :one
 SELECT id, name, description, chat_url, version FROM working_groups WHERE id = $1 FOR UPDATE
 `
@@ -4135,6 +5398,60 @@ func (q *Queries) LockWorkingGroupFinanceRules(ctx context.Context) (int64, erro
 	return version, err
 }
 
+const lockWorkingGroupForm = `-- name: LockWorkingGroupForm :one
+SELECT id, kind, status, group_id, project_id, title, pay, payee_person_id, payee_name, created_by_person_id, iban,
+       COALESCE(advance_amount::text, '')::text AS advance_amount,
+       transfer_on, signed_file_id, recipient_signed_at, management_signed_at, on_paper, version
+FROM working_group_forms WHERE id = $1 FOR UPDATE
+`
+
+type LockWorkingGroupFormRow struct {
+	ID                 uuid.UUID
+	Kind               string
+	Status             string
+	GroupID            *uuid.UUID
+	ProjectID          *uuid.UUID
+	Title              string
+	Pay                *string
+	PayeePersonID      *uuid.UUID
+	PayeeName          *string
+	CreatedByPersonID  *uuid.UUID
+	Iban               *string
+	AdvanceAmount      string
+	TransferOn         pgtype.Date
+	SignedFileID       *uuid.UUID
+	RecipientSignedAt  pgtype.Timestamptz
+	ManagementSignedAt pgtype.Timestamptz
+	OnPaper            bool
+	Version            int64
+}
+
+func (q *Queries) LockWorkingGroupForm(ctx context.Context, id uuid.UUID) (LockWorkingGroupFormRow, error) {
+	row := q.db.QueryRow(ctx, lockWorkingGroupForm, id)
+	var i LockWorkingGroupFormRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Status,
+		&i.GroupID,
+		&i.ProjectID,
+		&i.Title,
+		&i.Pay,
+		&i.PayeePersonID,
+		&i.PayeeName,
+		&i.CreatedByPersonID,
+		&i.Iban,
+		&i.AdvanceAmount,
+		&i.TransferOn,
+		&i.SignedFileID,
+		&i.RecipientSignedAt,
+		&i.ManagementSignedAt,
+		&i.OnPaper,
+		&i.Version,
+	)
+	return i, err
+}
+
 const lockWorkingGroupIncome = `-- name: LockWorkingGroupIncome :one
 SELECT id, period_id, amount::text AS amount, occurred_on, note, location, cash_movement_id
 FROM working_group_income WHERE id = $1 FOR UPDATE
@@ -4165,28 +5482,69 @@ func (q *Queries) LockWorkingGroupIncome(ctx context.Context, id uuid.UUID) (Loc
 	return i, err
 }
 
+const lockWorkingGroupInvoicePurchases = `-- name: LockWorkingGroupInvoicePurchases :many
+SELECT id, how, status, period_id, (quantity * unit_price)::text AS estimated_total
+FROM working_group_purchases WHERE invoice_id = $1 ORDER BY id FOR UPDATE
+`
+
+type LockWorkingGroupInvoicePurchasesRow struct {
+	ID             uuid.UUID
+	How            string
+	Status         string
+	PeriodID       uuid.UUID
+	EstimatedTotal string
+}
+
+func (q *Queries) LockWorkingGroupInvoicePurchases(ctx context.Context, invoiceID *uuid.UUID) ([]LockWorkingGroupInvoicePurchasesRow, error) {
+	rows, err := q.db.Query(ctx, lockWorkingGroupInvoicePurchases, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockWorkingGroupInvoicePurchasesRow{}
+	for rows.Next() {
+		var i LockWorkingGroupInvoicePurchasesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.How,
+			&i.Status,
+			&i.PeriodID,
+			&i.EstimatedTotal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockWorkingGroupProject = `-- name: LockWorkingGroupProject :one
-SELECT lp.id, lp.group_id, lp.status, lp.requester_person_id, lp.version, COALESCE(lp.paid_from, '')::text AS paid_from,
-       lp.advance_requested, COALESCE(lp.advance_amount::text, '')::text AS advance_amount, COALESCE(lp.advance_status, '')::text AS advance_status,
-       lp.wiref_request_sent_at, lp.request_signature_file_id, lp.request_pdf_file_id,
-       (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = lp.id)::text AS planned_total
+SELECT lp.id, lp.group_id, lp.status, lp.title, lp.requester_person_id, lp.version, lp.budget_source, lp.budget_group_id, lp.event_id,
+       lp.awareness_file_id, lp.advance_returned_at, COALESCE(lp.wiref_number, '')::text AS wiref_number,
+       (SELECT COALESCE(sum(i.planned_amount), 0) FROM working_group_project_items i WHERE i.project_id = lp.id)::text AS planned_total,
+       (SELECT COALESCE(sum(COALESCE(pu.receipt_amount, pu.quantity * pu.unit_price)), 0) FROM working_group_purchases pu
+        WHERE pu.project_id = lp.id AND pu.status IN ('approved', 'ordered', 'received', 'bought', 'refunded'))::text AS counted
 FROM working_group_projects lp WHERE lp.id = $1 FOR UPDATE
 `
 
 type LockWorkingGroupProjectRow struct {
-	ID                     uuid.UUID
-	GroupID                uuid.UUID
-	Status                 string
-	RequesterPersonID      *uuid.UUID
-	Version                int64
-	PaidFrom               string
-	AdvanceRequested       bool
-	AdvanceAmount          string
-	AdvanceStatus          string
-	WirefRequestSentAt     pgtype.Timestamptz
-	RequestSignatureFileID *uuid.UUID
-	RequestPdfFileID       *uuid.UUID
-	PlannedTotal           string
+	ID                uuid.UUID
+	GroupID           *uuid.UUID
+	Status            string
+	Title             string
+	RequesterPersonID *uuid.UUID
+	Version           int64
+	BudgetSource      string
+	BudgetGroupID     *uuid.UUID
+	EventID           *uuid.UUID
+	AwarenessFileID   *uuid.UUID
+	AdvanceReturnedAt pgtype.Timestamptz
+	WirefNumber       string
+	PlannedTotal      string
+	Counted           string
 }
 
 func (q *Queries) LockWorkingGroupProject(ctx context.Context, id uuid.UUID) (LockWorkingGroupProjectRow, error) {
@@ -4196,22 +5554,51 @@ func (q *Queries) LockWorkingGroupProject(ctx context.Context, id uuid.UUID) (Lo
 		&i.ID,
 		&i.GroupID,
 		&i.Status,
+		&i.Title,
 		&i.RequesterPersonID,
 		&i.Version,
-		&i.PaidFrom,
-		&i.AdvanceRequested,
-		&i.AdvanceAmount,
-		&i.AdvanceStatus,
-		&i.WirefRequestSentAt,
-		&i.RequestSignatureFileID,
-		&i.RequestPdfFileID,
+		&i.BudgetSource,
+		&i.BudgetGroupID,
+		&i.EventID,
+		&i.AwarenessFileID,
+		&i.AdvanceReturnedAt,
+		&i.WirefNumber,
 		&i.PlannedTotal,
+		&i.Counted,
+	)
+	return i, err
+}
+
+const lockWorkingGroupProjectAdvance = `-- name: LockWorkingGroupProjectAdvance :one
+SELECT id, status, signed_file_id, on_paper, (recipient_signed_at IS NOT NULL AND management_signed_at IS NOT NULL)::boolean AS signed
+FROM working_group_forms WHERE project_id = $1 AND kind = 'advance' AND status IN ('sign', 'sent', 'returned')
+ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE
+`
+
+type LockWorkingGroupProjectAdvanceRow struct {
+	ID           uuid.UUID
+	Status       string
+	SignedFileID *uuid.UUID
+	OnPaper      bool
+	Signed       bool
+}
+
+// The advance of a project that nobody paid out or declined yet.
+func (q *Queries) LockWorkingGroupProjectAdvance(ctx context.Context, projectID *uuid.UUID) (LockWorkingGroupProjectAdvanceRow, error) {
+	row := q.db.QueryRow(ctx, lockWorkingGroupProjectAdvance, projectID)
+	var i LockWorkingGroupProjectAdvanceRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.SignedFileID,
+		&i.OnPaper,
+		&i.Signed,
 	)
 	return i, err
 }
 
 const lockWorkingGroupProjectItem = `-- name: LockWorkingGroupProjectItem :one
-SELECT id, project_id, position, text, planned_amount::text AS planned_amount, chosen_offer_id, offers_waived
+SELECT id, project_id, position, text, quantity, planned_amount::text AS planned_amount, chosen_offer_id, offers_waived
 FROM working_group_project_items WHERE id = $1 FOR UPDATE
 `
 
@@ -4220,6 +5607,7 @@ type LockWorkingGroupProjectItemRow struct {
 	ProjectID     uuid.UUID
 	Position      int32
 	Text          string
+	Quantity      int32
 	PlannedAmount string
 	ChosenOfferID *uuid.UUID
 	OffersWaived  bool
@@ -4233,6 +5621,7 @@ func (q *Queries) LockWorkingGroupProjectItem(ctx context.Context, id uuid.UUID)
 		&i.ProjectID,
 		&i.Position,
 		&i.Text,
+		&i.Quantity,
 		&i.PlannedAmount,
 		&i.ChosenOfferID,
 		&i.OffersWaived,
@@ -4241,28 +5630,34 @@ func (q *Queries) LockWorkingGroupProjectItem(ctx context.Context, id uuid.UUID)
 }
 
 const lockWorkingGroupPurchase = `-- name: LockWorkingGroupPurchase :one
-SELECT id, group_id, period_id, how, status, requester_person_id, version, (quantity * unit_price)::text AS estimated_total,
-       attachment_file_id, receipt_file_id, order_id, project_id,
+SELECT lp.id, lp.group_id, lp.period_id, lp.item, lp.how, lp.status, lp.requester_person_id, lp.version, (lp.quantity * lp.unit_price)::text AS estimated_total,
+       lp.attachment_file_id, lp.receipt_file_id, lp.order_id, lp.project_id, lp.invoice_id,
+       COALESCE((SELECT o.project_number FROM working_group_purchase_orders o WHERE o.id = lp.order_id), '')::text AS order_project_number,
+       (SELECT pr.requester_person_id FROM working_group_projects pr WHERE pr.id = lp.project_id) AS project_requester_person_id,
        COALESCE((SELECT pr.status = 'running' FROM working_group_projects pr WHERE pr.id = lp.project_id), false)::boolean AS project_running,
        COALESCE((SELECT pr.status FROM working_group_projects pr WHERE pr.id = lp.project_id), '')::text AS project_status
 FROM working_group_purchases lp WHERE lp.id = $1 FOR UPDATE
 `
 
 type LockWorkingGroupPurchaseRow struct {
-	ID                uuid.UUID
-	GroupID           uuid.UUID
-	PeriodID          uuid.UUID
-	How               string
-	Status            string
-	RequesterPersonID *uuid.UUID
-	Version           int64
-	EstimatedTotal    string
-	AttachmentFileID  *uuid.UUID
-	ReceiptFileID     *uuid.UUID
-	OrderID           *uuid.UUID
-	ProjectID         *uuid.UUID
-	ProjectRunning    bool
-	ProjectStatus     string
+	ID                       uuid.UUID
+	GroupID                  *uuid.UUID
+	PeriodID                 uuid.UUID
+	Item                     string
+	How                      string
+	Status                   string
+	RequesterPersonID        *uuid.UUID
+	Version                  int64
+	EstimatedTotal           string
+	AttachmentFileID         *uuid.UUID
+	ReceiptFileID            *uuid.UUID
+	OrderID                  *uuid.UUID
+	ProjectID                *uuid.UUID
+	InvoiceID                *uuid.UUID
+	OrderProjectNumber       string
+	ProjectRequesterPersonID *uuid.UUID
+	ProjectRunning           bool
+	ProjectStatus            string
 }
 
 func (q *Queries) LockWorkingGroupPurchase(ctx context.Context, id uuid.UUID) (LockWorkingGroupPurchaseRow, error) {
@@ -4272,6 +5667,7 @@ func (q *Queries) LockWorkingGroupPurchase(ctx context.Context, id uuid.UUID) (L
 		&i.ID,
 		&i.GroupID,
 		&i.PeriodID,
+		&i.Item,
 		&i.How,
 		&i.Status,
 		&i.RequesterPersonID,
@@ -4281,6 +5677,9 @@ func (q *Queries) LockWorkingGroupPurchase(ctx context.Context, id uuid.UUID) (L
 		&i.ReceiptFileID,
 		&i.OrderID,
 		&i.ProjectID,
+		&i.InvoiceID,
+		&i.OrderProjectNumber,
+		&i.ProjectRequesterPersonID,
 		&i.ProjectRunning,
 		&i.ProjectStatus,
 	)
@@ -4313,14 +5712,15 @@ func (q *Queries) LockWorkingGroupPurchaseOrder(ctx context.Context, id uuid.UUI
 }
 
 const lockWorkingGroupPurchasesForOrder = `-- name: LockWorkingGroupPurchasesForOrder :many
-SELECT id, group_id, period_id, how, status, (quantity * unit_price)::text AS estimated_total
+SELECT id, group_id, period_id, project_id, how, status, (quantity * unit_price)::text AS estimated_total
 FROM working_group_purchases WHERE id = ANY(($1::text[])::uuid[]) ORDER BY id FOR UPDATE
 `
 
 type LockWorkingGroupPurchasesForOrderRow struct {
 	ID             uuid.UUID
-	GroupID        uuid.UUID
+	GroupID        *uuid.UUID
 	PeriodID       uuid.UUID
+	ProjectID      *uuid.UUID
 	How            string
 	Status         string
 	EstimatedTotal string
@@ -4339,6 +5739,7 @@ func (q *Queries) LockWorkingGroupPurchasesForOrder(ctx context.Context, ids []s
 			&i.ID,
 			&i.GroupID,
 			&i.PeriodID,
+			&i.ProjectID,
 			&i.How,
 			&i.Status,
 			&i.EstimatedTotal,
@@ -4351,6 +5752,16 @@ func (q *Queries) LockWorkingGroupPurchasesForOrder(ctx context.Context, ids []s
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockWorkingGroupTicket = `-- name: LockWorkingGroupTicket :exec
+SELECT id FROM working_group_tickets WHERE id = $1 FOR UPDATE
+`
+
+// Serializes changes of one ticket; a ticket without a group has no group lock.
+func (q *Queries) LockWorkingGroupTicket(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockWorkingGroupTicket, id)
+	return err
 }
 
 const machineBelongsToWorkingGroup = `-- name: MachineBelongsToWorkingGroup :one
@@ -4366,6 +5777,24 @@ type MachineBelongsToWorkingGroupParams struct {
 
 func (q *Queries) MachineBelongsToWorkingGroup(ctx context.Context, arg MachineBelongsToWorkingGroupParams) (bool, error) {
 	row := q.db.QueryRow(ctx, machineBelongsToWorkingGroup, arg.GroupID, arg.MachineID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const machineHasHoldingWork = `-- name: MachineHasHoldingWork :one
+SELECT EXISTS (
+    SELECT 1 FROM machine_maintenance_plans WHERE machine_id = $1 AND held_condition IS NOT NULL AND id <> $2
+)
+`
+
+type MachineHasHoldingWorkParams struct {
+	MachineID uuid.UUID
+	PlanID    uuid.UUID
+}
+
+func (q *Queries) MachineHasHoldingWork(ctx context.Context, arg MachineHasHoldingWorkParams) (bool, error) {
+	row := q.db.QueryRow(ctx, machineHasHoldingWork, arg.MachineID, arg.PlanID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -4414,43 +5843,6 @@ func (q *Queries) MarkWorkingGroupPurchasesOrdered(ctx context.Context, arg Mark
 	return result.RowsAffected(), nil
 }
 
-const markWorkingGroupTodoUsageReached = `-- name: MarkWorkingGroupTodoUsageReached :execrows
-UPDATE working_group_todos
-SET usage_reached = $1::text, due_on = LEAST(due_on, $2::date), version = version + 1, updated_at = now()
-WHERE id = $3 AND done_at IS NULL AND usage_reached IS NULL
-`
-
-type MarkWorkingGroupTodoUsageReachedParams struct {
-	Reached string
-	Today   pgtype.Date
-	ID      uuid.UUID
-}
-
-// The usage threshold was reached: the to-do is due today at the latest.
-func (q *Queries) MarkWorkingGroupTodoUsageReached(ctx context.Context, arg MarkWorkingGroupTodoUsageReachedParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markWorkingGroupTodoUsageReached, arg.Reached, arg.Today, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const moveWorkingGroupIncomeToBank = `-- name: MoveWorkingGroupIncomeToBank :exec
-UPDATE working_group_income SET location = 'bank', cash_movement_id = $1::uuid, occurred_on = $2::date
-WHERE id = $3
-`
-
-type MoveWorkingGroupIncomeToBankParams struct {
-	CashMovementID uuid.UUID
-	OccurredOn     pgtype.Date
-	ID             uuid.UUID
-}
-
-func (q *Queries) MoveWorkingGroupIncomeToBank(ctx context.Context, arg MoveWorkingGroupIncomeToBankParams) error {
-	_, err := q.db.Exec(ctx, moveWorkingGroupIncomeToBank, arg.CashMovementID, arg.OccurredOn, arg.ID)
-	return err
-}
-
 const moveWorkingGroupTicketsToColumn = `-- name: MoveWorkingGroupTicketsToColumn :exec
 UPDATE working_group_tickets SET column_id = $1, version = version + 1, updated_at = now()
 WHERE group_id = $2 AND column_id = $3
@@ -4458,7 +5850,7 @@ WHERE group_id = $2 AND column_id = $3
 
 type MoveWorkingGroupTicketsToColumnParams struct {
 	ToColumnID   *uuid.UUID
-	GroupID      uuid.UUID
+	GroupID      *uuid.UUID
 	FromColumnID *uuid.UUID
 }
 
@@ -4473,9 +5865,9 @@ WHERE group_id = $2 AND column_id = $3
 `
 
 type MoveWorkingGroupTodosToColumnParams struct {
-	ToColumnID   uuid.UUID
-	GroupID      uuid.UUID
-	FromColumnID uuid.UUID
+	ToColumnID   *uuid.UUID
+	GroupID      *uuid.UUID
+	FromColumnID *uuid.UUID
 }
 
 func (q *Queries) MoveWorkingGroupTodosToColumn(ctx context.Context, arg MoveWorkingGroupTodosToColumnParams) error {
@@ -4483,37 +5875,62 @@ func (q *Queries) MoveWorkingGroupTodosToColumn(ctx context.Context, arg MoveWor
 	return err
 }
 
+const openWorkingGroupFormOfProject = `-- name: OpenWorkingGroupFormOfProject :one
+SELECT id, kind, status, signed_file_id FROM working_group_forms
+WHERE project_id = $1 AND kind = $2 AND status IN ('sign', 'sent')
+FOR UPDATE
+`
+
+type OpenWorkingGroupFormOfProjectParams struct {
+	ProjectID *uuid.UUID
+	Kind      string
+}
+
+type OpenWorkingGroupFormOfProjectRow struct {
+	ID           uuid.UUID
+	Kind         string
+	Status       string
+	SignedFileID *uuid.UUID
+}
+
+// The request or advance of a project that is on its way.
+func (q *Queries) OpenWorkingGroupFormOfProject(ctx context.Context, arg OpenWorkingGroupFormOfProjectParams) (OpenWorkingGroupFormOfProjectRow, error) {
+	row := q.db.QueryRow(ctx, openWorkingGroupFormOfProject, arg.ProjectID, arg.Kind)
+	var i OpenWorkingGroupFormOfProjectRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Status,
+		&i.SignedFileID,
+	)
+	return i, err
+}
+
 const openWorkingGroupTodoSuccessorExists = `-- name: OpenWorkingGroupTodoSuccessorExists :one
 SELECT EXISTS (
     SELECT 1 FROM working_group_todos
-    WHERE group_id = $1 AND title = $2
+    WHERE group_id IS NOT DISTINCT FROM $1::uuid AND title = $2
       AND repeat_every_days IS NOT DISTINCT FROM $3::integer
       AND machine_id IS NOT DISTINCT FROM $4::uuid
-      AND repeat_every_run_hours IS NOT DISTINCT FROM $5::integer
-      AND repeat_every_runs IS NOT DISTINCT FROM $6::integer
-      AND done_at IS NULL AND id <> $7
+      AND done_at IS NULL AND id <> $5
 )
 `
 
 type OpenWorkingGroupTodoSuccessorExistsParams struct {
-	GroupID             uuid.UUID
-	Title               string
-	RepeatEveryDays     *int32
-	MachineID           *uuid.UUID
-	RepeatEveryRunHours *int32
-	RepeatEveryRuns     *int32
-	ID                  uuid.UUID
+	GroupID         *uuid.UUID
+	Title           string
+	RepeatEveryDays *int32
+	MachineID       *uuid.UUID
+	ID              uuid.UUID
 }
 
-// Whether an open to-do with the same group, title, machine and repeat rules exists besides the one just done.
+// Whether an open to-do with the same group, title, machine and interval exists besides the one just done.
 func (q *Queries) OpenWorkingGroupTodoSuccessorExists(ctx context.Context, arg OpenWorkingGroupTodoSuccessorExistsParams) (bool, error) {
 	row := q.db.QueryRow(ctx, openWorkingGroupTodoSuccessorExists,
 		arg.GroupID,
 		arg.Title,
 		arg.RepeatEveryDays,
 		arg.MachineID,
-		arg.RepeatEveryRunHours,
-		arg.RepeatEveryRuns,
 		arg.ID,
 	)
 	var exists bool
@@ -4568,67 +5985,6 @@ func (q *Queries) PersonHoldsPermission(ctx context.Context, arg PersonHoldsPerm
 	return exists, err
 }
 
-const reachedWorkingGroupTodoUsage = `-- name: ReachedWorkingGroupTodoUsage :many
-SELECT id, group_id,
-       (CASE WHEN t.repeat_every_run_hours IS NOT NULL AND u.run_seconds >= t.repeat_every_run_hours::bigint * 3600
-             THEN 'run_hours' ELSE 'runs' END)::text AS reached
-FROM working_group_todos t
-LEFT JOIN LATERAL (
-    -- Operating seconds of the machine since usage_since (runs that started before count from then on) and the runs
-    -- that started since. Replaced and deleted runs and cancelled manual runs never happened on the machine. A running
-    -- recorded run counts up to 15 minutes after the printer was last heard of, so a lost connector does not add hours.
-    SELECT COALESCE(sum(GREATEST(0, extract(epoch FROM (
-               LEAST(now(), CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, CASE WHEN r.state = 'running' THEN LEAST(now(), r.last_observed_at + interval '15 minutes') ELSE r.last_observed_at END) END) - GREATEST(COALESCE(r.started_at, r.first_observed_at), t.usage_since)
-           )))), 0)::bigint AS run_seconds,
-           (count(*) FILTER (WHERE COALESCE(r.started_at, r.first_observed_at) >= t.usage_since))::bigint AS runs
-    FROM machine_runs r
-    WHERE t.done_at IS NULL AND t.usage_since IS NOT NULL
-      AND r.machine_id = t.machine_id AND r.deleted_at IS NULL
-      AND r.state IS DISTINCT FROM 'replaced' AND NOT (r.source = 'manual' AND r.state IS NOT DISTINCT FROM 'cancelled')
-      AND COALESCE(r.started_at, r.first_observed_at) >= t.usage_since - interval '30 days'
-      AND COALESCE(r.started_at, r.first_observed_at) <= now()
-) u ON true
-WHERE t.done_at IS NULL AND t.usage_reached IS NULL AND t.machine_id IS NOT NULL AND t.usage_since IS NOT NULL
-  AND ($1::uuid IS NULL OR t.id = $1::uuid)
-  AND ((t.repeat_every_run_hours IS NOT NULL AND u.run_seconds >= t.repeat_every_run_hours::bigint * 3600)
-       OR (t.repeat_every_runs IS NOT NULL AND u.runs >= t.repeat_every_runs::bigint))
-ORDER BY t.id
-LIMIT $2
-`
-
-type ReachedWorkingGroupTodoUsageParams struct {
-	ID       *uuid.UUID
-	RowLimit int32
-}
-
-type ReachedWorkingGroupTodoUsageRow struct {
-	ID      uuid.UUID
-	GroupID uuid.UUID
-	Reached string
-}
-
-// Open to-dos whose machine reached one of their usage thresholds and whose due date was not pulled forward yet.
-// Operating hours are checked first: they name the reason when both are reached.
-func (q *Queries) ReachedWorkingGroupTodoUsage(ctx context.Context, arg ReachedWorkingGroupTodoUsageParams) ([]ReachedWorkingGroupTodoUsageRow, error) {
-	rows, err := q.db.Query(ctx, reachedWorkingGroupTodoUsage, arg.ID, arg.RowLimit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ReachedWorkingGroupTodoUsageRow{}
-	for rows.Next() {
-		var i ReachedWorkingGroupTodoUsageRow
-		if err := rows.Scan(&i.ID, &i.GroupID, &i.Reached); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const receiveWorkingGroupOrderPurchases = `-- name: ReceiveWorkingGroupOrderPurchases :many
 UPDATE working_group_purchases SET status = 'received', received_at = now(), version = version + 1, updated_at = now()
 WHERE order_id = $1 AND status = 'ordered'
@@ -4677,6 +6033,18 @@ func (q *Queries) RedactWorkingGroupBooking(ctx context.Context, id uuid.UUID) (
 	return result.RowsAffected(), nil
 }
 
+const redactWorkingGroupInvoiceText = `-- name: RedactWorkingGroupInvoiceText :exec
+WITH line AS (UPDATE working_group_form_invoices AS i SET text = 'Removed' WHERE i.id = $1 RETURNING i.form_id)
+UPDATE working_group_forms AS f SET title = 'Removed', payee_name = NULL, answer_reason = NULL, version = f.version + 1, updated_at = now()
+FROM line WHERE f.id = line.form_id
+`
+
+// What a closed form says about an invoice goes with the texts of its purchase.
+func (q *Queries) RedactWorkingGroupInvoiceText(ctx context.Context, invoiceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, redactWorkingGroupInvoiceText, invoiceID)
+	return err
+}
+
 const redactWorkingGroupPurchase = `-- name: RedactWorkingGroupPurchase :exec
 UPDATE working_group_purchases SET
     item = CASE WHEN $1::boolean THEN 'Removed' ELSE item END,
@@ -4699,20 +6067,6 @@ func (q *Queries) RedactWorkingGroupPurchase(ctx context.Context, arg RedactWork
 	return err
 }
 
-const reduceWorkingGroupIncome = `-- name: ReduceWorkingGroupIncome :exec
-UPDATE working_group_income SET amount = $1::text::numeric WHERE id = $2
-`
-
-type ReduceWorkingGroupIncomeParams struct {
-	Amount string
-	ID     uuid.UUID
-}
-
-func (q *Queries) ReduceWorkingGroupIncome(ctx context.Context, arg ReduceWorkingGroupIncomeParams) error {
-	_, err := q.db.Exec(ctx, reduceWorkingGroupIncome, arg.Amount, arg.ID)
-	return err
-}
-
 const refundWorkingGroupPurchase = `-- name: RefundWorkingGroupPurchase :exec
 UPDATE working_group_purchases SET status = 'refunded', refunded_at = now(), version = version + 1, updated_at = now()
 WHERE id = $1
@@ -4721,6 +6075,169 @@ WHERE id = $1
 func (q *Queries) RefundWorkingGroupPurchase(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, refundWorkingGroupPurchase, id)
 	return err
+}
+
+const releaseWorkingGroupBudgetFromEvents = `-- name: ReleaseWorkingGroupBudgetFromEvents :exec
+UPDATE events SET budget_source = 'shared', budget_group_id = NULL WHERE budget_group_id = $1::uuid
+`
+
+func (q *Queries) ReleaseWorkingGroupBudgetFromEvents(ctx context.Context, targetGroup uuid.UUID) error {
+	_, err := q.db.Exec(ctx, releaseWorkingGroupBudgetFromEvents, targetGroup)
+	return err
+}
+
+const releaseWorkingGroupBudgetFromProjects = `-- name: ReleaseWorkingGroupBudgetFromProjects :exec
+UPDATE working_group_projects SET budget_source = 'shared', budget_group_id = NULL, version = version + 1, updated_at = now()
+WHERE budget_group_id = $1::uuid
+`
+
+// Before a group goes: projects of others that it pays for fall back to the shared part.
+func (q *Queries) ReleaseWorkingGroupBudgetFromProjects(ctx context.Context, targetGroup uuid.UUID) error {
+	_, err := q.db.Exec(ctx, releaseWorkingGroupBudgetFromProjects, targetGroup)
+	return err
+}
+
+const releaseWorkingGroupFormPurchases = `-- name: ReleaseWorkingGroupFormPurchases :many
+UPDATE working_group_purchases AS p
+SET invoice_id = NULL, receipt_amount = NULL, bought_at = NULL,
+    status = CASE WHEN p.how = 'central' THEN p.status ELSE 'approved' END, version = p.version + 1, updated_at = now()
+FROM working_group_form_invoices inv
+WHERE inv.id = p.invoice_id AND inv.form_id = $1
+RETURNING p.id
+`
+
+// A withdrawn form gives its purchases back.
+func (q *Queries) ReleaseWorkingGroupFormPurchases(ctx context.Context, formID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, releaseWorkingGroupFormPurchases, formID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const releaseWorkingGroupInvoicePurchases = `-- name: ReleaseWorkingGroupInvoicePurchases :many
+UPDATE working_group_purchases AS p
+SET invoice_id = NULL, receipt_amount = NULL, bought_at = NULL,
+    status = CASE WHEN p.how = 'central' THEN p.status ELSE 'approved' END, version = p.version + 1, updated_at = now()
+WHERE p.invoice_id = $1
+RETURNING p.id
+`
+
+// An invoice taken off a form gives its purchases back.
+func (q *Queries) ReleaseWorkingGroupInvoicePurchases(ctx context.Context, invoiceID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, releaseWorkingGroupInvoicePurchases, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const removeMachineFromWorkingGroup = `-- name: RemoveMachineFromWorkingGroup :execrows
+
+DELETE FROM working_group_machines WHERE machine_id = $1
+`
+
+// Machines: the group that looks after them, their maintenance, their operating hours and their history.
+func (q *Queries) RemoveMachineFromWorkingGroup(ctx context.Context, machineID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, removeMachineFromWorkingGroup, machineID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const renameWorkingGroupProjectAdvance = `-- name: RenameWorkingGroupProjectAdvance :exec
+UPDATE working_group_forms SET title = $1, version = version + 1, updated_at = now()
+WHERE project_id = $2 AND kind = 'advance' AND status IN ('sign', 'returned') AND title <> $1
+`
+
+type RenameWorkingGroupProjectAdvanceParams struct {
+	Title     string
+	ProjectID *uuid.UUID
+}
+
+func (q *Queries) RenameWorkingGroupProjectAdvance(ctx context.Context, arg RenameWorkingGroupProjectAdvanceParams) error {
+	_, err := q.db.Exec(ctx, renameWorkingGroupProjectAdvance, arg.Title, arg.ProjectID)
+	return err
+}
+
+const restartMachinePlan = `-- name: RestartMachinePlan :exec
+UPDATE machine_maintenance_plans
+SET counting_since = $1, due_on = $2::date, version = version + 1, updated_at = now()
+WHERE id = $3
+`
+
+type RestartMachinePlanParams struct {
+	CountingSince time.Time
+	DueOn         pgtype.Date
+	ID            uuid.UUID
+}
+
+// The plan was done: counting starts again.
+func (q *Queries) RestartMachinePlan(ctx context.Context, arg RestartMachinePlanParams) error {
+	_, err := q.db.Exec(ctx, restartMachinePlan, arg.CountingSince, arg.DueOn, arg.ID)
+	return err
+}
+
+const returnWorkingGroupProjectAdvance = `-- name: ReturnWorkingGroupProjectAdvance :exec
+UPDATE working_group_projects SET advance_returned_at = now(), version = version + 1, updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) ReturnWorkingGroupProjectAdvance(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, returnWorkingGroupProjectAdvance, id)
+	return err
+}
+
+const setEventMoney = `-- name: SetEventMoney :execrows
+UPDATE events SET working_group_id = $1, budget_source = $2,
+    budget_group_id = $3, project_request_needed = $4
+WHERE id = $5
+`
+
+type SetEventMoneyParams struct {
+	WorkingGroupID       *uuid.UUID
+	BudgetSource         string
+	BudgetGroupID        *uuid.UUID
+	ProjectRequestNeeded bool
+	ID                   uuid.UUID
+}
+
+func (q *Queries) SetEventMoney(ctx context.Context, arg SetEventMoneyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setEventMoney,
+		arg.WorkingGroupID,
+		arg.BudgetSource,
+		arg.BudgetGroupID,
+		arg.ProjectRequestNeeded,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setMachineCondition = `-- name: SetMachineCondition :execrows
@@ -4752,6 +6269,100 @@ func (q *Queries) SetMachineCondition(ctx context.Context, arg SetMachineConditi
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setMachinePlanWork = `-- name: SetMachinePlanWork :exec
+UPDATE machine_maintenance_plans
+SET working_since = $1, working_by_person_id = $2,
+    held_condition = $3, held_condition_note = $4,
+    held_condition_until = $5::date, version = version + 1, updated_at = now()
+WHERE id = $6
+`
+
+type SetMachinePlanWorkParams struct {
+	WorkingSince       pgtype.Timestamptz
+	WorkingByPersonID  *uuid.UUID
+	HeldCondition      *string
+	HeldConditionNote  *string
+	HeldConditionUntil pgtype.Date
+	ID                 uuid.UUID
+}
+
+func (q *Queries) SetMachinePlanWork(ctx context.Context, arg SetMachinePlanWorkParams) error {
+	_, err := q.db.Exec(ctx, setMachinePlanWork,
+		arg.WorkingSince,
+		arg.WorkingByPersonID,
+		arg.HeldCondition,
+		arg.HeldConditionNote,
+		arg.HeldConditionUntil,
+		arg.ID,
+	)
+	return err
+}
+
+const setWorkingGroupFormInvoiceFile = `-- name: SetWorkingGroupFormInvoiceFile :exec
+UPDATE working_group_form_invoices SET file_id = $1 WHERE id = $2
+`
+
+type SetWorkingGroupFormInvoiceFileParams struct {
+	FileID *uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) SetWorkingGroupFormInvoiceFile(ctx context.Context, arg SetWorkingGroupFormInvoiceFileParams) error {
+	_, err := q.db.Exec(ctx, setWorkingGroupFormInvoiceFile, arg.FileID, arg.ID)
+	return err
+}
+
+const setWorkingGroupFormSent = `-- name: SetWorkingGroupFormSent :execrows
+UPDATE working_group_forms
+SET status = 'sent', sent_at = now(), sent_by_person_id = $1, on_paper = $2, answer_reason = NULL,
+    version = version + 1, updated_at = now()
+WHERE id = $3 AND status = 'sign'
+`
+
+type SetWorkingGroupFormSentParams struct {
+	SentBy  *uuid.UUID
+	OnPaper bool
+	ID      uuid.UUID
+}
+
+func (q *Queries) SetWorkingGroupFormSent(ctx context.Context, arg SetWorkingGroupFormSentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setWorkingGroupFormSent, arg.SentBy, arg.OnPaper, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setWorkingGroupFormSigned = `-- name: SetWorkingGroupFormSigned :exec
+UPDATE working_group_forms
+SET signed_file_id = $1, signatures = $2::text::jsonb, on_paper = $3,
+    recipient_signed_at = CASE WHEN $4::boolean THEN COALESCE(recipient_signed_at, now()) ELSE recipient_signed_at END,
+    management_signed_at = CASE WHEN $5::boolean THEN now() ELSE management_signed_at END,
+    version = version + 1, updated_at = now()
+WHERE id = $6
+`
+
+type SetWorkingGroupFormSignedParams struct {
+	FileID           *uuid.UUID
+	Signatures       string
+	OnPaper          bool
+	RecipientSigned  bool
+	ManagementSigned bool
+	ID               uuid.UUID
+}
+
+func (q *Queries) SetWorkingGroupFormSigned(ctx context.Context, arg SetWorkingGroupFormSignedParams) error {
+	_, err := q.db.Exec(ctx, setWorkingGroupFormSigned,
+		arg.FileID,
+		arg.Signatures,
+		arg.OnPaper,
+		arg.RecipientSigned,
+		arg.ManagementSigned,
+		arg.ID,
+	)
+	return err
 }
 
 const setWorkingGroupPlaceStatus = `-- name: SetWorkingGroupPlaceStatus :execrows
@@ -4787,27 +6398,46 @@ func (q *Queries) SetWorkingGroupPlaceStatus(ctx context.Context, arg SetWorking
 	return result.RowsAffected(), nil
 }
 
-const setWorkingGroupProjectAdvance = `-- name: SetWorkingGroupProjectAdvance :exec
-UPDATE working_group_projects SET advance_status = $1, version = version + 1, updated_at = now() WHERE id = $2
+const setWorkingGroupProjectAdvanceRequested = `-- name: SetWorkingGroupProjectAdvanceRequested :exec
+UPDATE working_group_projects SET advance_requested = $1, version = version + 1, updated_at = now() WHERE id = $2
 `
 
-type SetWorkingGroupProjectAdvanceParams struct {
-	AdvanceStatus *string
-	ID            uuid.UUID
+type SetWorkingGroupProjectAdvanceRequestedParams struct {
+	Requested bool
+	ID        uuid.UUID
 }
 
-func (q *Queries) SetWorkingGroupProjectAdvance(ctx context.Context, arg SetWorkingGroupProjectAdvanceParams) error {
-	_, err := q.db.Exec(ctx, setWorkingGroupProjectAdvance, arg.AdvanceStatus, arg.ID)
+func (q *Queries) SetWorkingGroupProjectAdvanceRequested(ctx context.Context, arg SetWorkingGroupProjectAdvanceRequestedParams) error {
+	_, err := q.db.Exec(ctx, setWorkingGroupProjectAdvanceRequested, arg.Requested, arg.ID)
 	return err
 }
 
-const setWorkingGroupProjectAdvanceAsked = `-- name: SetWorkingGroupProjectAdvanceAsked :exec
-UPDATE working_group_projects SET advance_status = 'asked', version = version + 1, updated_at = now()
-WHERE id = $1 AND advance_requested AND advance_status IS NULL
+const setWorkingGroupProjectAwarenessFile = `-- name: SetWorkingGroupProjectAwarenessFile :exec
+UPDATE working_group_projects SET awareness_file_id = $1, version = version + 1, updated_at = now() WHERE id = $2
 `
 
-func (q *Queries) SetWorkingGroupProjectAdvanceAsked(ctx context.Context, id uuid.UUID) error {
-	_, err := q.db.Exec(ctx, setWorkingGroupProjectAdvanceAsked, id)
+type SetWorkingGroupProjectAwarenessFileParams struct {
+	FileID *uuid.UUID
+	ID     uuid.UUID
+}
+
+func (q *Queries) SetWorkingGroupProjectAwarenessFile(ctx context.Context, arg SetWorkingGroupProjectAwarenessFileParams) error {
+	_, err := q.db.Exec(ctx, setWorkingGroupProjectAwarenessFile, arg.FileID, arg.ID)
+	return err
+}
+
+const setWorkingGroupProjectBudget = `-- name: SetWorkingGroupProjectBudget :exec
+UPDATE working_group_projects SET budget_source = $1, budget_group_id = $2, version = version + 1, updated_at = now() WHERE id = $3
+`
+
+type SetWorkingGroupProjectBudgetParams struct {
+	BudgetSource  string
+	BudgetGroupID *uuid.UUID
+	ID            uuid.UUID
+}
+
+func (q *Queries) SetWorkingGroupProjectBudget(ctx context.Context, arg SetWorkingGroupProjectBudgetParams) error {
+	_, err := q.db.Exec(ctx, setWorkingGroupProjectBudget, arg.BudgetSource, arg.BudgetGroupID, arg.ID)
 	return err
 }
 
@@ -4854,67 +6484,6 @@ func (q *Queries) SetWorkingGroupProjectOfferFile(ctx context.Context, arg SetWo
 	return err
 }
 
-const setWorkingGroupProjectPaidFrom = `-- name: SetWorkingGroupProjectPaidFrom :exec
-UPDATE working_group_projects SET paid_from = $1, version = version + 1, updated_at = now() WHERE id = $2
-`
-
-type SetWorkingGroupProjectPaidFromParams struct {
-	PaidFrom *string
-	ID       uuid.UUID
-}
-
-func (q *Queries) SetWorkingGroupProjectPaidFrom(ctx context.Context, arg SetWorkingGroupProjectPaidFromParams) error {
-	_, err := q.db.Exec(ctx, setWorkingGroupProjectPaidFrom, arg.PaidFrom, arg.ID)
-	return err
-}
-
-const setWorkingGroupProjectRequest = `-- name: SetWorkingGroupProjectRequest :exec
-UPDATE working_group_projects
-SET request_form = $1::text::jsonb, request_signature_file_id = COALESCE($2, request_signature_file_id),
-    request_signed_by = CASE WHEN $2 IS NOT NULL THEN $3 ELSE request_signed_by END,
-    paid_from = COALESCE(NULLIF($4::text, ''), paid_from),
-    version = version + 1, updated_at = now()
-WHERE id = $5
-`
-
-type SetWorkingGroupProjectRequestParams struct {
-	Form            string
-	SignatureFileID *uuid.UUID
-	SignedBy        *uuid.UUID
-	PaidFrom        string
-	ID              uuid.UUID
-}
-
-func (q *Queries) SetWorkingGroupProjectRequest(ctx context.Context, arg SetWorkingGroupProjectRequestParams) error {
-	_, err := q.db.Exec(ctx, setWorkingGroupProjectRequest,
-		arg.Form,
-		arg.SignatureFileID,
-		arg.SignedBy,
-		arg.PaidFrom,
-		arg.ID,
-	)
-	return err
-}
-
-const setWorkingGroupProjectRequestPDF = `-- name: SetWorkingGroupProjectRequestPDF :execrows
-UPDATE working_group_projects SET request_pdf_file_id = $1, wiref_request_sent_at = now(), version = version + 1, updated_at = now()
-WHERE id = $2 AND wiref_request_sent_at IS NULL
-`
-
-type SetWorkingGroupProjectRequestPDFParams struct {
-	PdfFileID *uuid.UUID
-	ID        uuid.UUID
-}
-
-// Records the delivery once: a project that already has a send time is left alone.
-func (q *Queries) SetWorkingGroupProjectRequestPDF(ctx context.Context, arg SetWorkingGroupProjectRequestPDFParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setWorkingGroupProjectRequestPDF, arg.PdfFileID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const setWorkingGroupProjectStatus = `-- name: SetWorkingGroupProjectStatus :exec
 UPDATE working_group_projects SET status = $1, version = version + 1, updated_at = now() WHERE id = $2
 `
@@ -4958,18 +6527,25 @@ func (q *Queries) SetWorkingGroupPurchaseAttachment(ctx context.Context, arg Set
 	return err
 }
 
-const setWorkingGroupPurchaseOrderInvoice = `-- name: SetWorkingGroupPurchaseOrderInvoice :exec
-UPDATE working_group_purchase_orders SET invoice_file_id = $1, version = version + 1, updated_at = now()
-WHERE id = $2
+const setWorkingGroupPurchaseInvoice = `-- name: SetWorkingGroupPurchaseInvoice :exec
+UPDATE working_group_purchases
+SET invoice_id = $1, receipt_amount = $2::text::numeric,
+    status = CASE WHEN how = 'central' THEN status ELSE 'bought' END,
+    bought_at = CASE WHEN how = 'central' THEN bought_at ELSE COALESCE(bought_at, now()) END,
+    version = version + 1, updated_at = now()
+WHERE id = $3
 `
 
-type SetWorkingGroupPurchaseOrderInvoiceParams struct {
-	FileID *uuid.UUID
-	ID     uuid.UUID
+type SetWorkingGroupPurchaseInvoiceParams struct {
+	InvoiceID *uuid.UUID
+	Amount    string
+	ID        uuid.UUID
 }
 
-func (q *Queries) SetWorkingGroupPurchaseOrderInvoice(ctx context.Context, arg SetWorkingGroupPurchaseOrderInvoiceParams) error {
-	_, err := q.db.Exec(ctx, setWorkingGroupPurchaseOrderInvoice, arg.FileID, arg.ID)
+// The invoice of a purchase and its share of the amount. What a member bought becomes bought; what the management
+// ordered keeps the state of its delivery.
+func (q *Queries) SetWorkingGroupPurchaseInvoice(ctx context.Context, arg SetWorkingGroupPurchaseInvoiceParams) error {
+	_, err := q.db.Exec(ctx, setWorkingGroupPurchaseInvoice, arg.InvoiceID, arg.Amount, arg.ID)
 	return err
 }
 
@@ -5087,6 +6663,35 @@ func (q *Queries) SetWorkingGroupTodoLink(ctx context.Context, arg SetWorkingGro
 	return result.RowsAffected(), nil
 }
 
+const settleWorkingGroupFormPurchases = `-- name: SettleWorkingGroupFormPurchases :many
+UPDATE working_group_purchases AS p
+SET status = 'refunded', refunded_at = now(), version = p.version + 1, updated_at = now()
+FROM working_group_form_invoices inv
+WHERE inv.id = p.invoice_id AND inv.form_id = $1 AND p.how <> 'central' AND p.status = 'bought'
+RETURNING p.id
+`
+
+// The money of a form arrived.
+func (q *Queries) SettleWorkingGroupFormPurchases(ctx context.Context, formID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, settleWorkingGroupFormPurchases, formID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const shareLockWorkingGroupBudgetPeriod = `-- name: ShareLockWorkingGroupBudgetPeriod :one
 SELECT id, closed_at FROM working_group_budget_periods WHERE id = $1 FOR SHARE
 `
@@ -5120,12 +6725,99 @@ func (q *Queries) StartWorkingGroupProjectPurchases(ctx context.Context, arg Sta
 	return err
 }
 
+const stopWorkingGroupProjectPurchases = `-- name: StopWorkingGroupProjectPurchases :many
+UPDATE working_group_purchases SET status = 'declined', declined_at = now(), decline_reason = $1, version = version + 1, updated_at = now()
+WHERE project_id = $2 AND status IN ('planned', 'wanted', 'returned', 'approved')
+RETURNING id
+`
+
+type StopWorkingGroupProjectPurchasesParams struct {
+	Reason    *string
+	ProjectID *uuid.UUID
+}
+
+// Purchases of a stopped project that nobody has bought yet are declined.
+func (q *Queries) StopWorkingGroupProjectPurchases(ctx context.Context, arg StopWorkingGroupProjectPurchasesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, stopWorkingGroupProjectPurchases, arg.Reason, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchWorkingGroupProject = `-- name: TouchWorkingGroupProject :exec
 UPDATE working_group_projects SET version = version + 1, updated_at = now() WHERE id = $1
 `
 
 func (q *Queries) TouchWorkingGroupProject(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, touchWorkingGroupProject, id)
+	return err
+}
+
+const unsignWorkingGroupForm = `-- name: UnsignWorkingGroupForm :exec
+UPDATE working_group_forms
+SET status = 'sign', recipient_signed_at = NULL, management_signed_at = NULL, signed_file_id = NULL, signatures = '[]', on_paper = false,
+    sent_at = NULL, sent_by_person_id = NULL, version = version + 1, updated_at = now()
+WHERE id = $1
+`
+
+// The form is filled in again and needs new signatures.
+func (q *Queries) UnsignWorkingGroupForm(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unsignWorkingGroupForm, id)
+	return err
+}
+
+const updateMachinePlan = `-- name: UpdateMachinePlan :exec
+UPDATE machine_maintenance_plans
+SET task = $1, every_days = $2, every_run_hours = $3, every_runs = $4,
+    steps = $5::text[], minutes = $6, part = $7, blocks_use = $8,
+    ahead_days = $9, assignee_person_id = $10, due_on = $11::date,
+    version = version + 1, updated_at = now()
+WHERE id = $12
+`
+
+type UpdateMachinePlanParams struct {
+	Task             string
+	EveryDays        *int32
+	EveryRunHours    *int32
+	EveryRuns        *int32
+	Steps            []string
+	Minutes          *int32
+	Part             *string
+	BlocksUse        bool
+	AheadDays        int32
+	AssigneePersonID *uuid.UUID
+	DueOn            pgtype.Date
+	ID               uuid.UUID
+}
+
+func (q *Queries) UpdateMachinePlan(ctx context.Context, arg UpdateMachinePlanParams) error {
+	_, err := q.db.Exec(ctx, updateMachinePlan,
+		arg.Task,
+		arg.EveryDays,
+		arg.EveryRunHours,
+		arg.EveryRuns,
+		arg.Steps,
+		arg.Minutes,
+		arg.Part,
+		arg.BlocksUse,
+		arg.AheadDays,
+		arg.AssigneePersonID,
+		arg.DueOn,
+		arg.ID,
+	)
 	return err
 }
 
@@ -5234,12 +6926,68 @@ func (q *Queries) UpdateWorkingGroupFinanceRules(ctx context.Context, arg Update
 	return result.RowsAffected(), nil
 }
 
+const updateWorkingGroupForm = `-- name: UpdateWorkingGroupForm :exec
+UPDATE working_group_forms
+SET title = $1, payee_name = $2, iban = $3, advance_amount = $4::text::numeric,
+    transfer_on = $5, status = 'sign', recipient_signed_at = NULL, management_signed_at = NULL, signed_file_id = NULL, signatures = '[]', on_paper = false,
+    sent_at = NULL, sent_by_person_id = NULL, version = version + 1, updated_at = now()
+WHERE id = $6
+`
+
+type UpdateWorkingGroupFormParams struct {
+	Title         string
+	PayeeName     *string
+	Iban          *string
+	AdvanceAmount *string
+	TransferOn    pgtype.Date
+	ID            uuid.UUID
+}
+
+// A changed form needs new signatures.
+func (q *Queries) UpdateWorkingGroupForm(ctx context.Context, arg UpdateWorkingGroupFormParams) error {
+	_, err := q.db.Exec(ctx, updateWorkingGroupForm,
+		arg.Title,
+		arg.PayeeName,
+		arg.Iban,
+		arg.AdvanceAmount,
+		arg.TransferOn,
+		arg.ID,
+	)
+	return err
+}
+
+const updateWorkingGroupFormInvoice = `-- name: UpdateWorkingGroupFormInvoice :execrows
+UPDATE working_group_form_invoices SET invoice_date = $1, amount = $2::text::numeric, original = $3
+WHERE id = $4 AND form_id = $5
+`
+
+type UpdateWorkingGroupFormInvoiceParams struct {
+	InvoiceDate pgtype.Date
+	Amount      string
+	Original    string
+	ID          uuid.UUID
+	FormID      uuid.UUID
+}
+
+func (q *Queries) UpdateWorkingGroupFormInvoice(ctx context.Context, arg UpdateWorkingGroupFormInvoiceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateWorkingGroupFormInvoice,
+		arg.InvoiceDate,
+		arg.Amount,
+		arg.Original,
+		arg.ID,
+		arg.FormID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const updateWorkingGroupProject = `-- name: UpdateWorkingGroupProject :exec
 UPDATE working_group_projects
-SET title = $1, goal = $2, benefit = $3, starts_on = $4, ends_on = $5,
-    people = $6, planned_income = $7::text::numeric, alcohol = $8,
-    advance_requested = $9, advance_amount = $10::text::numeric,
-    advance_status = CASE WHEN $9 THEN advance_status ELSE NULL END,
+SET title = $1, goal = $2, starts_on = $3, ends_on = $4,
+    people = $5, planned_income = $6::text::numeric, alcohol = $7,
+    advance_requested = $8, budget_source = $9, budget_group_id = $10,
     version = version + 1, updated_at = now()
 WHERE id = $11
 `
@@ -5247,14 +6995,14 @@ WHERE id = $11
 type UpdateWorkingGroupProjectParams struct {
 	Title            string
 	Goal             string
-	Benefit          string
 	StartsOn         pgtype.Date
 	EndsOn           pgtype.Date
 	People           int32
 	PlannedIncome    string
 	Alcohol          bool
 	AdvanceRequested bool
-	AdvanceAmount    *string
+	BudgetSource     string
+	BudgetGroupID    *uuid.UUID
 	ID               uuid.UUID
 }
 
@@ -5262,26 +7010,27 @@ func (q *Queries) UpdateWorkingGroupProject(ctx context.Context, arg UpdateWorki
 	_, err := q.db.Exec(ctx, updateWorkingGroupProject,
 		arg.Title,
 		arg.Goal,
-		arg.Benefit,
 		arg.StartsOn,
 		arg.EndsOn,
 		arg.People,
 		arg.PlannedIncome,
 		arg.Alcohol,
 		arg.AdvanceRequested,
-		arg.AdvanceAmount,
+		arg.BudgetSource,
+		arg.BudgetGroupID,
 		arg.ID,
 	)
 	return err
 }
 
 const updateWorkingGroupProjectItem = `-- name: UpdateWorkingGroupProjectItem :exec
-UPDATE working_group_project_items SET text = $1, planned_amount = $2::text::numeric,
-    link = $3, note = $4 WHERE id = $5
+UPDATE working_group_project_items SET text = $1, quantity = $2, planned_amount = $3::text::numeric,
+    link = $4, note = $5 WHERE id = $6
 `
 
 type UpdateWorkingGroupProjectItemParams struct {
 	Text          string
+	Quantity      int32
 	PlannedAmount string
 	Link          *string
 	Note          *string
@@ -5291,6 +7040,7 @@ type UpdateWorkingGroupProjectItemParams struct {
 func (q *Queries) UpdateWorkingGroupProjectItem(ctx context.Context, arg UpdateWorkingGroupProjectItemParams) error {
 	_, err := q.db.Exec(ctx, updateWorkingGroupProjectItem,
 		arg.Text,
+		arg.Quantity,
 		arg.PlannedAmount,
 		arg.Link,
 		arg.Note,
@@ -5317,28 +7067,60 @@ func (q *Queries) UpdateWorkingGroupProjectRequest(ctx context.Context, arg Upda
 	return result.RowsAffected(), nil
 }
 
+const updateWorkingGroupPurchase = `-- name: UpdateWorkingGroupPurchase :exec
+UPDATE working_group_purchases
+SET item = $1, link = $2, quantity = $3, unit_price = $4::text::numeric,
+    how = $5, status = $6, decline_reason = NULL, declined_at = NULL,
+    approved_at = CASE WHEN $6 = 'approved' THEN approved_at END, version = version + 1, updated_at = now()
+WHERE id = $7
+`
+
+type UpdateWorkingGroupPurchaseParams struct {
+	Item      string
+	Link      *string
+	Quantity  int32
+	UnitPrice string
+	How       string
+	Status    string
+	ID        uuid.UUID
+}
+
+func (q *Queries) UpdateWorkingGroupPurchase(ctx context.Context, arg UpdateWorkingGroupPurchaseParams) error {
+	_, err := q.db.Exec(ctx, updateWorkingGroupPurchase,
+		arg.Item,
+		arg.Link,
+		arg.Quantity,
+		arg.UnitPrice,
+		arg.How,
+		arg.Status,
+		arg.ID,
+	)
+	return err
+}
+
 const updateWorkingGroupRequestDefaults = `-- name: UpdateWorkingGroupRequestDefaults :exec
 UPDATE working_group_finance_rules
-SET request_unit_kind = $1, request_unit_name = $2, request_add_group_name = $3,
-    request_responsible_person_id = $4, request_place = $5
+SET request_unit_kind = $1, request_unit_name = $2,
+    request_responsible_person_id = $3, request_place = $4,
+    awareness_email = $5
 WHERE singleton
 `
 
 type UpdateWorkingGroupRequestDefaultsParams struct {
 	UnitKind            string
 	UnitName            string
-	AddGroupName        bool
 	ResponsiblePersonID *uuid.UUID
 	Place               string
+	AwarenessEmail      string
 }
 
 func (q *Queries) UpdateWorkingGroupRequestDefaults(ctx context.Context, arg UpdateWorkingGroupRequestDefaultsParams) error {
 	_, err := q.db.Exec(ctx, updateWorkingGroupRequestDefaults,
 		arg.UnitKind,
 		arg.UnitName,
-		arg.AddGroupName,
 		arg.ResponsiblePersonID,
 		arg.Place,
+		arg.AwarenessEmail,
 	)
 	return err
 }
@@ -5351,27 +7133,19 @@ SET title = $1,
     column_id = $4,
     repeat_every_days = $5::integer,
     machine_id = $6::uuid,
-    repeat_every_run_hours = $7::integer,
-    repeat_every_runs = $8::integer,
-    usage_since = $9::timestamptz,
-    usage_reached = $10::text,
     version = version + 1,
     updated_at = now()
-WHERE id = $11
+WHERE id = $7
 `
 
 type UpdateWorkingGroupTodoParams struct {
-	Title               string
-	AssigneePersonID    *uuid.UUID
-	DueOn               pgtype.Date
-	ColumnID            uuid.UUID
-	RepeatEveryDays     *int32
-	MachineID           *uuid.UUID
-	RepeatEveryRunHours *int32
-	RepeatEveryRuns     *int32
-	UsageSince          pgtype.Timestamptz
-	UsageReached        *string
-	ID                  uuid.UUID
+	Title            string
+	AssigneePersonID *uuid.UUID
+	DueOn            pgtype.Date
+	ColumnID         *uuid.UUID
+	RepeatEveryDays  *int32
+	MachineID        *uuid.UUID
+	ID               uuid.UUID
 }
 
 func (q *Queries) UpdateWorkingGroupTodo(ctx context.Context, arg UpdateWorkingGroupTodoParams) (int64, error) {
@@ -5382,10 +7156,6 @@ func (q *Queries) UpdateWorkingGroupTodo(ctx context.Context, arg UpdateWorkingG
 		arg.ColumnID,
 		arg.RepeatEveryDays,
 		arg.MachineID,
-		arg.RepeatEveryRunHours,
-		arg.RepeatEveryRuns,
-		arg.UsageSince,
-		arg.UsageReached,
 		arg.ID,
 	)
 	if err != nil {
@@ -5411,25 +7181,19 @@ func (q *Queries) UpsertWorkingGroupBudgetShare(ctx context.Context, arg UpsertW
 	return err
 }
 
-const upsertWorkingGroupFinanceSignature = `-- name: UpsertWorkingGroupFinanceSignature :one
-WITH old AS (SELECT s.file_id FROM working_group_finance_signatures s WHERE s.person_id = $1),
-     up AS (
-         INSERT INTO working_group_finance_signatures (person_id, file_id) VALUES ($1, $2)
-         ON CONFLICT (person_id) DO UPDATE SET file_id = EXCLUDED.file_id, updated_at = now() RETURNING 1)
-SELECT (SELECT old.file_id FROM old LIMIT 1)::uuid AS replaced_file_id FROM up
+const upsertWorkingGroupFormTemplate = `-- name: UpsertWorkingGroupFormTemplate :exec
+INSERT INTO working_group_form_templates (kind, file_id) VALUES ($1, $2)
+ON CONFLICT (kind) DO UPDATE SET file_id = EXCLUDED.file_id, updated_at = now()
 `
 
-type UpsertWorkingGroupFinanceSignatureParams struct {
-	PersonID uuid.UUID
-	FileID   uuid.UUID
+type UpsertWorkingGroupFormTemplateParams struct {
+	Kind   string
+	FileID uuid.UUID
 }
 
-// Returns the replaced file, if any.
-func (q *Queries) UpsertWorkingGroupFinanceSignature(ctx context.Context, arg UpsertWorkingGroupFinanceSignatureParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, upsertWorkingGroupFinanceSignature, arg.PersonID, arg.FileID)
-	var replaced_file_id uuid.UUID
-	err := row.Scan(&replaced_file_id)
-	return replaced_file_id, err
+func (q *Queries) UpsertWorkingGroupFormTemplate(ctx context.Context, arg UpsertWorkingGroupFormTemplateParams) error {
+	_, err := q.db.Exec(ctx, upsertWorkingGroupFormTemplate, arg.Kind, arg.FileID)
+	return err
 }
 
 const workingGroupBookedAheadTotal = `-- name: WorkingGroupBookedAheadTotal :one
@@ -5441,6 +7205,17 @@ func (q *Queries) WorkingGroupBookedAheadTotal(ctx context.Context) (string, err
 	var column_1 string
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const workingGroupExists = `-- name: WorkingGroupExists :one
+SELECT EXISTS (SELECT 1 FROM working_groups WHERE id = $1)
+`
+
+func (q *Queries) WorkingGroupExists(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, workingGroupExists, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const workingGroupMovementHasIncome = `-- name: WorkingGroupMovementHasIncome :one
@@ -5488,6 +7263,21 @@ func (q *Queries) WorkingGroupPeriodHasBookedAhead(ctx context.Context, periodID
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const workingGroupProjectCostsSomething = `-- name: WorkingGroupProjectCostsSomething :one
+SELECT (EXISTS (SELECT 1 FROM working_group_purchases p WHERE p.project_id = $1
+                AND p.status IN ('ordered', 'received', 'bought', 'refunded'))
+     OR EXISTS (SELECT 1 FROM working_group_forms f WHERE f.project_id = $1
+                AND f.kind <> 'project_request' AND f.status IN ('sent', 'done')))::boolean
+`
+
+// Whether something was bought for a project or an advance was paid out: its records have to stay.
+func (q *Queries) WorkingGroupProjectCostsSomething(ctx context.Context, projectID *uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, workingGroupProjectCostsSomething, projectID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const workingGroupProjectHasPurchasesInClosedPeriod = `-- name: WorkingGroupProjectHasPurchasesInClosedPeriod :one

@@ -261,12 +261,18 @@ SELECT
         + (SELECT count(*) FROM working_group_notes WHERE author_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM machines WHERE condition_changed_by = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_places WHERE status_changed_by = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM working_group_status_changes WHERE changed_by_person_id = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM machine_maintenance_plans
+            WHERE assignee_person_id = ANY(($1::text[])::uuid[]) OR working_by_person_id = ANY(($1::text[])::uuid[])
+               OR created_by_person_id = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM machine_maintenance_records WHERE done_by_person_id = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM machine_hour_readings WHERE read_by_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_purchases WHERE requester_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_projects WHERE requester_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_income WHERE created_by_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_project_history WHERE actor_person_id = ANY(($1::text[])::uuid[]))
-        + (SELECT count(*) FROM working_group_projects WHERE request_signed_by = ANY(($1::text[])::uuid[]))
-        + (SELECT count(*) FROM working_group_finance_signatures WHERE person_id = ANY(($1::text[])::uuid[]))
+        + (SELECT count(*) FROM working_group_forms
+            WHERE created_by_person_id = ANY(($1::text[])::uuid[]) OR sent_by_person_id = ANY(($1::text[])::uuid[]) OR payee_person_id = ANY(($1::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_finance_rules WHERE request_responsible_person_id = ANY(($1::text[])::uuid[])))::bigint AS working_group_tasks,
     (SELECT count(*) FROM inbox_recipients WHERE account_id = ANY(($2::text[])::uuid[]))::bigint AS notifications,
     ((SELECT count(*) FROM privacy_retention_holds WHERE subject_person_id = ANY(($1::text[])::uuid[]))
@@ -381,6 +387,8 @@ WHERE (
            ELSE 'outdated'
        END) = ANY($5::text[])
    )
+  AND (NOT $6::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
 `
 
 type CountPeopleParams struct {
@@ -389,6 +397,7 @@ type CountPeopleParams struct {
 	RoleIds              []string
 	AccountStatuses      []string
 	LaborordnungStatuses []string
+	CheckedIn            bool
 }
 
 func (q *Queries) CountPeople(ctx context.Context, arg CountPeopleParams) (int64, error) {
@@ -398,6 +407,7 @@ func (q *Queries) CountPeople(ctx context.Context, arg CountPeopleParams) (int64
 		arg.RoleIds,
 		arg.AccountStatuses,
 		arg.LaborordnungStatuses,
+		arg.CheckedIn,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -878,6 +888,54 @@ func (q *Queries) DeleteUpcomingOpenDayAssignments(ctx context.Context, arg Dele
 	return items, nil
 }
 
+const describePeople = `-- name: DescribePeople :many
+SELECT p.id, btrim(p.first_name || ' ' || p.last_name)::text AS display_name, p.email,
+       (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
+       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
+           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
+       ))::boolean AS shares_name,
+       v.checked_in_at
+FROM people p LEFT JOIN visits v ON v.person_id = p.id AND v.status = 'checked_in'
+WHERE p.id = ANY(($1::text[])::uuid[])
+`
+
+type DescribePeopleRow struct {
+	ID              uuid.UUID
+	DisplayName     string
+	Email           *string
+	HasProfileImage bool
+	SharesName      bool
+	CheckedInAt     pgtype.Timestamptz
+}
+
+// What tells people apart: who is here, and who has the same name as somebody else.
+func (q *Queries) DescribePeople(ctx context.Context, personIds []string) ([]DescribePeopleRow, error) {
+	rows, err := q.db.Query(ctx, describePeople, personIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DescribePeopleRow{}
+	for rows.Next() {
+		var i DescribePeopleRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayName,
+			&i.Email,
+			&i.HasProfileImage,
+			&i.SharesName,
+			&i.CheckedInAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const enablePeopleMergeMode = `-- name: EnablePeopleMergeMode :exec
 SELECT set_config('makerspace.people_merge', 'on', true)
 `
@@ -885,6 +943,23 @@ SELECT set_config('makerspace.people_merge', 'on', true)
 // Transaction-local: lets the history guards accept re-pointed person/account references (migration 00077).
 func (q *Queries) EnablePeopleMergeMode(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, enablePeopleMergeMode)
+	return err
+}
+
+const forgetPersonBankAccounts = `-- name: ForgetPersonBankAccounts :exec
+WITH theirs AS (
+    SELECT f.id, f.signed_file_id FROM working_group_forms f WHERE f.payee_person_id = $1 AND f.iban IS NOT NULL
+), cleared AS (
+    UPDATE working_group_forms AS f SET iban = NULL, signed_file_id = NULL WHERE f.id IN (SELECT theirs.id FROM theirs)
+), deleted AS (
+    DELETE FROM files AS fi WHERE fi.id IN (SELECT theirs.signed_file_id FROM theirs) RETURNING fi.storage_key
+)
+INSERT INTO file_blob_deletions (storage_key) SELECT storage_key FROM deleted
+`
+
+// Before a person is deleted: the account numbers on their unfinished forms and the signed copies that show them.
+func (q *Queries) ForgetPersonBankAccounts(ctx context.Context, personID *uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetPersonBankAccounts, personID)
 	return err
 }
 
@@ -974,6 +1049,34 @@ func (q *Queries) GetPerson(ctx context.Context, id uuid.UUID) (Person, error) {
 		&i.MemberSince,
 		&i.LastVisitOn,
 	)
+	return i, err
+}
+
+const getPersonAffiliations = `-- name: GetPersonAffiliations :one
+SELECT p.last_visit_on,
+    COALESCE((
+        SELECT array_agg(g.name ORDER BY lower(g.name), g.id)
+        FROM working_group_members m JOIN working_groups g ON g.id = m.group_id WHERE m.person_id = p.id
+    ), '{}')::text[] AS working_groups,
+    COALESCE((
+        SELECT array_agg(o.name ORDER BY lower(o.name), o.id)
+        FROM organization_members m JOIN organizations o ON o.id = m.organization_id
+        WHERE m.person_id = p.id AND o.active
+    ), '{}')::text[] AS organizations
+FROM people p WHERE p.id = $1
+`
+
+type GetPersonAffiliationsRow struct {
+	LastVisitOn   pgtype.Date
+	WorkingGroups []string
+	Organizations []string
+}
+
+// What ties a person to the makerspace: the day of their last completed visit, working groups and active organizations.
+func (q *Queries) GetPersonAffiliations(ctx context.Context, id uuid.UUID) (GetPersonAffiliationsRow, error) {
+	row := q.db.QueryRow(ctx, getPersonAffiliations, id)
+	var i GetPersonAffiliationsRow
+	err := row.Scan(&i.LastVisitOn, &i.WorkingGroups, &i.Organizations)
 	return i, err
 }
 
@@ -1401,20 +1504,22 @@ WHERE (
        COALESCE(cardinality($5::text[]), 0) = 0
        OR laborordnung_status.status = ANY($5::text[])
    )
+  AND (NOT $6::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
 ORDER BY
-  CASE WHEN $6::text = 'contact' AND NOT $7::boolean THEN lower(COALESCE(p.email, p.phone)) END ASC,
-  CASE WHEN $6::text = 'contact' AND $7::boolean THEN lower(COALESCE(p.email, p.phone)) END DESC,
-  CASE WHEN $6::text = 'roles' AND NOT $7::boolean THEN role_names.names END ASC NULLS FIRST,
-  CASE WHEN $6::text = 'roles' AND $7::boolean THEN role_names.names END DESC NULLS LAST,
-  CASE WHEN $6::text = 'labRules' AND NOT $7::boolean THEN
+  CASE WHEN $7::text = 'contact' AND NOT $8::boolean THEN lower(COALESCE(p.email, p.phone)) END ASC,
+  CASE WHEN $7::text = 'contact' AND $8::boolean THEN lower(COALESCE(p.email, p.phone)) END DESC,
+  CASE WHEN $7::text = 'roles' AND NOT $8::boolean THEN role_names.names END ASC NULLS FIRST,
+  CASE WHEN $7::text = 'roles' AND $8::boolean THEN role_names.names END DESC NULLS LAST,
+  CASE WHEN $7::text = 'labRules' AND NOT $8::boolean THEN
       array_position(ARRAY['outdated', 'current', 'no_published_version', 'not_required'], laborordnung_status.status) END ASC,
-  CASE WHEN $6::text = 'labRules' AND $7::boolean THEN
+  CASE WHEN $7::text = 'labRules' AND $8::boolean THEN
       array_position(ARRAY['outdated', 'current', 'no_published_version', 'not_required'], laborordnung_status.status) END DESC,
-  CASE WHEN $6::text = 'name' AND $7::boolean THEN lower(p.last_name) END DESC,
-  CASE WHEN $6::text = 'name' AND $7::boolean THEN lower(p.first_name) END DESC,
-  CASE WHEN $6::text = 'name' AND $7::boolean THEN p.id END DESC,
+  CASE WHEN $7::text = 'name' AND $8::boolean THEN lower(p.last_name) END DESC,
+  CASE WHEN $7::text = 'name' AND $8::boolean THEN lower(p.first_name) END DESC,
+  CASE WHEN $7::text = 'name' AND $8::boolean THEN p.id END DESC,
   lower(p.last_name), lower(p.first_name), p.id
-LIMIT $9 OFFSET $8
+LIMIT $10 OFFSET $9
 `
 
 type ListPeopleParams struct {
@@ -1423,6 +1528,7 @@ type ListPeopleParams struct {
 	RoleIds              []string
 	AccountStatuses      []string
 	LaborordnungStatuses []string
+	CheckedIn            bool
 	Sort                 string
 	Descending           bool
 	PageOffset           int32
@@ -1438,6 +1544,7 @@ func (q *Queries) ListPeople(ctx context.Context, arg ListPeopleParams) ([]Perso
 		arg.RoleIds,
 		arg.AccountStatuses,
 		arg.LaborordnungStatuses,
+		arg.CheckedIn,
 		arg.Sort,
 		arg.Descending,
 		arg.PageOffset,
@@ -1603,31 +1710,6 @@ func (q *Queries) ListPersonRolesByPeople(ctx context.Context, personIds []strin
 	return items, nil
 }
 
-const listPersonSignatureFiles = `-- name: ListPersonSignatureFiles :many
-SELECT file_id::uuid AS file_id FROM working_group_finance_signatures WHERE person_id = ANY(($1::text[])::uuid[])
-`
-
-// The saved finance signatures of the people; their files are deleted after a merge or a deletion.
-func (q *Queries) ListPersonSignatureFiles(ctx context.Context, ids []string) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listPersonSignatureFiles, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var file_id uuid.UUID
-		if err := rows.Scan(&file_id); err != nil {
-			return nil, err
-		}
-		items = append(items, file_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listProfileImageRequirements = `-- name: ListProfileImageRequirements :many
 SELECT p.id AS person_id, COALESCE(bool_or(r.profile_image_required), false)::boolean AS required
 FROM people p
@@ -1686,32 +1768,6 @@ func (q *Queries) ListRoleOptions(ctx context.Context) ([]ListRoleOptionsRow, er
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listUnreferencedSignatureFiles = `-- name: ListUnreferencedSignatureFiles :many
-SELECT f::uuid AS file_id FROM unnest(($1::text[])::uuid[]) AS f
-WHERE NOT EXISTS (SELECT 1 FROM working_group_finance_signatures s WHERE s.file_id = f)
-`
-
-// Of the given files, those no saved signature refers to any more.
-func (q *Queries) ListUnreferencedSignatureFiles(ctx context.Context, ids []string) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listUnreferencedSignatureFiles, ids)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []uuid.UUID{}
-	for rows.Next() {
-		var file_id uuid.UUID
-		if err := rows.Scan(&file_id); err != nil {
-			return nil, err
-		}
-		items = append(items, file_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1968,6 +2024,23 @@ func (q *Queries) MoveMergeOrganizationMembers(ctx context.Context, arg MoveMerg
 	return result.RowsAffected(), nil
 }
 
+const moveMergeRoomAccess = `-- name: MoveMergeRoomAccess :execrows
+UPDATE room_access_entries SET person_id = $1 WHERE person_id = $2
+`
+
+type MoveMergeRoomAccessParams struct {
+	TargetPersonID uuid.UUID
+	SourcePersonID uuid.UUID
+}
+
+func (q *Queries) MoveMergeRoomAccess(ctx context.Context, arg MoveMergeRoomAccessParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveMergeRoomAccess, arg.TargetPersonID, arg.SourcePersonID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const moveMergeSecondFactors = `-- name: MoveMergeSecondFactors :one
 WITH totp AS (
     UPDATE mfa_totp_credentials SET account_id = $1::uuid
@@ -2074,6 +2147,23 @@ WITH tickets_moved AS (
 ), place_status_moved AS (
     UPDATE working_group_places AS pl SET status_changed_by = $2::uuid
     WHERE pl.status_changed_by = $1 RETURNING 1
+), status_changes_moved AS (
+    UPDATE working_group_status_changes AS sc SET changed_by_person_id = $2::uuid
+    WHERE sc.changed_by_person_id = $1 RETURNING 1
+), plans_moved AS (
+    UPDATE machine_maintenance_plans AS mp SET
+        assignee_person_id = CASE WHEN mp.assignee_person_id = $1 THEN $2::uuid ELSE mp.assignee_person_id END,
+        working_by_person_id = CASE WHEN mp.working_by_person_id = $1 THEN $2::uuid ELSE mp.working_by_person_id END,
+        created_by_person_id = CASE WHEN mp.created_by_person_id = $1 THEN $2::uuid ELSE mp.created_by_person_id END
+    WHERE mp.assignee_person_id = $1 OR mp.working_by_person_id = $1
+       OR mp.created_by_person_id = $1
+    RETURNING 1
+), records_moved AS (
+    UPDATE machine_maintenance_records AS mr SET done_by_person_id = $2::uuid
+    WHERE mr.done_by_person_id = $1 RETURNING 1
+), readings_moved AS (
+    UPDATE machine_hour_readings AS hr SET read_by_person_id = $2::uuid
+    WHERE hr.read_by_person_id = $1 RETURNING 1
 ), purchases_moved AS (
     UPDATE working_group_purchases AS pu SET requester_person_id = $2::uuid
     WHERE pu.requester_person_id = $1 RETURNING 1
@@ -2083,26 +2173,27 @@ WITH tickets_moved AS (
 ), income_moved AS (
     UPDATE working_group_income AS inc SET created_by_person_id = $2::uuid
     WHERE inc.created_by_person_id = $1 RETURNING 1
-), signed_moved AS (
-    UPDATE working_group_projects AS sp SET request_signed_by = $2::uuid
-    WHERE sp.request_signed_by = $1 RETURNING 1
+), forms_moved AS (
+    UPDATE working_group_forms AS fo SET
+        created_by_person_id = CASE WHEN fo.created_by_person_id = $1 THEN $2::uuid ELSE fo.created_by_person_id END,
+        sent_by_person_id = CASE WHEN fo.sent_by_person_id = $1 THEN $2::uuid ELSE fo.sent_by_person_id END,
+        payee_person_id = CASE WHEN fo.payee_person_id = $1 THEN $2::uuid ELSE fo.payee_person_id END
+    WHERE $1 IN (fo.created_by_person_id, fo.sent_by_person_id, fo.payee_person_id) RETURNING 1
 ), project_history_moved AS (
     UPDATE working_group_project_history AS ph SET actor_person_id = $2::uuid
     WHERE ph.actor_person_id = $1 RETURNING 1
 ), finance_rules_moved AS (
     UPDATE working_group_finance_rules AS fr SET request_responsible_person_id = $2::uuid
     WHERE fr.request_responsible_person_id = $1 RETURNING 1
-), signatures_moved AS (
-    UPDATE working_group_finance_signatures AS sg SET person_id = $2::uuid
-    WHERE sg.person_id = $1
-      AND NOT EXISTS (SELECT 1 FROM working_group_finance_signatures tsig WHERE tsig.person_id = $2::uuid) RETURNING 1
 )
 SELECT ((SELECT count(*) FROM tickets_moved) + (SELECT count(*) FROM followers_moved)
       + (SELECT count(*) FROM todos_moved) + (SELECT count(*) FROM comments_moved)
       + (SELECT count(*) FROM notes_moved) + (SELECT count(*) FROM machine_status_moved)
       + (SELECT count(*) FROM place_status_moved) + (SELECT count(*) FROM purchases_moved)
-      + (SELECT count(*) FROM projects_moved) + (SELECT count(*) FROM income_moved) + (SELECT count(*) FROM signed_moved) + (SELECT count(*) FROM project_history_moved)
-      + (SELECT count(*) FROM finance_rules_moved) + (SELECT count(*) FROM signatures_moved))::bigint AS moved
+      + (SELECT count(*) FROM status_changes_moved) + (SELECT count(*) FROM plans_moved)
+      + (SELECT count(*) FROM records_moved) + (SELECT count(*) FROM readings_moved)
+      + (SELECT count(*) FROM projects_moved) + (SELECT count(*) FROM income_moved) + (SELECT count(*) FROM forms_moved) + (SELECT count(*) FROM project_history_moved)
+      + (SELECT count(*) FROM finance_rules_moved))::bigint AS moved
 `
 
 type MoveMergeWorkingGroupTasksParams struct {
@@ -2110,7 +2201,7 @@ type MoveMergeWorkingGroupTasksParams struct {
 	TargetPersonID uuid.UUID
 }
 
-// Moves the source's tickets, assignments, follows, to-dos, comments, pinboard notes, status notes and purchases to the target;
+// Moves the source's tickets, assignments, follows, to-dos, comments, pinboard notes, status notes, machine maintenance and purchases to the target;
 // returns how many rows moved.
 func (q *Queries) MoveMergeWorkingGroupTasks(ctx context.Context, arg MoveMergeWorkingGroupTasksParams) (int64, error) {
 	row := q.db.QueryRow(ctx, moveMergeWorkingGroupTasks, arg.SourcePersonID, arg.TargetPersonID)
@@ -2318,7 +2409,7 @@ WITH c01 AS (
     UPDATE role_pricing_groups SET updated_by_account_id = $1::uuid
     WHERE updated_by_account_id = $2::uuid RETURNING 1
 ), c35 AS (
-    UPDATE signage_assets SET created_by_account_id = $1::uuid
+    UPDATE media_items SET created_by_account_id = $1::uuid
     WHERE created_by_account_id = $2::uuid RETURNING 1
 ), c36 AS (
     UPDATE signage_announcements SET created_by_account_id = $1::uuid
@@ -2397,6 +2488,12 @@ WITH c01 AS (
 ), c61 AS (
     UPDATE event_invitations SET invited_by_account_id = $1::uuid
     WHERE invited_by_account_id = $2::uuid RETURNING 1
+), c62 AS (
+    UPDATE room_access_entries SET recorded_by_account_id = $1::uuid
+    WHERE recorded_by_account_id = $2::uuid RETURNING 1
+), c63 AS (
+    UPDATE organization_kind_pricing_groups SET updated_by_account_id = $1::uuid
+    WHERE updated_by_account_id = $2::uuid RETURNING 1
 )
 SELECT (
     (SELECT count(*) FROM c01) + (SELECT count(*) FROM c02) + (SELECT count(*) FROM c03) + (SELECT count(*) FROM c04)
@@ -2414,7 +2511,7 @@ SELECT (
     + (SELECT count(*) FROM c49) + (SELECT count(*) FROM c50) + (SELECT count(*) FROM c51) + (SELECT count(*) FROM c52)
     + (SELECT count(*) FROM c53) + (SELECT count(*) FROM c54) + (SELECT count(*) FROM c55) + (SELECT count(*) FROM c56)
     + (SELECT count(*) FROM c57) + (SELECT count(*) FROM c58) + (SELECT count(*) FROM c59) + (SELECT count(*) FROM c60)
-    + (SELECT count(*) FROM c61)
+    + (SELECT count(*) FROM c61) + (SELECT count(*) FROM c62) + (SELECT count(*) FROM c63)
 )::bigint AS moved
 `
 

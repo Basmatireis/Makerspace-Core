@@ -20,14 +20,17 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CompetencyCategory, Training } from '../../api/generated/models';
 import { deleteCompetencyCategory, deleteTraining } from '../../api/generated/trainings/trainings';
 import { ApiError } from '../../api/http-client';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
-import { SettingsLoading, SettingsPageLayout } from '../settings/SettingsPageLayout';
+import { SettingsPageLayout } from '../settings/SettingsPageLayout';
 import { SettingsTabs } from '../settings/SettingsTabs';
 import { processesQuery } from '../machinelogbook/queries';
 import { CategoryFormModal, TrainingFormModal } from './CatalogFormModals';
+import { CompetencyIconView } from './CompetencyIconView';
+import { suggestedLook } from './competencyLook';
 import { competencyCategoriesOptions, trainingKeys, trainingsOptions } from './queries';
 
 /** Settings → Trainings & competencies: the trainings people are recorded for and the public categories they feed. */
@@ -74,7 +77,7 @@ function TrainingsPanel() {
     },
   });
 
-  if (trainings.isPending || categories.isPending) return <SettingsLoading label="Loading trainings" />;
+  if (trainings.isPending || categories.isPending) return <LoadingSkeleton kind="table" label="Loading trainings" />;
   if (trainings.isError || categories.isError)
     return <ErrorState title="Trainings unavailable" message="Reload the page to try again." />;
   const categoryNames = new Map(categories.data.items.map((category) => [category.id, category.name]));
@@ -93,6 +96,7 @@ function TrainingsPanel() {
       <DataTable rows={rows} headers={headers}>
         {({ rows: tableRows, headers: tableHeaders, getHeaderProps, getRowProps, getTableProps }) => (
           <TableContainer
+            className="list-table"
             title="Trainings"
             description="People's training status is set on their person page. Deactivate trainings that are no longer given."
           >
@@ -123,7 +127,7 @@ function TrainingsPanel() {
                   const training = byId.get(row.id)!;
                   return (
                     <TableRow {...getRowProps({ row })} key={row.id}>
-                      <TableCell>{training.name}</TableCell>
+                      <TableCell className="list-name">{training.name}</TableCell>
                       <TableCell>
                         <div className="competency-tags">
                           {training.competencyIds.map((id) => (
@@ -202,7 +206,7 @@ function CategoriesPanel() {
     },
   });
 
-  if (categories.isPending) return <SettingsLoading label="Loading competencies" />;
+  if (categories.isPending) return <LoadingSkeleton kind="table" label="Loading competencies" />;
   if (categories.isError)
     return <ErrorState title="Competencies unavailable" message="Reload the page to try again." />;
   const headers = [
@@ -221,6 +225,7 @@ function CategoriesPanel() {
       <DataTable rows={rows} headers={headers}>
         {({ rows: tableRows, headers: tableHeaders, getHeaderProps, getRowProps, getTableProps }) => (
           <TableContainer
+            className="list-table"
             title="Competencies"
             description="What open days publicly offer, derived from the trainings of assigned supervisors. Never shows who trains."
           >
@@ -251,7 +256,15 @@ function CategoriesPanel() {
                   const category = byId.get(row.id)!;
                   return (
                     <TableRow {...getRowProps({ row })} key={row.id}>
-                      <TableCell>{category.name}</TableCell>
+                      <TableCell className="list-name">
+                        <span className="competency-name">
+                          <CompetencyIconView
+                            icon={category.websiteIcon ?? suggestedLook(category.name).icon}
+                            size={20}
+                          />
+                          {category.name}
+                        </span>
+                      </TableCell>
                       <TableCell>{category.sortOrder}</TableCell>
                       <TableCell>{category.showOnWebsite ? 'Shown' : 'Hidden'}</TableCell>
                       <TableCell>{category.trainingCount}</TableCell>

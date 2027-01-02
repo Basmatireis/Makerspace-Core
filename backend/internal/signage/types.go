@@ -178,6 +178,7 @@ const (
 	WidgetCalendar     WidgetType = "calendar"
 	WidgetTimelapse    WidgetType = "timelapse"
 	WidgetPoster       WidgetType = "poster"
+	WidgetWorkshop     WidgetType = "workshop"
 )
 
 // ClockMode is what a clock widget shows.
@@ -232,6 +233,15 @@ const (
 	PosterScenePhotos    PosterSceneKind = "photos"
 	PosterSceneCalendar  PosterSceneKind = "calendar"
 	PosterSceneTimelapse PosterSceneKind = "timelapse"
+)
+
+// WorkshopDrawing is the line drawing of a printer on a workshop screen.
+type WorkshopDrawing string
+
+const (
+	WorkshopDrawingX1C     WorkshopDrawing = "x1c"
+	WorkshopDrawingH2D     WorkshopDrawing = "h2d"
+	WorkshopDrawingPrinter WorkshopDrawing = "printer"
 )
 
 // PosterDrawing is one of the animated machine drawings of a poster.
@@ -326,8 +336,6 @@ type ReferenceKind string
 const (
 	ReferenceScene        ReferenceKind = "scene"
 	ReferenceAnnouncement ReferenceKind = "announcement"
-	// ReferenceTemplate is an announcement template that uses an image asset as its default image.
-	ReferenceTemplate ReferenceKind = "template"
 	// ReferenceRule is a rule of a display; the reference id is the display's.
 	ReferenceRule ReferenceKind = "rule"
 	// ReferenceDisplay is a display's default scene list; the reference id is the display's.

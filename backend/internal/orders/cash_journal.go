@@ -412,14 +412,6 @@ func (s *Service) CashJournal(ctx context.Context, p authorization.Principal, qu
 	if err != nil {
 		return result, err
 	}
-	if span.to == nil && s.budget != nil && p.Has(authorization.WorkingGroupFinancesManage) {
-		ahead, e := s.budget.BookedAhead(ctx, nil)
-		if e != nil {
-			return result, e
-		}
-		text := ahead.StringFixed(2)
-		result.Register.BookedAhead = &text
-	}
 	withdrawals := []uuid.UUID{}
 	for _, item := range result.Items {
 		if item.Kind == JournalWithdrawal {

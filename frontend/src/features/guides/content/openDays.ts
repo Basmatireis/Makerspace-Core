@@ -34,7 +34,7 @@ export const openDaysGuides: GuideDefinition[] = [
       {
         id: 'semester',
         title: 'Your semester minimum',
-        body: 'Every supervisor and trainee staffs a minimum number of open days per semester. The bar at the bottom of Next up counts yours.',
+        body: 'Every supervisor and trainee staffs a minimum number of open days per semester. The fields count yours: filled for a day you staffed, striped for one you signed up for.',
         target: '[data-guide="dashboard-semester"]',
         placement: 'bottom',
         highlight: 'element',
@@ -43,8 +43,8 @@ export const openDaysGuides: GuideDefinition[] = [
       {
         id: 'coming-up',
         title: 'Coming up',
-        body: 'Your next open day and what comes after it are listed here, in date order. The door icon lets you leave an open day.',
-        target: '[data-guide="dashboard-coming-up"]',
+        body: 'Your next open day and what comes after it are listed here, in date order. The door icon lets you leave an open day or a shift.',
+        target: '[data-guide="dashboard-next-up"]',
         placement: 'top',
         highlight: 'element',
         requires: canAccessOpenDays,
@@ -52,7 +52,7 @@ export const openDaysGuides: GuideDefinition[] = [
       {
         id: 'nav-open-days',
         title: 'Go to Open Days',
-        body: 'Open Days is in the Operations menu. Click it to continue.',
+        body: 'Open Days is in the “Open days & events” menu. Click it to continue.',
         target: '[data-guide="nav-open-days"]',
         placement: 'right',
         advance: { kind: 'route', pattern: /^\/open-days/ },
@@ -180,7 +180,7 @@ export const openDaysGuides: GuideDefinition[] = [
       {
         id: 'calendar-subscription',
         title: 'Your open days in your calendar',
-        body: 'Open your profile menu and choose "Calendar subscription" to create a private link. Add it to your calendar app and your open days appear there, and update when they change.',
+        body: 'Open your profile from this menu and choose "Add to calendar" to create a private link. Add it to your calendar app and your open days appear there, and update when they change.',
         target: '[data-guide="header-profile"]',
         placement: 'bottom',
         requires: canAccessOpenDays,

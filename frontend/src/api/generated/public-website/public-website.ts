@@ -23,7 +23,6 @@ import type {
   GetPublicWebsiteNewsParams,
   ListPublicWebsiteEventsParams,
   PublicWebsiteCalendar,
-  PublicWebsiteDevices,
   PublicWebsiteEvents,
   PublicWebsiteMachines,
   PublicWebsiteMaterial,
@@ -51,7 +50,7 @@ export const getGetPublicWebsiteNewsUrl = (params?: GetPublicWebsiteNewsParams,)
 }
 
 /**
- * @summary The current notice and the published posts
+ * @summary The current announcement and the published posts
  */
 export const getPublicWebsiteNews = async (params?: GetPublicWebsiteNewsParams, options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteNews> => {
 
@@ -97,35 +96,12 @@ export const getGetPublicWebsiteMaterialUrl = () => {
 }
 
 /**
- * Never quantities, prices, manufacturers or storage locations. Articles of the same type, name, variant and colour are one entry, there while one of them is.
+ * Never quantities, prices, manufacturers or storage locations. Articles of the same type, name, variant and colour are one entry, there while one of them is and low when all that are there run low.
  * @summary The material the website shows
  */
 export const getPublicWebsiteMaterial = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteMaterial> => {
 
   return apiFetch<PublicWebsiteMaterial>(getGetPublicWebsiteMaterialUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getGetPublicWebsiteDevicesUrl = () => {
-
-
-
-
-  return `/api/v1/public/website/devices`
-}
-
-/**
- * @summary The published devices
- */
-export const getPublicWebsiteDevices = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteDevices> => {
-
-  return apiFetch<PublicWebsiteDevices>(getGetPublicWebsiteDevicesUrl(),
   {
     ...options,
     method: 'GET'
@@ -144,7 +120,7 @@ export const getGetPublicWebsiteMachinesUrl = () => {
 }
 
 /**
- * `status` is known for every listed machine, `state`, `progressPercent` and `remainingMinutes` only for printers with a connector. A machine whose current run is hidden from signage is left out. Never names jobs, files or people, and never contains the note of a status.
+ * `status` is known for every listed machine, `state` only for printers with a connector. `progressPercent` and `remainingMinutes` come from the printer, or from the planned time of a run entered by hand. A machine whose current run is hidden from signage is left out. Never names jobs, files or people, and never contains the note of a status.
  * @summary Live state of the machines the website may show
  */
 export const getPublicWebsiteMachines = async ( options?: Parameters<typeof apiFetch>[1]): Promise<PublicWebsiteMachines> => {
@@ -231,7 +207,7 @@ export const getGetPublicWebsiteImageUrl = (imageId: UUIDv7,
 }
 
 /**
- * 404 unless a published post, a current notice or a published device uses the image.
+ * 404 unless a published post, a current announcement or a published device uses the image.
  * @summary An image the public website shows
  */
 export const getPublicWebsiteImage = async (imageId: UUIDv7,

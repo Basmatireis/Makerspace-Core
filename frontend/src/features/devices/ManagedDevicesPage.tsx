@@ -4,12 +4,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { listManagedDeviceTypes, listSessionPolicies } from '../../api/generated/managed-devices/managed-devices';
 import type { ManagedDevice, ManagedDeviceProvisioning, ManagedDeviceStatus } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 import { formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { DirectoryTable, useUrlState, type Column } from '../machinelogbook/shared/DirectoryTable';
-import { SettingsLoading, SettingsSection } from '../settings/SettingsPageLayout';
+import { SettingsSection } from '../settings/SettingsPageLayout';
 import { CreateDeviceModal, OneTimeToken } from './components/DeviceFormModal';
 import { DeviceStatusTag } from './components/DeviceStatusTag';
 import { PairDeviceModal } from './components/PairDeviceModal';
@@ -116,7 +117,7 @@ export function ManagedDevicesPanel() {
       description="Trusted computers and tablets, the application modes they may run and their kiosk settings."
     >
       {secret && <OneTimeToken provisioning={secret} onDismiss={() => setSecret(null)} />}
-      {devicesQuery.isPending && <SettingsLoading label="Loading managed devices" />}
+      {devicesQuery.isPending && <LoadingSkeleton kind="table" label="Loading managed devices" />}
       {devicesQuery.isError && (
         <ErrorState
           title="Unable to load managed devices"
@@ -139,7 +140,7 @@ export function ManagedDevicesPanel() {
           toolbarAction={
             canManage ? (
               <>
-                <Button kind="secondary" size="lg" disabled={!typesQuery.data} onClick={() => setPairOpen(true)}>
+                <Button kind="ghost" size="lg" disabled={!typesQuery.data} onClick={() => setPairOpen(true)}>
                   Pair device
                 </Button>
                 <Button kind="primary" size="lg" disabled={!typesQuery.data} onClick={() => setCreateOpen(true)}>

@@ -25,6 +25,7 @@ export type WorkingGroupPurchaseStatus = typeof WorkingGroupPurchaseStatus[keyof
 export const WorkingGroupPurchaseStatus = {
   planned: 'planned',
   wanted: 'wanted',
+  returned: 'returned',
   approved: 'approved',
   declined: 'declined',
   ordered: 'ordered',

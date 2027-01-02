@@ -1,4 +1,4 @@
-import { ArrowRight, Checkmark, CheckmarkFilled, Filter } from '@carbon/icons-react';
+import { Add, ArrowRight, Checkmark, CheckmarkFilled, Filter } from '@carbon/icons-react';
 import {
   Button,
   Checkbox,
@@ -6,7 +6,6 @@ import {
   ClickableTile,
   DataTable,
   Link,
-  Pagination,
   Popover,
   PopoverContent,
   Stack,
@@ -22,16 +21,18 @@ import {
   TableToolbarSearch,
   Tag,
 } from '@carbon/react';
+import { LIST_PAGE_SIZES } from '../../app/components/listPageSizes';
+import { ListPagination } from '../../app/components/ListPagination';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import type { SubjectRequest, SubjectRequestKind, SubjectRequestStatus } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { formatDate } from '../../app/dateTime';
 import { ErrorState } from '../../app/PageState';
 import { useNow } from '../../app/useNow';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import { subjectRequestsQueryOptions } from './privacy';
 import { privacyPath, requestPath } from './privacyNavigation';
 import {
@@ -200,9 +201,9 @@ export function RequestsTab() {
   const [tile, setTile] = useState<TileFilter | null>(null);
   const [filters, setFilters] = useState<Filters>(noFilters);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(LIST_PAGE_SIZES[0]);
 
-  if (requests.isPending) return <SettingsLoading label="Loading data requests" />;
+  if (requests.isPending) return <LoadingSkeleton kind="table" label="Loading data requests" />;
   if (requests.isError) return <ErrorState message={requests.error.message} onRetry={() => void requests.refetch()} />;
 
   const actor: Actor = {
@@ -262,10 +263,11 @@ export function RequestsTab() {
       </div>
       <DataTable rows={rows} headers={headers}>
         {({ rows: tableRows, headers: tableHeaders, getTableProps, getHeaderProps, getRowProps }) => (
-          <TableContainer>
+          <TableContainer className="list-table">
             <TableToolbar>
               <TableToolbarContent>
                 <TableToolbarSearch
+                  persistent
                   labelText="Search data requests"
                   placeholder="Search by person, reference, kind or status"
                   value={search}
@@ -294,7 +296,7 @@ export function RequestsTab() {
                     setPage(1);
                   }}
                 />
-                <Button size="lg" onClick={() => setRecording(true)}>
+                <Button renderIcon={Add} size="lg" onClick={() => setRecording(true)}>
                   Record a request
                 </Button>
               </TableToolbarContent>
@@ -378,11 +380,10 @@ export function RequestsTab() {
           </TableContainer>
         )}
       </DataTable>
-      {matched.length > 10 ? (
-        <Pagination
+      {matched.length > LIST_PAGE_SIZES[0] ? (
+        <ListPagination
           page={currentPage}
           pageSize={pageSize}
-          pageSizes={[10, 25, 50]}
           totalItems={matched.length}
           itemsPerPageText="Requests per page"
           itemRangeText={(min, max, total) => `Showing ${min}–${max} of ${total} requests`}

@@ -202,9 +202,16 @@ describe('categories', () => {
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText('Name'), 'Surveys');
     await user.type(within(dialog).getByLabelText('What people are told'), 'Requests for feedback.');
+    await user.type(within(dialog).getByLabelText('German name (optional)'), 'Umfragen');
     await user.click(within(dialog).getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(body).toBeDefined());
-    expect(body).toEqual({ name: 'Surveys', description: 'Requests for feedback.', basis: 'consent' });
+    expect(body).toEqual({
+      name: 'Surveys',
+      description: 'Requests for feedback.',
+      nameDe: 'Umfragen',
+      descriptionDe: '',
+      basis: 'consent',
+    });
   });
 
   it('asks everyone again when editing a consent category', async () => {

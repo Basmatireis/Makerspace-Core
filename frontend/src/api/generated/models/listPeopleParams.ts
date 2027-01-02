@@ -43,6 +43,8 @@ export type ListPeopleParams = {
    * @maxLength 200
    */
   search?: string;
+  /** Only people who are checked in now. Requires `attendance.read`. */
+  checkedIn?: boolean;
   /**
    * Return people assigned to at least one of these roles. Role membership
    * is Person data and is available with `people.read.all`.

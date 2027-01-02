@@ -18,12 +18,15 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { WebsiteMaterialArticle } from './websiteMaterialArticle';
-import type { WebsiteMaterialGroup } from './websiteMaterialGroup';
+import type { WebsiteArticleName } from './websiteArticleName';
+import type { WebsiteColorName } from './websiteColorName';
 import type { WebsiteMaterialType } from './websiteMaterialType';
+import type { WebsitePlace } from './websitePlace';
 
 export interface WebsiteMaterial {
-  groups: WebsiteMaterialGroup[];
+  groups: WebsitePlace[];
   types: WebsiteMaterialType[];
-  articles: WebsiteMaterialArticle[];
+  colors: WebsiteColorName[];
+  /** Only articles with a name for the website. */
+  articles: WebsiteArticleName[];
 }

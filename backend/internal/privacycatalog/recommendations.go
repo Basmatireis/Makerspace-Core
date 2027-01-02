@@ -80,6 +80,11 @@ var recommendations = map[privacy.CategoryID]privacy.Recommendation{
 		Purpose: "Excuse supervisors from the semester minimum", LegalBasis: basisLabUse,
 		Reason: "Needed for the staffing review of the semester; deleted with the person. Review whether old reasons can go.",
 	},
+	RoomAccess: {
+		Trigger: privacy.TriggerCreatedAt, PeriodDays: 0, Action: privacy.ActionRetainWithReview,
+		Purpose: "Know who can enter the rooms and who should get or lose access", LegalBasis: basisLabUse,
+		Reason: "The latest entry is the current state; notes and history are deleted with the person.",
+	},
 	TrainingRecords: {
 		Trigger: privacy.TriggerAccountClosedAt, PeriodDays: 0, Action: privacy.ActionRetainWithReview,
 		Purpose: "Know who may use which machine", LegalBasis: basisLabUse,
@@ -93,7 +98,7 @@ var recommendations = map[privacy.CategoryID]privacy.Recommendation{
 	WorkingGroupTasks: {
 		Trigger: privacy.TriggerCompletedAt, PeriodDays: 0, Action: privacy.ActionRetainWithReview,
 		Purpose: "Report and track problems, requests and tasks of working groups", LegalBasis: basisLabUse,
-		Reason: "Tickets and to-dos document how machines were looked after; the person links go when the person is deleted, the texts stay. Management can delete a ticket, a comment or a pinboard note that holds personal data; review old tickets for it.",
+		Reason: "Tickets and to-dos document how machines were looked after; the person links go when the person is deleted, the texts stay. Management can delete a ticket, a comment, a pinboard note or a text in the history of a machine that holds personal data; review old tickets for it.",
 	},
 	WorkingGroupFinances: {
 		Trigger: privacy.TriggerCompletedAt, PeriodDays: 0, Action: privacy.ActionRetainWithReview,
@@ -154,6 +159,11 @@ var recommendations = map[privacy.CategoryID]privacy.Recommendation{
 		Trigger: privacy.TriggerCreatedAt, PeriodDays: 90, Action: privacy.ActionDelete,
 		Purpose: "Inform people in the app", LegalBasis: basisLabUse, Reason: "Ninety days keep a semester's messages at hand.",
 	},
+	PushDevices: {
+		Trigger: privacy.TriggerLastUsedAt, PeriodDays: 180, Action: privacy.ActionDelete,
+		Purpose: "Show notifications on a person's own devices", LegalBasis: basisLabUse,
+		Reason: "A browser nobody opened the app in for half a year is most likely gone.",
+	},
 	GuideProgress: {
 		Trigger: privacy.TriggerAccountClosedAt, PeriodDays: 0, Action: privacy.ActionDelete,
 		Purpose: "Remember finished guided tours", LegalBasis: basisLabUse, Reason: "Has no use without the account.",
@@ -182,7 +192,7 @@ var recommendations = map[privacy.CategoryID]privacy.Recommendation{
 	},
 	SignageAnnouncements: {
 		Trigger: privacy.TriggerEndedAt, PeriodDays: 30, Action: privacy.ActionDelete,
-		Purpose: "Show announcements on displays", LegalBasis: basisInterest,
+		Purpose: "Announce something in the makerspace, on the website and in the app", LegalBasis: basisInterest,
 		Reason: "Thirty days allow reusing an announcement; older ones have no use.",
 	},
 	DeviceCredentials: {

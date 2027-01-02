@@ -1,0 +1,738 @@
+@use 'sass:list';
+@use '@carbon/styles/scss/colors';
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+// What is left on a spool, shown by its own colour: through the whole row in a list, as a bar in a panel. The lists are
+// the spools of Inventory (.inv-list) and the slots of a printer (.inv-printer).
+$lists: ':is(.inv-list .list-panel__list, .inv-printer) .cds--data-table:has(.inv-amount)';
+$printer: '.inv-printer.inv-printer .mc-table.cds--data-table.cds--data-table';
+
+// The colour runs out softly: full behind the amount (--inv-solid), nearly gone where the name begins (--inv-first).
+@function fade($colour, $end) {
+  $stops: ();
+
+  @each $at,
+    $left
+      in (
+        0.08: 1,
+        0.2: 0.96,
+        0.32: 0.86,
+        0.44: 0.71,
+        0.56: 0.53,
+        0.68: 0.36,
+        0.8: 0.22,
+        0.92: 0.13,
+        1.05: 0.08,
+        1.3: 0.045,
+        1.7: 0.02
+      )
+  {
+    $stops: list.append(
+      $stops,
+      color-mix(in srgb, $colour #{$end + (100 - $end) * $left + '%'}, transparent)
+        calc(var(--inv-solid, 0rem) + (var(--inv-first, 0rem) - var(--inv-solid, 0rem)) * var(--inv-reach, 1) * #{$at}),
+      comma
+    );
+  }
+
+  @return linear-gradient(90deg, $colour 0, $stops, color-mix(in srgb, $colour #{$end + '%'}, transparent) 100%);
+}
+
+.inv-level {
+  --inv-edge: color-mix(in oklab, var(--inv-c, #{theme.$border-strong-01}) 60%, #{theme.$icon-secondary});
+
+  display: block;
+  background:
+    linear-gradient(90deg, var(--inv-c, #{theme.$border-strong-01}) 0 100%) 0 / var(--inv-share) 100% no-repeat,
+    color-mix(in srgb, var(--inv-c, #{theme.$border-strong-01}) 28%, transparent);
+  box-shadow: inset 0 0 0 1px rgba(colors.$gray-50, 0.35);
+}
+
+// Black on a dark page and white on a light one: an outline to the end of the colour, and a track that stands out.
+@mixin faint-bar($fill, $track, $line) {
+  position: relative;
+  background:
+    linear-gradient(90deg, $fill 0 100%) 0 / var(--inv-share) 100% no-repeat,
+    $track;
+  box-shadow: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: var(--inv-share);
+    box-shadow: inset 0 0 0 1px $line;
+  }
+}
+
+.inv-gauge .inv-level {
+  block-size: 0.75rem;
+}
+
+.cds--g100 .inv-gauge .is-dark {
+  @include faint-bar(color-mix(in srgb, var(--inv-c) 45%, #000), rgb(255 255 255 / 15%), colors.$gray-60);
+}
+
+:root:not(.cds--g100) .inv-gauge .is-light {
+  @include faint-bar(color-mix(in srgb, var(--inv-c) 55%, #fff), rgb(0 0 0 / 14%), colors.$gray-40);
+}
+
+.inv-left {
+  display: inline-grid;
+
+  small {
+    color: theme.$text-secondary;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    white-space: nowrap;
+    @include type-style('helper-text-01');
+  }
+}
+
+// 100cqi is the width of the table. A positioned table row would be simpler, but Safari ignores it.
+.inv-list .list-panel__list,
+.inv-printer {
+  container-type: inline-size;
+}
+
+#{$lists} {
+  --inv-first: 12rem;
+  --inv-solid: 5.5rem;
+  --inv-row: 3.5rem;
+  --inv-low: 0rem;
+
+  :is(th, td).inv-amount {
+    inline-size: var(--inv-first);
+    min-inline-size: var(--inv-first);
+  }
+
+  td.inv-amount {
+    position: relative;
+    block-size: calc(var(--inv-row) + var(--inv-low));
+    padding: 0;
+  }
+
+  // Everything but the colour stands above it.
+  tbody td.inv-named {
+    position: static;
+    block-size: auto;
+  }
+
+  th.inv-named {
+    inline-size: auto;
+  }
+
+  td:not(.inv-amount) > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .inv-left {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: $spacing-05;
+    min-inline-size: 3.5rem;
+    transform: translateY(-50%);
+  }
+
+  .inv-level {
+    position: absolute;
+    inset-block: 0 var(--inv-low);
+    inset-inline-start: 0;
+    inline-size: 100cqi;
+    background: fade(var(--inv-c, #{theme.$border-strong-01}), 9);
+    box-shadow: none;
+    clip-path: inset(0 calc(100% - var(--inv-share)) 0 0);
+    pointer-events: none;
+
+    .inv-left {
+      color: var(--inv-ink);
+
+      :is(small, em) {
+        color: inherit;
+      }
+    }
+
+    // The end of the colour is a line that leaves the text readable.
+    &::after {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: calc(var(--inv-share) - 2px);
+      inline-size: 2px;
+      background: linear-gradient(
+        var(--inv-edge) 0.5rem,
+        color-mix(in srgb, var(--inv-edge) 30%, transparent) 0.75rem calc(100% - 0.75rem),
+        var(--inv-edge) calc(100% - 0.5rem)
+      );
+    }
+
+    &.is-short::after {
+      background: linear-gradient(
+        var(--inv-edge) 0.375rem,
+        transparent 0.5rem calc(100% - 0.5rem),
+        var(--inv-edge) calc(100% - 0.375rem)
+      );
+    }
+
+    // A full spool ends with the row and needs no mark.
+    &.is-full::after {
+      display: none;
+    }
+  }
+
+  // The number on the page, where the colour does not reach.
+  .inv-amount > .inv-left {
+    inset-block-start: calc((100% - var(--inv-low)) / 2);
+  }
+}
+
+// Only a breath of colour behind the text. What nearly vanishes on the page starts in its pure colour with a line that
+// fades out with it, then the same faint grey as its counterpart.
+@mixin quiet-row {
+  --inv-reach: 0.8;
+
+  background: fade(var(--inv-c), 6);
+}
+
+@mixin faint-row($pure, $veil, $line, $mark) {
+  --inv-edge: #{$mark};
+
+  background: linear-gradient(90deg, $pure 0 var(--inv-solid), $veil calc(var(--inv-first) + 1rem) 100%);
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: var(--inv-first);
+    border: 1px solid $line;
+    border-inline-end: 0;
+    mask-image: linear-gradient(90deg, #000 var(--inv-solid), transparent);
+  }
+}
+
+:root:not(.cds--g100) #{$lists} .inv-level {
+  &.is-dark {
+    @include quiet-row;
+  }
+
+  &.is-light {
+    @include faint-row(color-mix(in srgb, var(--inv-c) 35%, #fff), rgb(0 0 0 / 5%), colors.$gray-40, colors.$gray-50);
+  }
+}
+
+.cds--g100 #{$lists} .inv-level {
+  background: fade(var(--inv-c, #{theme.$border-strong-01}), 12);
+
+  &.is-light {
+    @include quiet-row;
+  }
+
+  &.is-dark {
+    @include faint-row(
+      color-mix(in srgb, var(--inv-c) 35%, #000),
+      rgb(255 255 255 / 6%),
+      colors.$gray-60,
+      colors.$gray-40
+    );
+  }
+}
+
+// Where a loaded spool sits: one bar per slot of the unit, its own in green.
+.inv-slots {
+  display: inline-flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 3px;
+  min-inline-size: 1.5625rem;
+
+  i {
+    inline-size: 4px;
+    block-size: 1.5rem;
+    border-radius: 2px;
+    background: color-mix(in srgb, #{theme.$icon-secondary} 35%, transparent);
+  }
+
+  .is-on {
+    background: theme.$support-success;
+  }
+
+  .is-here {
+    background: none;
+    box-shadow: inset 0 0 0 1px theme.$icon-secondary;
+  }
+}
+
+.inv-in {
+  display: inline-flex;
+  align-items: center;
+  gap: $spacing-04;
+
+  b {
+    color: theme.$text-primary;
+    font-weight: 600;
+  }
+
+  small {
+    display: block;
+    color: theme.$text-secondary;
+    @include type-style('helper-text-01');
+  }
+}
+
+.inv-in--inline {
+  display: flex;
+  gap: $spacing-03;
+  margin-block-start: 1px;
+
+  small {
+    display: inline;
+  }
+
+  .inv-slots {
+    gap: 2px;
+    min-inline-size: 0;
+
+    i {
+      inline-size: 3px;
+      block-size: 0.75rem;
+    }
+  }
+}
+
+.inv-stock > p:first-child .inv-in {
+  align-self: center;
+  gap: $spacing-04;
+}
+
+.inv-tight {
+  display: none;
+}
+
+.cds--data-table :is(th, td).inv-where {
+  text-align: end;
+
+  .cds--table-header-label {
+    text-align: end;
+  }
+
+  .cds--table-sort {
+    justify-content: flex-end;
+  }
+
+  .cds--table-sort__flex {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    gap: $spacing-03;
+  }
+
+  .inv-in > span:last-child {
+    min-inline-size: 5.25rem;
+  }
+}
+
+// As wide as the longest place, so that the slots stand below each other whatever the printers are called.
+.cds--data-table :is(th, td).inv-roomier.inv-where {
+  inline-size: 1px;
+
+  .inv-in {
+    display: flex;
+    justify-content: space-between;
+    white-space: nowrap;
+  }
+
+  .inv-storage {
+    display: inline-block;
+    min-inline-size: 8rem;
+  }
+}
+
+// The warning has a narrow column of its own at the end of the row.
+.cds--data-table :is(th, td).inv-alert-col {
+  inline-size: 2.75rem;
+  padding-inline: 0 $spacing-04;
+}
+
+.inv-alert {
+  display: flex;
+
+  svg {
+    fill: theme.$support-warning;
+  }
+}
+
+// What the printer reads instead of the mounted spool: a lower row of its own, in the same columns.
+#{$lists} tr:has(.inv-reads) {
+  --inv-low: calc(var(--inv-row) / 2);
+
+  td {
+    padding-block-end: var(--inv-low);
+  }
+
+  td.inv-amount {
+    padding: 0;
+  }
+}
+
+.inv-reads {
+  position: absolute;
+  z-index: 1;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  inline-size: 100cqi;
+  block-size: var(--inv-low);
+  border-block-start: 1px solid theme.$border-subtle-01;
+  pointer-events: none;
+
+  .inv-left {
+    text-align: end;
+  }
+
+  #{$lists} & > .inv-level {
+    inset-block-end: 0;
+  }
+
+  .inv-reported {
+    pointer-events: auto;
+  }
+}
+
+.inv-reads__name {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--inv-first) + #{$spacing-05}) $spacing-05;
+  display: flex;
+  align-items: center;
+  gap: $spacing-02;
+  overflow: hidden;
+  white-space: nowrap;
+  @include type-style('body-compact-01');
+
+  b {
+    overflow: hidden;
+    min-inline-size: 0;
+    font-weight: 600;
+    text-overflow: ellipsis;
+  }
+}
+
+.inv-wrong h3 {
+  display: flex;
+  align-items: center;
+  gap: $spacing-03;
+
+  svg {
+    fill: theme.$support-warning;
+  }
+}
+
+.inv-act > h3 {
+  padding: $spacing-05 $spacing-05 0;
+  border-block-start: 1px solid theme.$border-subtle-01;
+}
+
+.inv-act > .inv-book {
+  border: 0;
+}
+
+// Spools that are not part of the inventory yet.
+.inv-new {
+  margin-block-end: $spacing-07;
+  border: 1px solid theme.$support-warning;
+  border-block-start-width: 3px;
+  background: theme.$layer-01;
+
+  header {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: $spacing-02 $spacing-04;
+    padding: $spacing-05;
+
+    > svg {
+      fill: theme.$support-warning;
+    }
+
+    h2 {
+      @include type-style('heading-03');
+    }
+
+    p {
+      grid-column: 2;
+      color: theme.$text-secondary;
+      @include type-style('body-compact-01');
+    }
+  }
+
+  li {
+    border-block-start: 1px solid theme.$border-subtle-01;
+  }
+
+  li > * {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr) minmax(0, 1.3fr) 7rem 1rem;
+    align-items: center;
+    gap: $spacing-05;
+    inline-size: 100%;
+    padding: 0 $spacing-05 0 0;
+    border: 0;
+    background: none;
+    color: theme.$text-primary;
+    text-align: start;
+    @include type-style('body-compact-01');
+  }
+
+  li > button {
+    cursor: pointer;
+
+    &:hover {
+      background: theme.$layer-hover-01;
+    }
+
+    &:focus-visible {
+      outline: 2px solid theme.$focus;
+      outline-offset: -2px;
+    }
+
+    &[aria-pressed='true'] {
+      background: theme.$layer-selected-01;
+      box-shadow: inset 3px 0 theme.$border-interactive;
+    }
+
+    > svg {
+      fill: theme.$icon-secondary;
+    }
+  }
+
+  .inv-field {
+    block-size: 3.5rem;
+  }
+}
+
+// The slots of a printer ----------------------------------------------------------------
+
+@mixin dashed {
+  background: repeating-linear-gradient(theme.$text-primary 0 0.25rem, transparent 0.25rem 0.4375rem);
+}
+
+// How full the printer says the slot is, dashed, so that it cannot be taken for our own level.
+.inv-reported {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0 var(--inv-low, 0);
+  inset-inline-start: calc(100cqi * var(--inv-share) - 0.375rem);
+  inline-size: 0.75rem;
+
+  .inv-reads > & {
+    inset-block-end: 0;
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(50% - 1px);
+    inline-size: 2px;
+    mask-image: linear-gradient(
+      #000 0.6875rem,
+      rgb(0 0 0 / 35%) 0.875rem calc(100% - 0.875rem),
+      #000 calc(100% - 0.6875rem)
+    );
+    @include dashed;
+  }
+}
+
+.inv-printer {
+  .inv-reads .inv-level.inv-level::after,
+  .inv-left--reported ~ .inv-level.inv-level::after {
+    display: none;
+  }
+
+  .inv-empty {
+    color: theme.$text-secondary;
+  }
+}
+
+.inv-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-02 $spacing-05;
+  color: theme.$text-secondary;
+  @include type-style('label-01');
+
+  > span {
+    display: flex;
+    align-items: center;
+    gap: $spacing-03;
+  }
+
+  i {
+    inline-size: 2px;
+    block-size: 1rem;
+    background: theme.$icon-secondary;
+  }
+
+  .is-reported {
+    @include dashed;
+  }
+}
+
+#{$printer} {
+  --inv-row: 4rem;
+
+  th.inv-amount,
+  th.inv-named,
+  td.inv-named {
+    padding-inline: $spacing-05;
+  }
+
+  .inv-where {
+    inline-size: 5rem;
+  }
+
+  .inv-named button.mj-link-button {
+    color: theme.$link-primary;
+    font-weight: 400;
+  }
+
+  // The button fills the height of the row, the menu stands at the very edge, two thirds as wide as high.
+  .mc-c-slotact {
+    position: relative;
+    inline-size: 9.25rem;
+    padding: 0;
+  }
+
+  td.mc-c-slotact > .mc-slotact {
+    position: absolute;
+    inset: 0 0 var(--inv-low);
+    align-items: stretch;
+  }
+
+  .mc-slotact {
+    > .cds--btn {
+      align-items: center;
+      inline-size: auto;
+      min-inline-size: 0;
+      block-size: 100%;
+      max-block-size: none;
+      padding: 0 $spacing-05;
+    }
+
+    > .is-step {
+      max-inline-size: 6.75rem;
+      font-weight: 600;
+      text-align: end;
+      white-space: normal;
+    }
+
+    > :last-child {
+      display: flex;
+      flex: none;
+      inline-size: calc(var(--inv-row) * 2 / 3);
+      block-size: 100%;
+
+      :is(.cds--popover-container, .cds--tooltip-trigger__wrapper, .cds--overflow-menu) {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        inline-size: 100%;
+        block-size: 100%;
+      }
+    }
+  }
+}
+
+@media (max-width: 82rem) {
+  #{$lists} {
+    --inv-first: 8rem;
+    --inv-solid: 4.75rem;
+
+    .inv-left {
+      inset-inline-start: $spacing-04;
+    }
+  }
+
+  .inv-new li > * {
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto 1rem;
+    gap: $spacing-04;
+
+    > .inv-new__guess {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 72rem) {
+  .cds--data-table :is(th, td).inv-roomier {
+    display: none;
+  }
+
+  .inv-tight {
+    display: inline;
+  }
+}
+
+@media (max-width: 41.98rem) {
+  #{$lists} {
+    --inv-first: 6.5rem;
+    --inv-solid: 4.5rem;
+
+    .inv-left {
+      inset-inline-start: $spacing-03;
+    }
+  }
+
+  .cds--data-table :is(th, td).inv-alert-col {
+    inline-size: 1.75rem;
+    padding-inline: 0 $spacing-03;
+  }
+}
+
+@container (max-width: 44rem) {
+  #{$printer} {
+    --inv-first: 8rem;
+    --inv-solid: 4.75rem;
+  }
+}
+
+@container (max-width: 30rem) {
+  #{$printer} {
+    --inv-first: 6.25rem;
+    --inv-solid: 4.25rem;
+
+    :is(th, td).inv-named {
+      padding-inline: $spacing-03;
+    }
+
+    .inv-where {
+      inline-size: 3rem;
+      padding-inline: $spacing-02;
+    }
+
+    .inv-alert-col {
+      inline-size: 1.75rem;
+      padding-inline: 0;
+    }
+
+    .mc-c-slotact {
+      inline-size: 2.5rem;
+    }
+
+    .mc-slotact > .cds--btn {
+      display: none;
+    }
+
+    .mc-slotact > :last-child {
+      inline-size: 100%;
+    }
+  }
+
+  .inv-reads__name {
+    inset-inline: calc(var(--inv-first) + #{$spacing-03}) $spacing-03;
+    @include type-style('helper-text-01');
+  }
+}

@@ -43,7 +43,6 @@ const ticket = (over: Partial<WorkingGroupTicket> = {}): WorkingGroupTicket => (
   kind: 'problem',
   subject: 'Printer jams',
   body: '',
-  blocksUse: false,
   status: 'new',
   author: grace,
   followerCount: 0,
@@ -134,7 +133,7 @@ function serve(
         status === 'wanted'
           ? [purchase({ linkedTasks: [{ kind: 'ticket', id: ticketId, title: 'Printer jams' }] })]
           : status === 'bought'
-            ? [purchase({ id: refundId, item: 'Spool holder', how: 'self', status: 'bought' })]
+            ? [purchase({ id: refundId, item: 'Spool holder', how: 'self', status: 'bought', canMarkRefunded: true })]
             : [purchase({}), purchase({ id: refundId, item: 'Spool holder' })];
       return HttpResponse.json({ items, truncated: false });
     }),
@@ -248,7 +247,7 @@ describe('management overview', () => {
     const waiting = await screen.findByRole('button', { name: /Waiting for you/ });
     await waitFor(() => expect(waiting).toHaveTextContent('3'));
     expect(screen.getByRole('button', { name: /Purchases to approve/ })).toHaveTextContent('1');
-    expect(screen.getByRole('button', { name: /Refunds to pay/ })).toHaveTextContent('1');
+    expect(screen.getByRole('button', { name: /Invoices to sign or answer/ })).toHaveTextContent('1');
     expect(screen.getByRole('button', { name: /Projects to approve/ })).toHaveTextContent('1');
     expect(await screen.findByText(/350\.00.*free/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /Nozzle set/ }));

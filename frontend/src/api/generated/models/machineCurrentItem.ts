@@ -38,4 +38,6 @@ export type MachineCurrentItem = {
      * @nullable
      */
   endsAt?: string | null;
+  /** The recorded run should be over and its printer no longer reports it; see MachineRun.silent. */
+  silent: boolean;
 } | null;

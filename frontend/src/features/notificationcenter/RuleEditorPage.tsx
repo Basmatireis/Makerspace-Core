@@ -29,12 +29,12 @@ import {
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { useNotify } from '../../app/toasts';
 import { ErrorState } from '../../app/PageState';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import { settingsGroup, settingsItem } from '../settings/settingsCatalog';
 import { ConditionsStep, LoopStep, WhenStep } from './editor/WhenSteps';
 import { EscalationStep, LimitsStep, ThenStep } from './editor/OutcomeSteps';
@@ -67,8 +67,8 @@ import './notificationcenter.scss';
 
 const listPath = '/settings/notifications';
 /** Where the personal editor returns to and where its subscriptions live. */
-export const personalListPath = '/profile/notifications';
-export const personalSubscriptionPath = `${personalListPath}/subscriptions`;
+export const personalListPath = '/profile?tab=notifications';
+export const personalSubscriptionPath = '/profile/notifications/subscriptions';
 const kinds: readonly RuleKind[] = ['event', 'schedule', 'loop', 'manual'];
 
 function categoryHint(category: NotificationCategory | undefined): string {
@@ -151,11 +151,11 @@ export function RuleEditor({
   const run = useMutation({
     mutationFn: () => runNotificationRule(rule!.id),
     onSuccess: async (result) => {
-      const sent = result.sent.inApp + result.sent.email;
+      const sent = result.sent.inApp + result.sent.push + result.sent.email;
       notify({
         kind: sent ? 'success' : 'info',
         title: sent ? `Sent ${sent} ${sent === 1 ? 'message' : 'messages'}` : 'Nothing sent',
-        subtitle: `${result.sent.inApp} in-app, ${result.sent.email} e-mail. Looked at ${result.itemsExamined}, ${result.matched} matched.`,
+        subtitle: `${result.sent.inApp} in-app, ${result.sent.push} push, ${result.sent.email} e-mail. Looked at ${result.itemsExamined}, ${result.matched} matched.`,
       });
       await afterSend();
     },
@@ -164,13 +164,13 @@ export function RuleEditor({
   const test = useMutation({
     mutationFn: () => (personal ? testOwnNotificationSubscription(rule!.id) : testNotificationRule(rule!.id)),
     onSuccess: async (result) => {
-      const sent = result.sent.inApp + result.sent.email;
+      const sent = result.sent.inApp + result.sent.push + result.sent.email;
       notify({
         kind: sent ? 'success' : 'info',
         title: sent ? 'Test sent to you' : 'Nothing to send you',
         subtitle: sent
-          ? `${result.sent.inApp} in-app, ${result.sent.email} e-mail. It shows up under Activity as a test.`
-          : 'None of the actions reaches you in the app or by e-mail.',
+          ? `${result.sent.inApp} in-app, ${result.sent.push} push, ${result.sent.email} e-mail. It shows up under Activity as a test.`
+          : 'None of the actions reaches you in the app, by push or by e-mail.',
       });
       await afterSend();
     },
@@ -230,7 +230,7 @@ export function RuleEditor({
   const breadcrumbs = personal
     ? [
         { label: 'Your account', to: '/profile' },
-        { label: 'My notifications', to: personalListPath },
+        { label: 'Notifications', to: personalListPath },
       ]
     : [
         { label: 'Settings', to: '/settings' },
@@ -491,11 +491,7 @@ export function RuleEditorPage() {
     );
   }
   if (!catalog.data || !categories.data || (ruleId && !rule.data)) {
-    return (
-      <PageShell title="Rule" width="wide">
-        <SettingsLoading label="Loading rule" />
-      </PageShell>
-    );
+    return <PagePlaceholder label="Loading rule" />;
   }
 
   const template = (location.state as { template?: NotificationRule } | null)?.template;

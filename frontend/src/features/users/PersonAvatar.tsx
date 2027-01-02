@@ -1,36 +1,23 @@
-import { UserAvatar } from '@carbon/icons-react';
-import type { Person } from '../../api/generated/models';
+import { DrawnPicture } from './DrawnPicture';
 
 type PersonAvatarProps = {
-  firstName: string;
-  lastName: string;
-  profileImage?: Person['profileImage'];
+  personId: string;
+  name: string;
+  profileImage?: { downloadUrl: string } | null;
   size?: 'sm' | 'md' | 'lg';
   decorative?: boolean;
 };
 
-export function PersonAvatar({
-  firstName,
-  lastName,
-  profileImage,
-  size = 'md',
-  decorative = false,
-}: PersonAvatarProps) {
-  const name = `${firstName} ${lastName}`;
+/** The profile image, or a drawn picture where there is none. */
+export function PersonAvatar({ personId, name, profileImage, size = 'md', decorative = false }: PersonAvatarProps) {
   const className = `person-avatar person-avatar--${size}`;
-
-  if (profileImage) {
-    return <img className={className} src={profileImage.downloadUrl} alt={decorative ? '' : `${name} profile`} />;
-  }
-
-  return (
-    <span
-      className={`${className} person-avatar--fallback`}
-      aria-hidden={decorative || undefined}
-      aria-label={decorative ? undefined : `${name} has no profile image`}
-      role={decorative ? undefined : 'img'}
-    >
-      <UserAvatar />
-    </span>
+  return profileImage ? (
+    <img className={className} src={profileImage.downloadUrl} alt={decorative ? '' : `${name} profile`} />
+  ) : (
+    <DrawnPicture
+      className={className}
+      personId={personId}
+      label={decorative ? undefined : `${name} has no profile image`}
+    />
   );
 }

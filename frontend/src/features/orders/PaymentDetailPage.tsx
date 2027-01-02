@@ -4,15 +4,25 @@ import { Printer, Undo } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { OrderPayment } from '../../api/generated/models';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, FullPageLoading } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { RefLink } from '../../app/RefLink';
 import { RichNotification } from '../../app/RichNotification';
 import { formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
+import { addressLine } from '../users/personAddress';
+import { PersonPhoto } from '../users/PersonPhoto';
 import { methodLabel, reasonKindLabel } from './labels';
-import { allocatedOrder, canPrintReceipt, customerLabel, describePaymentHistory, reversalOptions } from './logic';
+import {
+  allocatedOrder,
+  canPrintReceipt,
+  customerIdentity,
+  customerLabel,
+  describePaymentHistory,
+  reversalOptions,
+} from './logic';
 import { formatCents, formatSignedCents, toCents } from './money';
 import { orderQuery, paymentQuery, paymentsSinceQuery } from './queries';
 import { RefundOrCorrectModal } from './RefundOrCorrectModal';
@@ -20,15 +30,12 @@ import { PaymentKindTag } from './status';
 import './sales.scss';
 import '../machinelogbook/shared/shared.scss';
 
-const crumbs = [
-  { label: 'Sales & payments', to: '/orders' },
-  { label: 'Payments', to: '/payments' },
-];
+const crumbs = [{ label: 'Payments', to: '/payments' }];
 
 export function PaymentDetailPage() {
   const { paymentId = '' } = useParams();
   const query = useQuery(paymentQuery(paymentId));
-  if (query.isPending) return <FullPageLoading label="Loading payment" />;
+  if (query.isPending) return <PagePlaceholder label="Loading payment" />;
   if (query.isError)
     return (
       <PageShell title="Payment" breadcrumbs={crumbs} width="wide">
@@ -187,10 +194,16 @@ function PaymentDetail({ payment }: { payment: OrderPayment }) {
               {order.data?.customer && (
                 <div>
                   <dt>Customer</dt>
-                  <dd>
-                    <CarbonLink as={Link} to={`/orders?customer=${order.data.customer.id}`}>
-                      {customerLabel(order.data)}
-                    </CarbonLink>
+                  <dd className="sales-customer">
+                    {order.data.customer?.kind === 'person' && (
+                      <PersonPhoto person={customerIdentity(order.data)} personId={order.data.customer.id} />
+                    )}
+                    <span className="mj-cell-stack">
+                      <CarbonLink as={Link} to={`/orders?customer=${order.data.customer.id}`}>
+                        {customerLabel(order.data)}
+                      </CarbonLink>
+                      <span className="mj-secondary">{addressLine(customerIdentity(order.data))}</span>
+                    </span>
                   </dd>
                 </div>
               )}

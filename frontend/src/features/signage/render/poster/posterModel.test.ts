@@ -11,6 +11,7 @@ import {
   openDaysAt,
   posterCalendar,
   posterClips,
+  posterPhotos,
   printersOnTurn,
 } from './posterModel';
 
@@ -99,6 +100,18 @@ describe('scenes with content', () => {
       calendar: false,
       timelapse: false,
     });
+  });
+
+  it('shows the folder in a draft and the listed photos in a publication', () => {
+    const photo = (mediaId: string) => ({ mediaId, caption: { de: '', en: '' } });
+    const widget = poster({ photoFolderId: 'folder', photos: [photo('published')] });
+    const sources = (patch: Partial<RenderData>) =>
+      posterPhotos(widget, data({ assetUrl: (id) => id, ...patch })).map(({ src }) => src);
+    expect(sources({ folderImages: (id) => [`${id}-1`, `${id}-2`] })).toEqual(['folder-1', 'folder-2']);
+    expect(sources({})).toEqual(['published']);
+    const caption = { de: 'Sticken.', en: '' };
+    const draft = data({ assetUrl: (id) => id, folderImages: () => ['a'], imageCaption: () => caption });
+    expect(posterPhotos(widget, draft)).toEqual([{ src: 'a', caption }]);
   });
 
   it('alternates the newest clips within the age limit', () => {

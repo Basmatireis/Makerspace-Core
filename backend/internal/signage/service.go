@@ -33,6 +33,10 @@ type Service struct {
 	location *time.Location
 	now      func() time.Time
 	calendar PublicCalendar
+	// announcements is nil without WithAnnouncements.
+	announcements AnnouncementSource
+	// todos is nil without WithTodos.
+	todos TodoSource
 
 	pairingRequests *ratelimit.Limiter // pairing codes handed out per client IP
 	claimFailures   *ratelimit.Limiter // wrong pairing codes entered per staff account
@@ -46,6 +50,11 @@ type Option func(*Service)
 // Without it those lists stay empty.
 func WithPublicCalendar(calendar PublicCalendar) Option {
 	return func(s *Service) { s.calendar = calendar }
+}
+
+// WithAnnouncements adds what the page Announcements shows on the displays.
+func WithAnnouncements(source AnnouncementSource) Option {
+	return func(s *Service) { s.announcements = source }
 }
 
 // NewService builds the service. Announcement times are rendered in the makerspace time zone.
@@ -73,6 +82,12 @@ func NewService(
 		option(service)
 	}
 	return service, nil
+}
+
+// WithTodos adds the to-dos of the whole makerspace for the workshop screens.
+func (s *Service) WithTodos(source TodoSource) *Service {
+	s.todos = source
+	return s
 }
 
 // Reference names one entity that blocks a deletion.
@@ -210,13 +225,5 @@ func intPointer(value *int32) *int {
 		return nil
 	}
 	converted := int(*value)
-	return &converted
-}
-
-func int32Pointer(value *int) *int32 {
-	if value == nil {
-		return nil
-	}
-	converted := int32(*value)
 	return &converted
 }

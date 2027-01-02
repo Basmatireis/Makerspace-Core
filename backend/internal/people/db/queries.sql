@@ -84,6 +84,8 @@ WHERE (
        COALESCE(cardinality(sqlc.arg(laborordnung_statuses)::text[]), 0) = 0
        OR laborordnung_status.status = ANY(sqlc.arg(laborordnung_statuses)::text[])
    )
+  AND (NOT sqlc.arg(checked_in)::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
 -- The sort column is chosen by a whitelisted argument; the Lab Rules rank follows the alphabetical order of
 -- the labels the People table shows (Acknowledgement outdated, Current, No published version, Not required).
 ORDER BY
@@ -157,7 +159,9 @@ WHERE (
            WHEN latest_confirmation.version_id = current_laborordnung.id THEN 'current'
            ELSE 'outdated'
        END) = ANY(sqlc.arg(laborordnung_statuses)::text[])
-   );
+   )
+  AND (NOT sqlc.arg(checked_in)::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'));
 
 -- name: UpdatePerson :one
 UPDATE people
@@ -317,6 +321,9 @@ WHERE source.person_id = sqlc.arg(source_person_id) AND target.person_id = sqlc.
 -- name: MoveMergeExcusals :execrows
 UPDATE staffing_excusals SET person_id = sqlc.arg(target_person_id) WHERE person_id = sqlc.arg(source_person_id);
 
+-- name: MoveMergeRoomAccess :execrows
+UPDATE room_access_entries SET person_id = sqlc.arg(target_person_id) WHERE person_id = sqlc.arg(source_person_id);
+
 -- People merge (people.merge). Every query below is part of PreviewMerge or Merge; see docs/people-merge.md.
 
 -- name: LockPeopleForMerge :many
@@ -410,12 +417,18 @@ SELECT
         + (SELECT count(*) FROM working_group_notes WHERE author_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
         + (SELECT count(*) FROM machines WHERE condition_changed_by = ANY((sqlc.arg(ids)::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_places WHERE status_changed_by = ANY((sqlc.arg(ids)::text[])::uuid[]))
+        + (SELECT count(*) FROM working_group_status_changes WHERE changed_by_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
+        + (SELECT count(*) FROM machine_maintenance_plans
+            WHERE assignee_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]) OR working_by_person_id = ANY((sqlc.arg(ids)::text[])::uuid[])
+               OR created_by_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
+        + (SELECT count(*) FROM machine_maintenance_records WHERE done_by_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
+        + (SELECT count(*) FROM machine_hour_readings WHERE read_by_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_purchases WHERE requester_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_projects WHERE requester_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_income WHERE created_by_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_project_history WHERE actor_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
-        + (SELECT count(*) FROM working_group_projects WHERE request_signed_by = ANY((sqlc.arg(ids)::text[])::uuid[]))
-        + (SELECT count(*) FROM working_group_finance_signatures WHERE person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
+        + (SELECT count(*) FROM working_group_forms
+            WHERE created_by_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]) OR sent_by_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]) OR payee_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
         + (SELECT count(*) FROM working_group_finance_rules WHERE request_responsible_person_id = ANY((sqlc.arg(ids)::text[])::uuid[])))::bigint AS working_group_tasks,
     (SELECT count(*) FROM inbox_recipients WHERE account_id = ANY((sqlc.arg(account_ids)::text[])::uuid[]))::bigint AS notifications,
     ((SELECT count(*) FROM privacy_retention_holds WHERE subject_person_id = ANY((sqlc.arg(ids)::text[])::uuid[]))
@@ -558,7 +571,7 @@ WITH from_source AS (
 SELECT ((SELECT count(*) FROM from_source) + (SELECT count(*) FROM from_target))::bigint AS dropped;
 
 -- name: MoveMergeWorkingGroupTasks :one
--- Moves the source's tickets, assignments, follows, to-dos, comments, pinboard notes, status notes and purchases to the target;
+-- Moves the source's tickets, assignments, follows, to-dos, comments, pinboard notes, status notes, machine maintenance and purchases to the target;
 -- returns how many rows moved.
 WITH tickets_moved AS (
     UPDATE working_group_tickets AS t SET
@@ -587,6 +600,23 @@ WITH tickets_moved AS (
 ), place_status_moved AS (
     UPDATE working_group_places AS pl SET status_changed_by = sqlc.arg(target_person_id)::uuid
     WHERE pl.status_changed_by = sqlc.arg(source_person_id) RETURNING 1
+), status_changes_moved AS (
+    UPDATE working_group_status_changes AS sc SET changed_by_person_id = sqlc.arg(target_person_id)::uuid
+    WHERE sc.changed_by_person_id = sqlc.arg(source_person_id) RETURNING 1
+), plans_moved AS (
+    UPDATE machine_maintenance_plans AS mp SET
+        assignee_person_id = CASE WHEN mp.assignee_person_id = sqlc.arg(source_person_id) THEN sqlc.arg(target_person_id)::uuid ELSE mp.assignee_person_id END,
+        working_by_person_id = CASE WHEN mp.working_by_person_id = sqlc.arg(source_person_id) THEN sqlc.arg(target_person_id)::uuid ELSE mp.working_by_person_id END,
+        created_by_person_id = CASE WHEN mp.created_by_person_id = sqlc.arg(source_person_id) THEN sqlc.arg(target_person_id)::uuid ELSE mp.created_by_person_id END
+    WHERE mp.assignee_person_id = sqlc.arg(source_person_id) OR mp.working_by_person_id = sqlc.arg(source_person_id)
+       OR mp.created_by_person_id = sqlc.arg(source_person_id)
+    RETURNING 1
+), records_moved AS (
+    UPDATE machine_maintenance_records AS mr SET done_by_person_id = sqlc.arg(target_person_id)::uuid
+    WHERE mr.done_by_person_id = sqlc.arg(source_person_id) RETURNING 1
+), readings_moved AS (
+    UPDATE machine_hour_readings AS hr SET read_by_person_id = sqlc.arg(target_person_id)::uuid
+    WHERE hr.read_by_person_id = sqlc.arg(source_person_id) RETURNING 1
 ), purchases_moved AS (
     UPDATE working_group_purchases AS pu SET requester_person_id = sqlc.arg(target_person_id)::uuid
     WHERE pu.requester_person_id = sqlc.arg(source_person_id) RETURNING 1
@@ -596,26 +626,27 @@ WITH tickets_moved AS (
 ), income_moved AS (
     UPDATE working_group_income AS inc SET created_by_person_id = sqlc.arg(target_person_id)::uuid
     WHERE inc.created_by_person_id = sqlc.arg(source_person_id) RETURNING 1
-), signed_moved AS (
-    UPDATE working_group_projects AS sp SET request_signed_by = sqlc.arg(target_person_id)::uuid
-    WHERE sp.request_signed_by = sqlc.arg(source_person_id) RETURNING 1
+), forms_moved AS (
+    UPDATE working_group_forms AS fo SET
+        created_by_person_id = CASE WHEN fo.created_by_person_id = sqlc.arg(source_person_id) THEN sqlc.arg(target_person_id)::uuid ELSE fo.created_by_person_id END,
+        sent_by_person_id = CASE WHEN fo.sent_by_person_id = sqlc.arg(source_person_id) THEN sqlc.arg(target_person_id)::uuid ELSE fo.sent_by_person_id END,
+        payee_person_id = CASE WHEN fo.payee_person_id = sqlc.arg(source_person_id) THEN sqlc.arg(target_person_id)::uuid ELSE fo.payee_person_id END
+    WHERE sqlc.arg(source_person_id) IN (fo.created_by_person_id, fo.sent_by_person_id, fo.payee_person_id) RETURNING 1
 ), project_history_moved AS (
     UPDATE working_group_project_history AS ph SET actor_person_id = sqlc.arg(target_person_id)::uuid
     WHERE ph.actor_person_id = sqlc.arg(source_person_id) RETURNING 1
 ), finance_rules_moved AS (
     UPDATE working_group_finance_rules AS fr SET request_responsible_person_id = sqlc.arg(target_person_id)::uuid
     WHERE fr.request_responsible_person_id = sqlc.arg(source_person_id) RETURNING 1
-), signatures_moved AS (
-    UPDATE working_group_finance_signatures AS sg SET person_id = sqlc.arg(target_person_id)::uuid
-    WHERE sg.person_id = sqlc.arg(source_person_id)
-      AND NOT EXISTS (SELECT 1 FROM working_group_finance_signatures tsig WHERE tsig.person_id = sqlc.arg(target_person_id)::uuid) RETURNING 1
 )
 SELECT ((SELECT count(*) FROM tickets_moved) + (SELECT count(*) FROM followers_moved)
       + (SELECT count(*) FROM todos_moved) + (SELECT count(*) FROM comments_moved)
       + (SELECT count(*) FROM notes_moved) + (SELECT count(*) FROM machine_status_moved)
       + (SELECT count(*) FROM place_status_moved) + (SELECT count(*) FROM purchases_moved)
-      + (SELECT count(*) FROM projects_moved) + (SELECT count(*) FROM income_moved) + (SELECT count(*) FROM signed_moved) + (SELECT count(*) FROM project_history_moved)
-      + (SELECT count(*) FROM finance_rules_moved) + (SELECT count(*) FROM signatures_moved))::bigint AS moved;
+      + (SELECT count(*) FROM status_changes_moved) + (SELECT count(*) FROM plans_moved)
+      + (SELECT count(*) FROM records_moved) + (SELECT count(*) FROM readings_moved)
+      + (SELECT count(*) FROM projects_moved) + (SELECT count(*) FROM income_moved) + (SELECT count(*) FROM forms_moved) + (SELECT count(*) FROM project_history_moved)
+      + (SELECT count(*) FROM finance_rules_moved))::bigint AS moved;
 
 -- name: RepointMergePersonReferences :one
 -- Re-points the person references that carry no uniqueness rule. Conflicting open visits are rejected before this
@@ -812,7 +843,7 @@ WITH c01 AS (
     UPDATE role_pricing_groups SET updated_by_account_id = sqlc.arg(target_account_id)::uuid
     WHERE updated_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
 ), c35 AS (
-    UPDATE signage_assets SET created_by_account_id = sqlc.arg(target_account_id)::uuid
+    UPDATE media_items SET created_by_account_id = sqlc.arg(target_account_id)::uuid
     WHERE created_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
 ), c36 AS (
     UPDATE signage_announcements SET created_by_account_id = sqlc.arg(target_account_id)::uuid
@@ -891,6 +922,12 @@ WITH c01 AS (
 ), c61 AS (
     UPDATE event_invitations SET invited_by_account_id = sqlc.arg(target_account_id)::uuid
     WHERE invited_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
+), c62 AS (
+    UPDATE room_access_entries SET recorded_by_account_id = sqlc.arg(target_account_id)::uuid
+    WHERE recorded_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
+), c63 AS (
+    UPDATE organization_kind_pricing_groups SET updated_by_account_id = sqlc.arg(target_account_id)::uuid
+    WHERE updated_by_account_id = sqlc.arg(source_account_id)::uuid RETURNING 1
 )
 SELECT (
     (SELECT count(*) FROM c01) + (SELECT count(*) FROM c02) + (SELECT count(*) FROM c03) + (SELECT count(*) FROM c04)
@@ -908,7 +945,7 @@ SELECT (
     + (SELECT count(*) FROM c49) + (SELECT count(*) FROM c50) + (SELECT count(*) FROM c51) + (SELECT count(*) FROM c52)
     + (SELECT count(*) FROM c53) + (SELECT count(*) FROM c54) + (SELECT count(*) FROM c55) + (SELECT count(*) FROM c56)
     + (SELECT count(*) FROM c57) + (SELECT count(*) FROM c58) + (SELECT count(*) FROM c59) + (SELECT count(*) FROM c60)
-    + (SELECT count(*) FROM c61)
+    + (SELECT count(*) FROM c61) + (SELECT count(*) FROM c62) + (SELECT count(*) FROM c63)
 )::bigint AS moved;
 
 -- name: RepointMergeAuditEvents :execrows
@@ -1018,11 +1055,38 @@ UPDATE people SET
 WHERE id = sqlc.arg(id)
 RETURNING *;
 
--- name: ListPersonSignatureFiles :many
--- The saved finance signatures of the people; their files are deleted after a merge or a deletion.
-SELECT file_id::uuid AS file_id FROM working_group_finance_signatures WHERE person_id = ANY((sqlc.arg(ids)::text[])::uuid[]);
+-- name: ForgetPersonBankAccounts :exec
+-- Before a person is deleted: the account numbers on their unfinished forms and the signed copies that show them.
+WITH theirs AS (
+    SELECT f.id, f.signed_file_id FROM working_group_forms f WHERE f.payee_person_id = sqlc.arg(person_id) AND f.iban IS NOT NULL
+), cleared AS (
+    UPDATE working_group_forms AS f SET iban = NULL, signed_file_id = NULL WHERE f.id IN (SELECT theirs.id FROM theirs)
+), deleted AS (
+    DELETE FROM files AS fi WHERE fi.id IN (SELECT theirs.signed_file_id FROM theirs) RETURNING fi.storage_key
+)
+INSERT INTO file_blob_deletions (storage_key) SELECT storage_key FROM deleted;
 
--- name: ListUnreferencedSignatureFiles :many
--- Of the given files, those no saved signature refers to any more.
-SELECT f::uuid AS file_id FROM unnest((sqlc.arg(ids)::text[])::uuid[]) AS f
-WHERE NOT EXISTS (SELECT 1 FROM working_group_finance_signatures s WHERE s.file_id = f);
+-- name: GetPersonAffiliations :one
+-- What ties a person to the makerspace: the day of their last completed visit, working groups and active organizations.
+SELECT p.last_visit_on,
+    COALESCE((
+        SELECT array_agg(g.name ORDER BY lower(g.name), g.id)
+        FROM working_group_members m JOIN working_groups g ON g.id = m.group_id WHERE m.person_id = p.id
+    ), '{}')::text[] AS working_groups,
+    COALESCE((
+        SELECT array_agg(o.name ORDER BY lower(o.name), o.id)
+        FROM organization_members m JOIN organizations o ON o.id = m.organization_id
+        WHERE m.person_id = p.id AND o.active
+    ), '{}')::text[] AS organizations
+FROM people p WHERE p.id = sqlc.arg(id);
+
+-- name: DescribePeople :many
+-- What tells people apart: who is here, and who has the same name as somebody else.
+SELECT p.id, btrim(p.first_name || ' ' || p.last_name)::text AS display_name, p.email,
+       (p.profile_image_file_id IS NOT NULL)::boolean AS has_profile_image,
+       (lower(btrim(p.first_name || ' ' || p.last_name)) IN (
+           SELECT lower(btrim(o.first_name || ' ' || o.last_name)) FROM people o GROUP BY 1 HAVING count(*) > 1
+       ))::boolean AS shares_name,
+       v.checked_in_at
+FROM people p LEFT JOIN visits v ON v.person_id = p.id AND v.status = 'checked_in'
+WHERE p.id = ANY((sqlc.arg(person_ids)::text[])::uuid[]);

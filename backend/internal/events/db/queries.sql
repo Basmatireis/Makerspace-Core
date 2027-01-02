@@ -369,10 +369,15 @@ SELECT id, name FROM roles ORDER BY system_key DESC NULLS LAST, lower(name), id;
 -- name: FindEventPeople :many
 SELECT p.id, p.first_name, p.last_name, p.email
 FROM people p
-WHERE sqlc.arg(search)::text = ''
-   OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
-   OR lower(COALESCE(p.email, '')) = lower(sqlc.arg(search)::text)
-ORDER BY p.last_name, p.first_name, p.id
+WHERE (sqlc.arg(search)::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
+       OR lower(btrim(p.email)) = lower(sqlc.arg(search)::text)
+       OR (sqlc.arg(match_email_part)::boolean
+           AND strpos(lower(p.email), lower(sqlc.arg(search)::text)) > 0))
+  AND (NOT sqlc.arg(checked_in)::boolean
+       OR EXISTS (SELECT 1 FROM visits v WHERE v.person_id = p.id AND v.status = 'checked_in'))
+ORDER BY strpos(' ' || lower(p.first_name || ' ' || p.last_name) || ' ', ' ' || lower(sqlc.arg(search)::text) || ' ') > 0 DESC,
+         p.last_name, p.first_name, p.id
 LIMIT sqlc.arg(page_limit);
 
 -- name: GetEventPerson :one
@@ -575,14 +580,41 @@ LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int;
 -- name: ListOwnComingUpShifts :many
 -- Active shift assignments of the person on shifts that have not ended, across confirmed and completed events (drafts
 -- are invisible to helpers, cancelled events do not take place). public_id is returned only for public events.
-SELECT a.id AS assignment_id, e.id AS event_id,
+SELECT a.id AS assignment_id, a.version, e.id AS event_id, e.status AS event_status,
        COALESCE(CASE WHEN e.is_public THEN e.public_id END, '')::text AS public_id,
-       COALESCE(e.public_title, e.name)::text AS event_title, s.name AS shift_name, s.starts_at, s.ends_at
+       COALESCE(e.public_title, e.name)::text AS event_title, s.name AS shift_name,
+       COALESCE(r.name, '')::text AS position_name, s.starts_at, s.ends_at
 FROM event_shift_assignments a
 JOIN event_shifts s ON s.id = a.shift_id AND s.status <> 'cancelled'
+LEFT JOIN event_shift_requirements r ON r.id = a.requirement_id
 JOIN events e ON e.id = a.event_id AND e.status IN ('confirmed', 'completed')
 WHERE a.person_id = sqlc.arg(person_id) AND a.status = 'active' AND s.ends_at > sqlc.arg(now)
 ORDER BY s.starts_at, a.id;
+
+-- name: ListOwnComingUpRegistrations :many
+-- Active registrations of the person as an attendee that have not ended, across confirmed and completed events, however
+-- they came about (own sign-up, accepted invitation, entered by staff). A registration for a programme item or shift has
+-- its times; one for the whole event those of the next scheduled programme item. item_name is empty for the whole event.
+SELECT ea.id AS attendee_id, e.id AS event_id, e.status AS event_status,
+       COALESCE(CASE WHEN e.is_public THEN e.public_id END, '')::text AS public_id,
+       COALESCE(e.public_title, e.name)::text AS event_title,
+       CASE WHEN at.session_id IS NULL AND at.shift_id IS NULL THEN '' ELSE COALESCE(item.name, '') END::text AS item_name,
+       item.starts_at::timestamptz AS starts_at, item.ends_at::timestamptz AS ends_at
+FROM event_attendees ea
+JOIN event_attendance at ON at.id = ea.attendance_id
+JOIN events e ON e.id = ea.event_id AND e.status IN ('confirmed', 'completed')
+JOIN LATERAL (
+    SELECT es.name, es.starts_at, es.ends_at FROM event_sessions es
+    WHERE es.event_id = e.id AND es.status <> 'cancelled' AND at.shift_id IS NULL
+      AND (at.session_id IS NULL OR es.id = at.session_id) AND es.ends_at > sqlc.arg(now)::timestamptz
+    UNION ALL
+    SELECT s.name, s.starts_at, s.ends_at FROM event_shifts s
+    WHERE s.id = at.shift_id AND s.status <> 'cancelled' AND s.ends_at > sqlc.arg(now)::timestamptz
+    ORDER BY starts_at
+    LIMIT 1
+) item ON true
+WHERE ea.person_id = sqlc.arg(person_id)::uuid AND ea.status = 'active'
+ORDER BY item.starts_at, ea.id;
 
 -- name: ListOwnEventSignups :many
 -- What the person signed up for, as an attendee or helper, latest first; one of them with signup_id. Drafts count only
@@ -789,6 +821,36 @@ UPDATE event_email_codes SET consumed_at = now() WHERE id = sqlc.arg(id) AND con
 
 -- name: ReleaseEventEmailCode :exec
 UPDATE event_email_codes SET consumed_at = NULL WHERE id = sqlc.arg(id) AND expires_at > now();
+
+-- name: LinkEventAttendeesToPerson :many
+-- Registrations made with a confirmed address become those of the person who has it, like a member's without a copy of
+-- the address. Not where the person is registered already.
+UPDATE event_attendees ea
+SET person_id = sqlc.arg(person_id)::uuid, email_snapshot = NULL, email_normalized = NULL,
+    version = ea.version + 1, updated_at = now()
+WHERE ea.event_id = sqlc.arg(event_id) AND ea.email_normalized = sqlc.arg(email_normalized)::text
+  AND ea.person_id IS NULL AND ea.status = 'active' AND ea.source = 'public'
+  AND NOT EXISTS (
+      SELECT 1 FROM event_attendees own
+      WHERE own.attendance_id = ea.attendance_id AND own.person_id = sqlc.arg(person_id)::uuid AND own.status = 'active'
+  )
+RETURNING ea.id;
+
+-- name: LinkEventAssignmentsToPerson :many
+-- LinkEventAttendeesToPerson for helpers. Only places nobody changed since the signup (version 1): the private link can
+-- put in another address, which no code confirmed. Not where the person already helps at the same time.
+UPDATE event_shift_assignments a
+SET person_id = sqlc.arg(person_id)::uuid, version = a.version + 1, updated_at = now()
+WHERE a.event_id = sqlc.arg(event_id) AND a.email_normalized = sqlc.arg(email_normalized)::text
+  AND a.person_id IS NULL AND a.status = 'active' AND a.source = 'public_signup' AND a.version = 1
+  AND NOT EXISTS (
+      SELECT 1 FROM event_shift_assignments own
+      JOIN event_shifts own_shift ON own_shift.id = own.shift_id
+      JOIN event_shifts shift ON shift.id = a.shift_id
+      WHERE own.person_id = sqlc.arg(person_id)::uuid AND own.status = 'active'
+        AND own_shift.status <> 'cancelled' AND own_shift.starts_at < shift.ends_at AND own_shift.ends_at > shift.starts_at
+  )
+RETURNING a.id;
 
 -- name: ListEventAttendance :many
 SELECT at.*,
@@ -1043,6 +1105,14 @@ SELECT count(DISTINCT person_id) FROM person_roles WHERE role_id = ANY(sqlc.arg(
 -- name: CountInvitableRolesByIDs :one
 -- The master role is left out: inviting through it would show who holds it.
 SELECT count(*) FROM roles WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]) AND system_key IS DISTINCT FROM 'master';
+
+-- name: ListUninvitedPeople :many
+-- Of the given people, those not invited to the registration yet, by name.
+SELECT p.id, p.first_name, p.last_name FROM people p
+WHERE p.id = ANY(sqlc.arg(ids)::text[]::uuid[]) AND NOT EXISTS (
+    SELECT 1 FROM event_invitations ei
+    WHERE ei.attendance_id = sqlc.arg(attendance_id) AND ei.person_id = p.id)
+ORDER BY lower(p.last_name), lower(p.first_name), p.id;
 
 -- name: DeleteEventInvitation :one
 DELETE FROM event_invitations WHERE id = sqlc.arg(id) AND event_id = sqlc.arg(event_id) RETURNING person_id;

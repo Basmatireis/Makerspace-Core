@@ -1,5 +1,5 @@
 import { Checkbox, NumberInput, Select, SelectItem, TextArea, TextInput } from '@carbon/react';
-import type { SignageAsset, SignageWidget } from '../../api/generated/models';
+import type { MediaItem, SignageWidget } from '../../api/generated/models';
 import { CodeArea, RichTextOptions } from './RichTextFields';
 import { clampInt, ENTRY_PLACEHOLDERS, LIMITS, withField } from './widgets';
 
@@ -55,7 +55,7 @@ const setText = <W extends ListWidget>(widget: W, key: string, value: string): W
 
 type Props = {
   widget: ListWidget;
-  assets: readonly SignageAsset[];
+  assets: readonly MediaItem[];
   onChange: (widget: SignageWidget) => void;
   error: string | null;
 };

@@ -275,7 +275,7 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	OpenDaysReadAssignments:            "Read the identities assigned to Open Days.",
 	OpenDaysSignup:                     "Sign up for and leave eligible Open Day assignments.",
 	OpenDaysAssign:                     "Assign and remove eligible people on Open Days.",
-	OpenDaysManage:                     "Manage Open Day periods, schedules, calendar context, and lifecycle.",
+	OpenDaysManage:                     "Manage Open Day periods, schedules, calendar context, lifecycle, staffing rules, excusals, and recorded room access.",
 	OpenDaysEditPast:                   "Correct Open Days that have ended: their timeslots, details and assignments.",
 	EventsRead:                         "Read confirmed and past Events with their programme, planning data, files, and staffing counts; drafts need an organizer permission.",
 	EventsManage:                       "Create and manage Events including drafts, lifecycle, publication, schedules, planning, and files.",
@@ -298,7 +298,7 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	LaborordnungManage:                 "Upload and publish immutable Lab Rules versions.",
 	LaborordnungConfirmationsRead:      "Read who confirmed which Lab Rules version.",
 	VisitorEnrollmentManage:            "Configure controlled visitor-kiosk enrollment.",
-	SupervisorDashboardRead:            "Read the privacy-minimized supervisor dashboard.",
+	SupervisorDashboardRead:            "Read the privacy-minimized supervisor dashboard, including recorded room access and its notes.",
 	OIDCLinkSelf:                       "Link an OIDC identity to the current Account after recent password or OIDC reauthentication.",
 	OIDCLinkAll:                        "Reserved for a future administrative ownership-proof flow; no operation currently supports this permission.",
 	OIDCUnlinkSelf:                     "Unlink an OIDC identity from the current Account.",
@@ -310,13 +310,13 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	InvoicingSettingsManage:            "Configure the delivery of approved invoice requests to wiRef: recipient, mail and PDF templates.",
 	PDFTemplatesManage:                 "Edit and publish PDF templates and manage their images.",
 	MachinesRead:                       "Read machine types, machines, and their operational metrics.",
-	MachinesManage:                     "Create and update machine types and machines.",
+	MachinesManage:                     "Create and update machine types and machines, set their status and working group, and plan and record their maintenance.",
 	TrainingsManage:                    "Create, update and deactivate trainings and the competency categories they feed.",
 	TrainingRecordsReadSelf:            "Read the training records of the person linked to the current account.",
 	TrainingRecordsReadAll:             "Read every person's training records, including internal notes.",
 	TrainingRecordsUpdate:              "Set another person's training status and read every person's records.",
 	TrainingRecordsUpdateSelf:          "Set the own training status and read the own records including internal notes.",
-	WorkingGroupsRead:                  "See the working groups, their members' names, all tickets with their public comments; write tickets, follow them and comment. Members of a group (and managers) also plan and close its tickets, write internal comments and use its to-dos.",
+	WorkingGroupsRead:                  "See the working groups, their members' names, all tickets with their public comments; write tickets, follow them and comment; reporting a problem can set the machine or place to limited or out of order. Members of a group (and managers) also plan and close its tickets, write internal comments, use its to-dos, set the status of its machines and places and record their maintenance.",
 	WorkingGroupsManage:                "Create, rename and delete working groups, choose their lead and edit any group; act as the lead of every group, including its purchases, projects and budget figures.",
 	WorkingGroupFinancesManage:         "Manage the working groups' budget: set up budget periods and each group's share, approve or decline purchases, place collective orders, return money for receipts, book costs directly, and set the finance rules.",
 	MachineJobsRead:                    "Read machine jobs and their pricing and usage details.",
@@ -346,14 +346,14 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	SignageManage:                      "Pair, rename, revoke, and delete signage displays; edit their rules, default scenes, and settings.",
 	SignageContentManage:               "Create, edit, and delete signage scenes, media assets, and announcement templates.",
 	SignagePublish:                     "Publish a signage display so its player receives the current content.",
-	SignageOverride:                    "Start, edit, and stop signage announcements.",
-	WebsiteRead:                        "Read the website area: posts including drafts, notices, images, colours, and what the website shows of material and devices.",
+	SignageOverride:                    "Write, edit, and stop announcements on the screens and the entrance tablets.",
+	WebsiteRead:                        "Read the website area: posts including drafts, images, colours, and what the website shows of material and devices.",
 	WebsiteManage:                      "Create, edit, and delete website drafts and images.",
-	WebsitePublish:                     "Publish and withdraw website content; with the right to edit also change what is public, material, and colours.",
+	WebsitePublish:                     "Publish and withdraw website content; with the right to edit also change what is public, announcements on the website, material, and colours.",
 	WebsiteConnectionManage:            "Decide which website visitors can sign in to: its address and its key.",
 	ConfigurationExport:                "Download configuration sections as a file; each section also needs its own read permission.",
 	ConfigurationImport:                "Preview and import configuration files; each section also needs its own read and manage permissions.",
-	NotificationsSend:                  "Send in-app messages to roles and see sent messages.",
+	NotificationsSend:                  "Announce in the app to roles and see who was reached.",
 	NotificationRulesRead:              "See the central notification rules, the notification categories and what the rules sent.",
 	NotificationRulesManage:            "Create, change and delete central notification rules and categories; run rules and test them.",
 	NotificationSettingsReadAll:        "See any person's notification settings: consents and channel choices.",
@@ -442,11 +442,15 @@ type Principal struct {
 	Master bool
 	// HoldsMasterRole reports the role assignment regardless of the session's assurance.
 	HoldsMasterRole bool
-	permissions     map[Permission]struct{}
-	grants          map[Permission][]PermissionGrant
-	pending         map[Permission]ReauthenticationRequirement
-	denials         *reauthenticationDenials
-	Device          *ManagedDevice
+	// RoomAccessWithdrawn: the person is recorded without room access. Only the permissions that KeptWithoutRoomAccess
+	// are then loaded, and the HTTP layer refuses every change the contract does not mark `x-without-room-access`. It
+	// never applies to the master role, which has to be able to record the access again.
+	RoomAccessWithdrawn bool
+	permissions         map[Permission]struct{}
+	grants              map[Permission][]PermissionGrant
+	pending             map[Permission]ReauthenticationRequirement
+	denials             *reauthenticationDenials
+	Device              *ManagedDevice
 	// KioskStaff marks the principal of an unlocked kiosk staff area: Device acts itself, no person or account is
 	// signed in (AccountID and PersonID are zero), and only KioskStaffPermissions apply.
 	KioskStaff bool
@@ -626,6 +630,12 @@ func (p Principal) CanReadPerson(personID uuid.UUID) bool {
 	return p.Has(PeopleReadAll) || (p.PersonID == personID && p.Has(PeopleReadSelf))
 }
 
+// PicksPeopleOnKiosk reports whether the principal is an unlocked kiosk staff area that names people in jobs: it may
+// list them by name and see their pictures, but no contact data.
+func (p Principal) PicksPeopleOnKiosk() bool {
+	return p.KioskStaff && p.Device != nil && (p.Has(MachineJobsCreate) || p.Has(MachineJobsEdit))
+}
+
 func (p Principal) CanUpdatePerson(personID uuid.UUID) bool {
 	return p.Has(PeopleUpdateAll) || (p.PersonID == personID && p.Has(PeopleUpdateSelf))
 }
@@ -669,6 +679,18 @@ func LoadPermissions(ctx context.Context, queries authorizationdb.Querier, princ
 	// after its master assignment has been removed.
 	principal.Master = false
 	principal.HoldsMasterRole = false
+	principal.RoomAccessWithdrawn = false
+	for _, row := range rows {
+		if row.SystemKey != nil && SystemKey(*row.SystemKey) == SystemKeyMaster {
+			principal.HoldsMasterRole = true
+		}
+		if row.RoomAccessWithdrawn {
+			principal.RoomAccessWithdrawn = true
+		}
+	}
+	if principal.HoldsMasterRole {
+		principal.RoomAccessWithdrawn = false
+	}
 	if !validAssurance(principal.Assurance) {
 		principal.Assurance = AssuranceNormal
 	}
@@ -681,9 +703,6 @@ func LoadPermissions(ctx context.Context, queries authorizationdb.Querier, princ
 	byID := make(map[uuid.UUID]PermissionGrant)
 	order := make([]uuid.UUID, 0)
 	for _, row := range rows {
-		if row.SystemKey != nil && SystemKey(*row.SystemKey) == SystemKeyMaster {
-			principal.HoldsMasterRole = true
-		}
 		if row.PermissionID == nil || row.GrantID == nil {
 			continue
 		}
@@ -694,6 +713,9 @@ func LoadPermissions(ctx context.Context, queries authorizationdb.Querier, princ
 				"role_id", row.RoleID,
 				"permission_id", *row.PermissionID,
 			)
+			continue
+		}
+		if principal.RoomAccessWithdrawn && !KeptWithoutRoomAccess(permission) {
 			continue
 		}
 		rowScope := GrantEverywhere

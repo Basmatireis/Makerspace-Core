@@ -3,8 +3,6 @@ import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type R
 import {
   Button,
   DataTable,
-  Pagination,
-  Table,
   TableBatchActions,
   TableBody,
   TableCell,
@@ -19,6 +17,9 @@ import {
   TableToolbarMenu,
   TableToolbarSearch,
 } from '@carbon/react';
+import { LIST_PAGE_SIZES } from '../../../app/components/listPageSizes';
+import { ListPagination } from '../../../app/components/ListPagination';
+import { StickyHeadTable } from '../../../app/components/StickyHeadTable';
 import { useSearchParams } from 'react-router-dom';
 import { BatchFilter, toPatch, type FilterCategory, type FilterValues } from '../../../app/BatchFilter';
 import {
@@ -41,14 +42,18 @@ export type Column<T> = {
   firstDirection?: 'ASC' | 'DESC';
   /** Hidden below 42rem; the first column repeats such details as secondary lines. */
   narrow?: boolean;
+  /** The column that names the row, set in strong text. Without one it is the first column with a visible header, unless that says `false`. */
+  name?: boolean;
   /** Extra class on the header and every cell of the column. */
   className?: string;
   /** Keeps the header text for screen readers only (icon columns). */
   hiddenHeader?: boolean;
 };
 
-const columnClassName = <T,>(column: Column<T>) =>
-  [column.narrow && 'mj-hide-narrow', column.className].filter(Boolean).join(' ') || undefined;
+const columnClassName = <T,>(column: Column<T>, nameKey?: string) =>
+  [column.narrow && 'mj-hide-narrow', column.key === nameKey && 'list-name', column.className]
+    .filter(Boolean)
+    .join(' ') || undefined;
 
 /** The attention column of a directory table: narrow, end-aligned, header for screen readers only. */
 export const attentionDirectoryColumn = <T,>(attentionOf: (row: T) => readonly AttentionItem[]): Column<T> => ({
@@ -89,8 +94,6 @@ export function useUrlState(prefix: string) {
   return { get, list, set, setList, clear, params };
 }
 
-const DEFAULT_PAGE_SIZES = [10, 25, 50];
-
 /**
  * Search, page and sort of a server-side table, read from the same URL parameters `DirectoryTable` writes
  * (`q`, `page`, `pageSize`, `sort` as "key:ASC"). Use the values to build the query; pass `sort` and `setSort`
@@ -99,7 +102,7 @@ const DEFAULT_PAGE_SIZES = [10, 25, 50];
 export function useServerTableState(
   prefix: string,
   defaultSort: Sort,
-  pageSizes: number[] = DEFAULT_PAGE_SIZES,
+  pageSizes: number[] = LIST_PAGE_SIZES,
   defaultPageSize: number = pageSizes[0],
 ) {
   const url = useUrlState(prefix);
@@ -162,7 +165,12 @@ type CommonProps<T extends { id: string }> = {
    * Groups consecutive rows (for example the entries of one day): `of` names a row's group, and before the first row of
    * each group a head row with the cells `head` returns is inserted. The cells must span all columns.
    */
-  groups?: { of: (row: T) => string; head: (group: string) => ReactNode };
+  groups?: {
+    of: (row: T) => string;
+    head: (group: string) => ReactNode;
+    /** With it the groups keep this order and sorting happens inside them. */
+    rank?: (row: T) => number;
+  };
 };
 
 type ClientProps<T extends { id: string }> = {
@@ -207,7 +215,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
     toolbarAction,
     toolbarMenu,
     empty,
-    pageSizes = DEFAULT_PAGE_SIZES,
+    pageSizes = LIST_PAGE_SIZES,
     defaultPageSize = pageSizes[0],
     onRowClick,
     urlPrefix = id,
@@ -230,6 +238,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
   useEffect(() => () => window.clearTimeout(searchTimer.current), []);
 
   const clientRows = server ? null : props.rows;
+  const rank = groups?.rank;
   const searchText = server ? null : props.searchText;
   // Filters and sorts the whole client-side table, so it is recomputed only when rows, sort or search change.
   const clientVisible = useMemo(() => {
@@ -238,9 +247,11 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
     const direction = clientSort.direction === 'ASC' ? 1 : -1;
     const term = search.toLowerCase();
     const filtered = term ? clientRows.filter((row) => searchText(row).toLowerCase().includes(term)) : [...clientRows];
-    if (!column?.sortValue) return filtered;
-    const value = column.sortValue;
+    if (!column?.sortValue && !rank) return filtered;
+    const value = column?.sortValue ?? (() => 0);
     return filtered.sort((a, b) => {
+      const place = rank ? rank(a) - rank(b) : 0;
+      if (place) return place;
       const x = value(a);
       const y = value(b);
       return (
@@ -249,7 +260,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
           : String(x).localeCompare(String(y), 'en', { numeric: true })) * direction
       );
     });
-  }, [clientRows, columns, clientSort, search, searchText]);
+  }, [clientRows, columns, clientSort, search, searchText, rank]);
 
   const matching = server ? props.total : clientVisible.length;
   const pageSize = pageSizes.includes(Number(url.get('pageSize'))) ? Number(url.get('pageSize')) : defaultPageSize;
@@ -265,6 +276,8 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
   const pageRows = server ? props.rows : clientVisible.slice((page - 1) * pageSize, page * pageSize);
   const rowsById = new Map(pageRows.map((row) => [row.id, row]));
   const tableRows = pageRows.map((row) => ({ id: row.id }));
+  const nameColumn = columns.find((column) => column.name) ?? columns.find((column) => !column.hiddenHeader);
+  const nameKey = nameColumn?.name === false ? undefined : nameColumn?.key;
   const headers = columns.map(({ key, header }) => ({ key, header }));
   const sortBy = (column: Column<T>) => {
     const next: Sort =
@@ -306,7 +319,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
   return (
     <DataTable key={`${page}-${pageSize}-${sort.key}-${sort.direction}`} rows={tableRows} headers={headers}>
       {({ rows: dataRows, headers: tableHeaders, getRowProps, getTableProps }) => (
-        <TableContainer className="mj-table-container">
+        <TableContainer className="mj-table-container list-table">
           <TableToolbar className={toolbarClassName} aria-label={`${label} table toolbar`}>
             {selection && (
               <TableBatchActions
@@ -321,6 +334,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
             <TableToolbarContent>
               {searchable && (
                 <TableToolbarSearch
+                  persistent
                   key={searchKey}
                   id={`${id}-search`}
                   labelText={`Search ${label.toLowerCase()}`}
@@ -351,7 +365,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
             </TableToolbarContent>
           </TableToolbar>
           {notice && <div className="mj-table-notice">{notice}</div>}
-          <Table {...getTableProps()} aria-label={label}>
+          <StickyHeadTable {...getTableProps()} aria-label={label}>
             <TableHead>
               <TableRow>
                 {selection && (
@@ -367,7 +381,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
                 {tableHeaders.map((header) => {
                   const column = columns.find((item) => item.key === header.key);
                   if (!column) return null;
-                  const className = columnClassName(column);
+                  const className = columnClassName(column, nameKey);
                   const title = column.hiddenHeader ? (
                     <span className="cds--visually-hidden">{header.header}</span>
                   ) : (
@@ -425,7 +439,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
                         />
                       )}
                       {columns.map((column) => (
-                        <TableCell key={column.key} className={columnClassName(column)}>
+                        <TableCell key={column.key} className={columnClassName(column, nameKey)}>
                           {column.render(row)}
                         </TableCell>
                       ))}
@@ -434,7 +448,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
                 );
               })}
             </TableBody>
-          </Table>
+          </StickyHeadTable>
           {matching === 0 &&
             (nothingYet ? (
               <EmptyState title={empty.title} description={empty.description} action={empty.action} />
@@ -449,7 +463,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
                 }
               />
             ))}
-          <Pagination
+          <ListPagination
             page={page}
             pageSize={pageSize}
             pageSizes={pageSizes}

@@ -604,7 +604,7 @@ func (q *Queries) GetConnectorArtifactUploadTarget(ctx context.Context, arg GetC
 }
 
 const getMachineForArtifactJob = `-- name: GetMachineForArtifactJob :one
-SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, p.machine_id AS profile_machine_id, p.enabled AS profile_enabled
+SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, m.serial_number, m.inventory_number, m.bought_on, m.warranty_until, p.machine_id AS profile_machine_id, p.enabled AS profile_enabled
 FROM machines m JOIN printer_profiles p ON p.machine_id = m.id
 WHERE m.id = $1 FOR UPDATE OF m, p
 `
@@ -625,6 +625,10 @@ type GetMachineForArtifactJobRow struct {
 	ConditionUntil             pgtype.Date
 	ConditionChangedAt         pgtype.Timestamptz
 	ConditionChangedBy         *uuid.UUID
+	SerialNumber               *string
+	InventoryNumber            *string
+	BoughtOn                   pgtype.Date
+	WarrantyUntil              pgtype.Date
 	ProfileMachineID           uuid.UUID
 	ProfileEnabled             bool
 }
@@ -648,6 +652,10 @@ func (q *Queries) GetMachineForArtifactJob(ctx context.Context, id uuid.UUID) (G
 		&i.ConditionUntil,
 		&i.ConditionChangedAt,
 		&i.ConditionChangedBy,
+		&i.SerialNumber,
+		&i.InventoryNumber,
+		&i.BoughtOn,
+		&i.WarrantyUntil,
 		&i.ProfileMachineID,
 		&i.ProfileEnabled,
 	)
@@ -824,26 +832,37 @@ func (q *Queries) InsertArtifactPreview(ctx context.Context, arg InsertArtifactP
 }
 
 const insertPricingSnapshotRules = `-- name: InsertPricingSnapshotRules :exec
-INSERT INTO machine_job_pricing_snapshot_rules (id, snapshot_id, source_rule_id, kind, label, selector, material_type_id, unit, rate, missing)
+INSERT INTO machine_job_pricing_snapshot_rules (id, snapshot_id, source_rule_id, kind, label, selector, material_type_id,
+    material_type_variant_id, material_id, measure, block_size, unit, rate, missing)
 SELECT uuidv7(), $1, r.id, r.kind,
-       CASE WHEN r.kind = 'machine_runtime' THEN 'Machine runtime' ELSE COALESCE(mat.name, 'Material') END,
-       CASE WHEN r.kind = 'machine_runtime' THEN COALESCE(mt.name, '*') ELSE r.material_type_id::text END,
-       r.material_type_id,
-       CASE WHEN r.kind = 'machine_runtime' THEN 'hour' ELSE COALESCE(r.material_unit, 'g') END,
+       left(CASE r.kind WHEN 'machine_runtime' THEN 'Machine runtime' WHEN 'machine_measure' THEN COALESCE(pm.label, r.measure)
+            WHEN 'stock_article' THEN ma.name ELSE mat.name END, 200),
+       left(CASE r.kind WHEN 'machine_runtime' THEN r.process_id::text WHEN 'machine_measure' THEN r.measure
+            WHEN 'stock_article' THEN ma.name ELSE concat_ws(' ', mat.name, v.name) END, 200),
+       COALESCE(r.material_type_id, ma.material_type_id), r.material_type_variant_id, r.material_id, r.measure, r.block_size,
+       CASE r.kind WHEN 'machine_runtime' THEN 'hour' WHEN 'machine_measure' THEN COALESCE(pm.unit, r.measure)
+            WHEN 'stock_article' THEN ma.unit ELSE r.material_unit END,
        r.rate, false
-FROM pricing_rules r
-LEFT JOIN processes mt ON mt.id = r.process_id
+FROM pricing_rules_in_effect e
+JOIN pricing_rules r ON r.id = e.pricing_rule_id
 LEFT JOIN material_types mat ON mat.id = r.material_type_id
-WHERE r.pricing_group_id = $2 AND r.active
+LEFT JOIN material_type_variants v ON v.id = r.material_type_variant_id
+LEFT JOIN materials ma ON ma.id = r.material_id
+LEFT JOIN process_measures pm ON pm.process_id = r.process_id AND pm.key = r.measure
+WHERE e.pricing_group_id = $2 AND ma.deleted_at IS NULL
+  AND (r.process_id IS NULL OR r.process_id = (SELECT m.process_id FROM machines m WHERE m.id = $3))
 `
 
 type InsertPricingSnapshotRulesParams struct {
 	SnapshotID     uuid.UUID
 	PricingGroupID uuid.UUID
+	MachineID      uuid.UUID
 }
 
+// Everything the group is priced by, because the job has no material yet: rates of articles and variants keep their own
+// entry, so that a print is priced by the most specific one.
 func (q *Queries) InsertPricingSnapshotRules(ctx context.Context, arg InsertPricingSnapshotRulesParams) error {
-	_, err := q.db.Exec(ctx, insertPricingSnapshotRules, arg.SnapshotID, arg.PricingGroupID)
+	_, err := q.db.Exec(ctx, insertPricingSnapshotRules, arg.SnapshotID, arg.PricingGroupID, arg.MachineID)
 	return err
 }
 
@@ -857,7 +876,7 @@ INSERT INTO machine_run_reported_usage_items (
     $6, $7, $8, $9,
     $10, $11, $12,
     $13, $14, $15, $16, $17
-) ON CONFLICT (run_id, report_revision, line_number) DO NOTHING RETURNING id, run_id, source_printer_event_id, report_revision, line_number, slicer_filament_id, extruder, input_unit_external_id, slot_external_id, planned_quantity_g, planned_length_mm, estimated_quantity_g, material_id, spool_id, method, calculation_version, quality, created_at, customer_assignment_id
+) ON CONFLICT (run_id, report_revision, line_number) DO NOTHING RETURNING id, run_id, source_printer_event_id, report_revision, line_number, slicer_filament_id, extruder, input_unit_external_id, slot_external_id, planned_quantity_g, planned_length_mm, estimated_quantity_g, material_id, spool_id, method, calculation_version, quality, created_at, customer_assignment_id, unregistered_spool_id
 `
 
 type InsertReportedUsageItemParams struct {
@@ -921,6 +940,7 @@ func (q *Queries) InsertReportedUsageItem(ctx context.Context, arg InsertReporte
 		&i.Quality,
 		&i.CreatedAt,
 		&i.CustomerAssignmentID,
+		&i.UnregisteredSpoolID,
 	)
 	return i, err
 }
@@ -999,7 +1019,7 @@ func (q *Queries) ListArtifactPreviews(ctx context.Context, artifactID uuid.UUID
 }
 
 const listLatestReportedUsageItems = `-- name: ListLatestReportedUsageItems :many
-SELECT i.id, i.run_id, i.source_printer_event_id, i.report_revision, i.line_number, i.slicer_filament_id, i.extruder, i.input_unit_external_id, i.slot_external_id, i.planned_quantity_g, i.planned_length_mm, i.estimated_quantity_g, i.material_id, i.spool_id, i.method, i.calculation_version, i.quality, i.created_at, i.customer_assignment_id FROM machine_run_reported_usage_items i
+SELECT i.id, i.run_id, i.source_printer_event_id, i.report_revision, i.line_number, i.slicer_filament_id, i.extruder, i.input_unit_external_id, i.slot_external_id, i.planned_quantity_g, i.planned_length_mm, i.estimated_quantity_g, i.material_id, i.spool_id, i.method, i.calculation_version, i.quality, i.created_at, i.customer_assignment_id, i.unregistered_spool_id FROM machine_run_reported_usage_items i
 WHERE i.run_id = $1
   AND i.report_revision = (SELECT max(report_revision) FROM machine_run_reported_usage_items WHERE run_id = $1)
 ORDER BY i.line_number
@@ -1034,6 +1054,7 @@ func (q *Queries) ListLatestReportedUsageItems(ctx context.Context, runID uuid.U
 			&i.Quality,
 			&i.CreatedAt,
 			&i.CustomerAssignmentID,
+			&i.UnregisteredSpoolID,
 		); err != nil {
 			return nil, err
 		}

@@ -32,7 +32,7 @@ export interface WorkingGroupIncome {
      * @maxLength 160
      */
   note: string;
-  /** `cash`: booked ahead, still in the register. `bank`: withdrawn. */
+  /** `cash`: booked ahead before that was removed, still in the register. `bank`: withdrawn. */
   where: WorkingGroupIncomeWhere;
   /** The withdrawal that took the money out of the register. */
   cashMovementId: UUIDv7 | null;

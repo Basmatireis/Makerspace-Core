@@ -26,6 +26,10 @@ export interface NotificationConsentEntry {
   key: string | null;
   name: string;
   description: string;
+  /** German name for the website; empty when there is none. */
+  nameDe: string;
+  /** German description for the website; empty when there is none. */
+  descriptionDe: string;
   /**
      * One of required, consent.
      * @maxLength 40

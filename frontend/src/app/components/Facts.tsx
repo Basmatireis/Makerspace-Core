@@ -15,10 +15,25 @@ export function FactsGrid({ columns = 2, children }: { columns?: 2 | 3 | 4; chil
 }
 
 /** One fact of a `FactsGrid`: a label-01 label above a body-compact value, with an optional helper line. */
-export function Fact({ label, children, helper }: { label: string; children: ReactNode; helper?: ReactNode }) {
+export function Fact({
+  label,
+  children,
+  helper,
+  media,
+  wide = false,
+}: {
+  label: string;
+  children: ReactNode;
+  helper?: ReactNode;
+  /** A small picture before the value, such as the photo of a person. */
+  media?: ReactNode;
+  /** Take the whole row, for a value that needs the width, such as a field that picks a person. */
+  wide?: boolean;
+}) {
   return (
-    <div className="facts-grid__fact">
+    <div className={wide ? 'facts-grid__fact facts-grid__fact--wide' : 'facts-grid__fact'}>
       <dt>{label}</dt>
+      {media && <dd className="facts-grid__media">{media}</dd>}
       <dd>{children}</dd>
       {helper && <dd className="facts-grid__helper">{helper}</dd>}
     </div>
@@ -31,6 +46,8 @@ export interface FactTile {
   label: string;
   value: ReactNode;
   helper?: ReactNode;
+  /** A small picture before the value, such as the photo of a person. */
+  media?: ReactNode;
 }
 
 /**
@@ -43,6 +60,7 @@ export function FactTiles({ items, label }: { items: FactTile[]; label?: string 
       {items.map((item) => (
         <Tile key={item.id ?? item.label} className="fact-tiles__tile">
           <dt>{item.label}</dt>
+          {item.media && <dd className="fact-tiles__media">{item.media}</dd>}
           <dd className="fact-tiles__value">{item.value}</dd>
           {item.helper && <dd className="fact-tiles__helper">{item.helper}</dd>}
         </Tile>

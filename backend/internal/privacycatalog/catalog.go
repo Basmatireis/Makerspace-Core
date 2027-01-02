@@ -25,6 +25,7 @@ const (
 	EventContent         privacy.CategoryID = "events.content"
 	OpenDayAssignments   privacy.CategoryID = "opendays.assignments"
 	StaffingExcusals     privacy.CategoryID = "opendays.staffing_excusals"
+	RoomAccess           privacy.CategoryID = "opendays.room_access"
 	TrainingRecords      privacy.CategoryID = "trainings.records"
 	WorkingGroupMembers  privacy.CategoryID = "working_groups.members"
 	WorkingGroupTasks    privacy.CategoryID = "working_groups.tasks"
@@ -42,6 +43,7 @@ const (
 	PrinterTelemetry       privacy.CategoryID = "printing.telemetry"
 	RunTimelapses          privacy.CategoryID = "runrecordings.timelapses"
 	InboxNotifications     privacy.CategoryID = "inbox.notifications"
+	PushDevices            privacy.CategoryID = "push.devices"
 	GuideProgress          privacy.CategoryID = "guides.progress"
 	AccountPreferences     privacy.CategoryID = "accounts.preferences"
 	CalendarFeeds          privacy.CategoryID = "calendar.feeds"
@@ -125,12 +127,13 @@ func declarations() []privacy.Definition {
 		},
 		{
 			ID: AuthSessions, Owner: Identity, Name: "Sessions and sign-in state",
-			Description:    "Session and CSRF digests, password-reset tokens, delivery addresses and codes of sign-in challenges, and throttle keys.",
-			Contains:       "Session and CSRF digests, password-reset tokens, challenge codes and their delivery addresses, throttle keys",
+			Description:    "Session and CSRF digests, the browser and system of a session, password-reset tokens, delivery addresses and codes of sign-in challenges, and throttle keys.",
+			Contains:       "Session and CSRF digests, browser and system names, password-reset tokens, challenge codes and their delivery addresses, throttle keys",
 			ErasureOutcome: privacy.ErasureErased,
 			Fields: []string{
-				"sessions.token_digest", "sessions.csrf_digest", "password_reset_tokens.token_digest",
-				"auth_challenges.delivery_address", "auth_challenges.code_digest", "auth_rate_limits.key_digest",
+				"sessions.token_digest", "sessions.csrf_digest", "sessions.device_label", "password_reset_tokens.token_digest",
+				"auth_challenges.delivery_address", "auth_challenges.code_digest",
+				"auth_challenges.request_digest", "auth_challenges.request_device", "auth_rate_limits.key_digest",
 				"pin_login_throttles.key_digest", "email_code_failures.*",
 			},
 			Triggers: []privacy.Trigger{privacy.TriggerExpiredAt},
@@ -273,6 +276,18 @@ func declarations() []privacy.Definition {
 			Subject:        privacy.SubjectPerson,
 		},
 		{
+			ID: RoomAccess, Owner: OpenDays, Name: "Room access",
+			Description:    "When a person was given or lost access to the rooms, as recorded by hand.",
+			Contains:       "Person, access given or taken away, time, free-text note",
+			ErasureOutcome: privacy.ErasureErased,
+			Fields: []string{
+				"room_access_entries.person_id", "room_access_entries.has_access", "room_access_entries.note",
+			},
+			Triggers: []privacy.Trigger{privacy.TriggerCreatedAt},
+			Actions:  []privacy.Action{privacy.ActionRetainWithReview},
+			Subject:  privacy.SubjectPerson,
+		},
+		{
 			ID: TrainingRecords, Owner: Trainings, Name: "Training records",
 			Description:    "Training status per person with internal notes.",
 			Contains:       "Training status per person, internal notes, completion date",
@@ -293,9 +308,9 @@ func declarations() []privacy.Definition {
 			Subject:        privacy.SubjectPerson,
 		},
 		{
-			ID: WorkingGroupTasks, Owner: WorkingGroups, Name: "Working group tickets, to-dos, notes and status",
-			Description:    "Tickets people wrote for a group, who has the same problem, to-dos of the group, the comments on both, pinboard notes and who last set the status of a machine or place.",
-			Contains:       "Authors, assignees, followers, subjects, descriptions, titles, comments, pinboard notes, status notes and who changed a status",
+			ID: WorkingGroupTasks, Owner: WorkingGroups, Name: "Working group tickets, to-dos, notes, status and machine maintenance",
+			Description:    "Tickets people wrote for a group, who has the same problem, to-dos of the group or the whole makerspace, the comments on both, pinboard notes, who set the status of a machine or place, and who plans, carries out and records the maintenance of machines.",
+			Contains:       "Authors, assignees, followers, subjects, descriptions, titles, comments, pinboard notes, status notes, who changed a status, maintenance tasks with their notes and who did them, and who read the hours of a machine",
 			ErasureOutcome: privacy.ErasureUnlinked,
 			Fields: []string{
 				"working_group_tickets.author_person_id", "working_group_tickets.assignee_person_id",
@@ -307,6 +322,13 @@ func declarations() []privacy.Definition {
 				"working_group_notes.author_person_id", "working_group_notes.text",
 				"machines.condition_note", "machines.condition_changed_by",
 				"working_group_places.status_note", "working_group_places.status_changed_by",
+				"working_group_status_changes.note", "working_group_status_changes.changed_by_person_id",
+				"machine_maintenance_plans.assignee_person_id", "machine_maintenance_plans.working_by_person_id",
+				"machine_maintenance_plans.created_by_person_id", "machine_maintenance_plans.held_condition_note",
+				"machine_maintenance_plans.task", "machine_maintenance_plans.steps", "machine_maintenance_plans.part",
+				"machine_maintenance_records.done_by_person_id", "machine_maintenance_records.note",
+				"machine_maintenance_records.task",
+				"machine_hour_readings.read_by_person_id",
 			},
 			Triggers: []privacy.Trigger{privacy.TriggerCompletedAt},
 			Actions:  []privacy.Action{privacy.ActionRetainWithReview},
@@ -314,8 +336,8 @@ func declarations() []privacy.Definition {
 		},
 		{
 			ID: WorkingGroupFinances, Owner: WorkingGroups, Name: "Working group purchases and receipts",
-			Description:    "What members asked their group to buy, the offers and receipts they handed in, collective orders with their invoices and costs booked against a group's budget.",
-			Contains:       "Requesters, item texts, shop links, offers, receipts and invoices (files that may show names or addresses), shop names and booking texts",
+			Description:    "What members asked their group to buy, the offers and receipts they handed in, the forms for the HTU with the account the money goes to, collective orders with their invoices and costs booked against a group's budget. An account number and the signed copy that shows it are deleted as soon as the money has arrived.",
+			Contains:       "Requesters, item texts, shop links, offers, receipts and invoices (files that may show names or addresses), shop names and booking texts, account numbers of open forms, names in signatures",
 			ErasureOutcome: privacy.ErasureUnlinked,
 			Fields: []string{
 				"working_group_purchases.requester_person_id", "working_group_purchases.item", "working_group_purchases.link",
@@ -324,12 +346,14 @@ func declarations() []privacy.Definition {
 				"working_group_purchase_orders.invoice_file_id", "working_group_bookings.text",
 				"working_group_income.created_by_person_id", "working_group_income.note",
 				"working_group_projects.requester_person_id", "working_group_projects.title", "working_group_projects.goal",
-				"working_group_projects.benefit", "working_group_projects.completion_report", "working_group_projects.request_form",
-				"working_group_projects.request_signature_file_id", "working_group_projects.request_signed_by", "working_group_projects.request_pdf_file_id",
+				"working_group_projects.completion_report", "working_group_projects.awareness_file_id",
 				"working_group_project_items.text", "working_group_project_items.link", "working_group_project_items.note",
 				"working_group_project_offers.shop", "working_group_project_offers.file_id",
 				"working_group_project_history.actor_person_id", "working_group_project_history.reason",
-				"working_group_finance_signatures.person_id", "working_group_finance_signatures.file_id",
+				"working_group_forms.created_by_person_id", "working_group_forms.sent_by_person_id", "working_group_forms.payee_person_id",
+				"working_group_forms.title", "working_group_forms.payee_name", "working_group_forms.iban", "working_group_forms.signatures",
+				"working_group_forms.signed_file_id", "working_group_forms.answer_reason",
+				"working_group_form_invoices.text", "working_group_form_invoices.file_id",
 				"working_group_finance_rules.request_responsible_person_id", "working_group_finance_rules.request_place",
 			},
 			Triggers: []privacy.Trigger{privacy.TriggerCompletedAt},
@@ -476,7 +500,21 @@ func declarations() []privacy.Definition {
 			Triggers:       []privacy.Trigger{privacy.TriggerCreatedAt},
 			Actions:        []privacy.Action{privacy.ActionDelete},
 			Subject:        privacy.SubjectAccount,
-			Legacy:         &privacy.LegacyDefault{Trigger: privacy.TriggerCreatedAt, Period: 90 * day, Action: privacy.ActionDelete, Source: "lazy sweep on read (code)"},
+			Legacy:         &privacy.LegacyDefault{Trigger: privacy.TriggerCreatedAt, Period: 90 * day, Action: privacy.ActionDelete, Source: "lazy sweep on read (code)", Automatic: true},
+		},
+		{
+			ID: PushDevices, Owner: Platform, Name: "Push notification devices",
+			Description:    "Browsers a person turned push notifications on in: the address and keys the browser's push service gave out, the browser and system name, and messages waiting to be sent.",
+			Contains:       "Push service addresses and keys, browser and system names, titles and bodies of waiting messages, per account",
+			ErasureOutcome: privacy.ErasureErased,
+			Fields:         []string{"push_subscriptions.*", "push_outbox.*"},
+			Triggers:       []privacy.Trigger{privacy.TriggerLastUsedAt},
+			Actions:        []privacy.Action{privacy.ActionDelete},
+			Subject:        privacy.SubjectAccount,
+			Legacy: &privacy.LegacyDefault{
+				Trigger: privacy.TriggerLastUsedAt, Period: 180 * day, Action: privacy.ActionDelete,
+				Source: "push notifications (code)", Automatic: true,
+			},
 		},
 		{
 			ID: GuideProgress, Owner: Platform, Name: "Guided tour progress",
@@ -547,14 +585,16 @@ func declarations() []privacy.Definition {
 			Legacy:         &privacy.LegacyDefault{Trigger: privacy.TriggerCreatedAt, Period: 90 * day, Action: privacy.ActionDelete, Source: "notification delivery log (code)"},
 		},
 		{
-			ID: SignageAnnouncements, Owner: Signage, Name: "Signage announcements",
-			Description: "Announcement texts shown on displays.",
-			Contains:    "Announcement texts shown on displays",
-			Fields:      []string{"signage_announcements.*", "signage_announcement_values.*"},
-			Triggers:    []privacy.Trigger{privacy.TriggerEndedAt},
-			Actions:     []privacy.Action{privacy.ActionDelete},
-			Subject:     privacy.SubjectNone,
-			Legacy:      &privacy.LegacyDefault{Trigger: privacy.TriggerEndedAt, Period: 30 * day, Action: privacy.ActionDelete, Source: "lazy sweep on read (code)"},
+			ID: SignageAnnouncements, Owner: Signage, Name: "Announcements",
+			Description: "Announcement texts for the website, the displays, the entrance tablets and the app, with the roles the app shows them to.",
+			Contains:    "Announcement texts and the roles they are for",
+			Fields: []string{
+				"announcements.*", "announcement_roles.*", "announcement_displays.*", "signage_announcements.*", "signage_announcement_values.*",
+			},
+			Triggers: []privacy.Trigger{privacy.TriggerEndedAt},
+			Actions:  []privacy.Action{privacy.ActionDelete},
+			Subject:  privacy.SubjectNone,
+			Legacy:   &privacy.LegacyDefault{Trigger: privacy.TriggerEndedAt, Period: 30 * day, Action: privacy.ActionDelete, Source: "lazy sweep on read (code)", Automatic: true},
 		},
 		{
 			ID: DeviceCredentials, Owner: Platform, Name: "Device and service credentials",
@@ -581,7 +621,9 @@ func declarations() []privacy.Definition {
 				"privacy_subject_requests.identity_verified_by_account_id", "privacy_subject_requests.approved_by_account_id",
 				"privacy_subject_requests.executed_by_account_id", "privacy_subject_requests.created_by_account_id",
 				"privacy_subject_request_steps.actor_account_id", "pdf_template_versions.created_by_account_id",
+				"media_items.created_by_account_id",
 				"pdf_template_versions.published_by_account_id", "pdf_template_assets.created_by_account_id",
+				"room_access_entries.recorded_by_account_id",
 			},
 			Triggers: []privacy.Trigger{privacy.TriggerAccountClosedAt},
 			Actions:  []privacy.Action{privacy.ActionUnlink},

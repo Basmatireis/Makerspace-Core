@@ -40,4 +40,11 @@ export interface CurrentUser {
   session: SessionContext;
   /** A notification consent category is unanswered (or its text changed), so the frontend shows the consent form after sign-in. Always present; optional in the schema so older clients keep compiling. */
   notificationConsentRequired?: boolean;
+  /**
+     * The person is recorded without room access and does not hold the master role. `permissions` then holds only
+     * what reads, the signup for open days and events, and the own account; every other operation that changes
+     * something answers `403 room_access_required`. Always present; optional in the schema so older clients keep
+     * compiling.
+     */
+  roomAccessWithdrawn?: boolean;
 }

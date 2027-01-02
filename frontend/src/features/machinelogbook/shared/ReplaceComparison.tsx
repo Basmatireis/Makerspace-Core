@@ -8,7 +8,7 @@ import {
 } from '@carbon/react';
 import type { MachineJob, MachineRun } from '../../../api/generated/models';
 import { formatDateTime, formatDuration } from './format';
-import { manualRuns, reportedUsageText, usagesText } from './status';
+import { manualRuns, reportedUsageText, runtimeText, usagesText } from './status';
 
 /** Manual runs of a job versus the recorded run, shown before the recorded run is attached. */
 export function ReplaceComparison({ job, run, replace }: { job: MachineJob; run: MachineRun; replace: boolean }) {
@@ -20,7 +20,7 @@ export function ReplaceComparison({ job, run, replace }: { job: MachineJob; run:
     {
       field: 'Runtime',
       manual: formatDuration(manual.reduce((sum, item) => sum + item.durationSeconds, 0)),
-      recorded: `${formatDuration(run.durationSeconds)}${run.state === 'running' ? ' so far' : ''}`,
+      recorded: runtimeText([run]),
     },
     { field: 'Material', manual: usagesText(manual.flatMap((item) => item.usages)), recorded: reportedUsageText(run) },
   ];

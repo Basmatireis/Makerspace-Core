@@ -134,6 +134,95 @@ func (q *Queries) ListCalendarFeedOpenDays(ctx context.Context, arg ListCalendar
 	return items, nil
 }
 
+const listCalendarFeedRegistrations = `-- name: ListCalendarFeedRegistrations :many
+WITH own AS (
+    SELECT ea.event_id, at.session_id, at.shift_id
+    FROM event_attendees ea
+    JOIN event_attendance at ON at.id = ea.attendance_id
+    WHERE ea.person_id = $2::uuid AND ea.status = 'active'
+), items AS (
+    SELECT es.id, es.event_id, es.name, es.location, es.starts_at, es.ends_at, es.status, es.version, es.updated_at
+    FROM event_sessions es
+    WHERE EXISTS (
+        SELECT 1 FROM own
+        WHERE own.event_id = es.event_id AND own.shift_id IS NULL
+          AND (own.session_id IS NULL OR own.session_id = es.id))
+    UNION ALL
+    SELECT s.id, s.event_id, s.name, se.location, s.starts_at, s.ends_at, s.status, s.version, s.updated_at
+    FROM event_shifts s
+    LEFT JOIN event_sessions se ON se.id = s.session_id
+    WHERE s.id IN (SELECT shift_id FROM own)
+      AND NOT EXISTS (
+          SELECT 1 FROM event_shift_assignments a
+          WHERE a.shift_id = s.id AND a.person_id = $2::uuid AND a.status = 'active')
+)
+SELECT i.id, COALESCE(i.name, '')::text AS item_name, i.starts_at::timestamptz AS starts_at,
+       i.ends_at::timestamptz AS ends_at, i.status::text AS item_status, i.version::bigint AS item_version,
+       i.updated_at::timestamptz AS item_updated_at,
+       e.name AS event_name, e.status AS event_status, e.version AS event_version, e.updated_at AS event_updated_at,
+       COALESCE(NULLIF(btrim(i.location), ''), NULLIF(btrim(e.location), ''), '')::text AS location
+FROM items i
+JOIN events e ON e.id = i.event_id
+WHERE e.status <> 'draft' AND i.ends_at >= $1::timestamptz
+ORDER BY i.starts_at, i.id
+`
+
+type ListCalendarFeedRegistrationsParams struct {
+	Since    time.Time
+	PersonID uuid.UUID
+}
+
+type ListCalendarFeedRegistrationsRow struct {
+	ID             uuid.UUID
+	ItemName       string
+	StartsAt       time.Time
+	EndsAt         time.Time
+	ItemStatus     string
+	ItemVersion    int64
+	ItemUpdatedAt  time.Time
+	EventName      string
+	EventStatus    string
+	EventVersion   int32
+	EventUpdatedAt time.Time
+	Location       string
+}
+
+// What the person attends, by an active registration, and that ended no earlier than since: the programme item or shift
+// it is for, or every programme item of the event. Each appears once, also with registrations for the event and for one
+// of its items. Draft events are not shown, nor are shifts the person helps in, which ListCalendarFeedShifts has.
+func (q *Queries) ListCalendarFeedRegistrations(ctx context.Context, arg ListCalendarFeedRegistrationsParams) ([]ListCalendarFeedRegistrationsRow, error) {
+	rows, err := q.db.Query(ctx, listCalendarFeedRegistrations, arg.Since, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCalendarFeedRegistrationsRow{}
+	for rows.Next() {
+		var i ListCalendarFeedRegistrationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemName,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.ItemStatus,
+			&i.ItemVersion,
+			&i.ItemUpdatedAt,
+			&i.EventName,
+			&i.EventStatus,
+			&i.EventVersion,
+			&i.EventUpdatedAt,
+			&i.Location,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCalendarFeedShifts = `-- name: ListCalendarFeedShifts :many
 SELECT s.id AS shift_id, s.name AS shift_name, s.starts_at, s.ends_at, s.status AS shift_status,
        s.version AS shift_version, s.updated_at AS shift_updated_at,

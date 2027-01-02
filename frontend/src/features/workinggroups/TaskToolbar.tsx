@@ -1,5 +1,5 @@
 import { Button, IconButton, Search } from '@carbon/react';
-import { Column, Edit, List } from '@carbon/icons-react';
+import { Add, Column, Edit, List } from '@carbon/icons-react';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 
 export type TaskView = 'list' | 'board';
@@ -11,7 +11,8 @@ interface Props {
   filters: FilterValues;
   onFilters: (values: FilterValues) => void;
   canWriteTodo: boolean;
-  onWriteTicket: () => void;
+  /** Absent for people who may only read. */
+  onWriteTicket?: () => void;
   onNewTodo: () => void;
   /** Present only on a group tab where the caller leads the group or manages working groups. */
   onEditColumns?: () => void;
@@ -27,7 +28,7 @@ export function TaskToolbar(props: Props) {
       <div className="wg-toolbar__search">
         <Search
           id="wg-task-search"
-          size="md"
+          size="lg"
           labelText="Search tickets and to-dos"
           placeholder="Search"
           value={props.search}
@@ -44,11 +45,13 @@ export function TaskToolbar(props: Props) {
         onReset={() => props.onFilters({})}
       />
       <div className="wg-toolbar__actions">
-        <Button kind="tertiary" size="md" onClick={props.onWriteTicket}>
-          Write a ticket
-        </Button>
+        {props.onWriteTicket && (
+          <Button kind="tertiary" size="md" onClick={props.onWriteTicket}>
+            Write a ticket
+          </Button>
+        )}
         {props.canWriteTodo && (
-          <Button kind="primary" size="md" onClick={props.onNewTodo}>
+          <Button kind="primary" size="md" renderIcon={Add} onClick={props.onNewTodo}>
             New to-do
           </Button>
         )}

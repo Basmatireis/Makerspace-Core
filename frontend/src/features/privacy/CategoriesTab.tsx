@@ -1,14 +1,9 @@
 import {
   Button,
-  Checkbox,
-  CheckboxGroup,
   ClickableTile,
   DataTable,
   Link,
-  Popover,
-  PopoverContent,
   Stack,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -23,7 +18,10 @@ import {
   TableToolbarSearch,
   Tag,
 } from '@carbon/react';
-import { ArrowRight, CheckmarkFilled, CircleFilled, Filter, Locked } from '@carbon/icons-react';
+import { TableFilters } from '../../app/components/TableFilters';
+import type { FilterGroup } from '../../app/components/filterChoices';
+import { StickyHeadTable } from '../../app/components/StickyHeadTable';
+import { ArrowRight, CheckmarkFilled, CircleFilled, Locked } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
@@ -35,11 +33,11 @@ import type {
   RetentionPolicy,
   RetentionRunItemSummary,
 } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 import { formatDate, formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
-import { SettingsLoading } from '../settings/SettingsPageLayout';
 import { matches, moduleLabel, noFilters, subjectLabels, type Filters } from './categoryFilter';
 import { privacyCategoriesQueryOptions, privacyOverviewQueryOptions, privacySettingsQueryOptions } from './privacy';
 import { categoryRetentionPath, PrivacyLink, privacyPath } from './privacyNavigation';
@@ -243,91 +241,29 @@ function policyStatusText(category: PrivacyCategory): string {
   return policy.status === 'approved' ? `Approved v${policy.version}, not yet active` : 'Draft, not yet approved';
 }
 
-function toggled(list: readonly string[], value: string, checked: boolean): string[] {
-  return checked ? [...list.filter((item) => item !== value), value] : list.filter((item) => item !== value);
-}
-
-function FilterPanel({
-  categories,
-  filters,
-  onChange,
-}: {
-  categories: readonly PrivacyCategory[];
-  filters: Filters;
-  onChange: (filters: Filters) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const count = filters.subjects.length + filters.statuses.length + filters.areas.length + filters.special.length;
+function filterDefs(categories: readonly PrivacyCategory[]): FilterGroup<keyof Filters>[] {
   const areas = [...new Set(categories.map((category) => category.ownerModuleId))].sort();
-  const group = (legend: string, key: keyof Filters, options: readonly { id: string; label: string }[]) => (
-    <CheckboxGroup legendText={legend}>
-      {options.map((option) => (
-        <Checkbox
-          key={option.id}
-          id={`privacy-filter-${key}-${option.id}`}
-          labelText={option.label}
-          checked={filters[key].includes(option.id)}
-          onChange={(_event, { checked }) => onChange({ ...filters, [key]: toggled(filters[key], option.id, checked) })}
-        />
-      ))}
-    </CheckboxGroup>
-  );
-  return (
-    <div className="privacy-filter">
-      <Popover open={open} align="bottom-end" isTabTip onRequestClose={() => setOpen(false)}>
-        <Button
-          kind="ghost"
-          size="lg"
-          renderIcon={Filter}
-          aria-expanded={open}
-          onClick={() => setOpen((current) => !current)}
-        >
-          Filter
-          {count > 0 && (
-            <>
-              {' '}
-              <Tag as="span" type="blue" size="sm">
-                {count}
-              </Tag>
-            </>
-          )}
-        </Button>
-        <PopoverContent>
-          {open && (
-            <div className="privacy-filter__panel" role="group" aria-label="Filter categories">
-              {group(
-                'Belongs to',
-                'subjects',
-                (['person', 'account', 'none'] as const).map((id) => ({ id, label: subjectInfo[id].label })),
-              )}
-              {group(
-                'Retention today',
-                'statuses',
-                (['active', 'pending', 'none'] as const).map((id) => ({ id, label: statusLabels[id] })),
-              )}
-              {group(
-                'Area of the app',
-                'areas',
-                areas.map((id) => ({ id, label: moduleLabel(id) })),
-              )}
-              {group('Special cases', 'special', [
-                { id: 'hold', label: 'On hold' },
-                { id: 'orphaned', label: 'Orphaned' },
-              ])}
-              <div className="privacy-filter__actions">
-                <Button kind="ghost" size="md" onClick={() => onChange(noFilters)}>
-                  Clear filters
-                </Button>
-                <Button kind="primary" size="md" onClick={() => setOpen(false)}>
-                  Done
-                </Button>
-              </div>
-            </div>
-          )}
-        </PopoverContent>
-      </Popover>
-    </div>
-  );
+  return [
+    {
+      key: 'subjects',
+      label: 'Belongs to',
+      options: (['person', 'account', 'none'] as const).map((id) => ({ id, label: subjectInfo[id].label })),
+    },
+    {
+      key: 'statuses',
+      label: 'Retention today',
+      options: (['active', 'pending', 'none'] as const).map((id) => ({ id, label: statusLabels[id] })),
+    },
+    { key: 'areas', label: 'Area of the app', options: areas.map((id) => ({ id, label: moduleLabel(id) })) },
+    {
+      key: 'special',
+      label: 'Special cases',
+      options: [
+        { id: 'hold', label: 'On hold' },
+        { id: 'orphaned', label: 'Orphaned' },
+      ],
+    },
+  ];
 }
 
 function SummaryTile({
@@ -484,7 +420,7 @@ export function CategoriesTab() {
     [list, search, filters],
   );
 
-  if (categories.isPending) return <SettingsLoading label="Loading data categories" />;
+  if (categories.isPending) return <LoadingSkeleton kind="table" label="Loading data categories" />;
   if (categories.isError) {
     return <ErrorState message={categories.error.message} onRetry={() => void categories.refetch()} />;
   }
@@ -530,19 +466,25 @@ export function CategoriesTab() {
       {data && <PrivacyContextLine overview={data} />}
       <DataTable rows={rows} headers={categoryHeaders}>
         {({ rows: tableRows, headers, getTableProps, getHeaderProps, getRowProps }) => (
-          <TableContainer>
+          <TableContainer className="list-table">
             <TableToolbar>
               <TableToolbarContent>
                 <TableToolbarSearch
+                  persistent
                   labelText="Search data categories"
                   placeholder="Search by what it contains, e.g. matriculation number, e-mail, timelapse"
                   value={search}
                   onChange={(event) => setSearch(typeof event === 'string' ? event : event.target.value)}
                 />
-                <FilterPanel categories={allCategories} filters={filters} onChange={setFilters} />
+                <TableFilters
+                  label="Filter categories"
+                  defs={filterDefs(allCategories)}
+                  values={filters}
+                  onChange={(next) => setFilters({ ...noFilters, ...next })}
+                />
               </TableToolbarContent>
             </TableToolbar>
-            <Table {...getTableProps()} aria-label="Data categories" className="privacy-table">
+            <StickyHeadTable {...getTableProps()} aria-label="Data categories" className="privacy-table">
               <TableHead>
                 <TableRow>
                   <TableExpandHeader aria-label="Expand to see where the data is stored" />
@@ -631,7 +573,7 @@ export function CategoriesTab() {
                   ];
                 })}
               </TableBody>
-            </Table>
+            </StickyHeadTable>
             {filtered.length === 0 && <p className="cds--type-helper-text-01">No data categories match.</p>}
           </TableContainer>
         )}

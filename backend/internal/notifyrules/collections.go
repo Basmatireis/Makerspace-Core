@@ -30,6 +30,7 @@ type Item struct {
 	Recipients    map[string][]uuid.UUID
 	Organizations map[string][]uuid.UUID
 	Link          string
+	Mail          *MailDetails
 }
 
 // display words a field value for texts and previews.
@@ -360,10 +361,10 @@ func (d *Dispatcher) openDayItems(
 				"free": float64(row.Free), "trainees": float64(row.Trainees), "timeslots": float64(row.Timeslots),
 				"cancelled": row.Status != "scheduled",
 			},
-			Text:          map[string]string{"day": d.localDay(row.StartsAt), "time": clock},
-			Recipients:    map[string][]uuid.UUID{"team": dedupePeople(team[row.ID]), "supervisors_on": dedupePeople(onDuty[row.ID])},
-			Link:          "/open-days/" + row.PeriodID.String() + "/days/" + row.ID.String(),
-			Organizations: nil,
+			Text:       map[string]string{"day": d.localDay(row.StartsAt), "time": clock},
+			Recipients: map[string][]uuid.UUID{"team": dedupePeople(team[row.ID]), "supervisors_on": dedupePeople(onDuty[row.ID])},
+			Link:       "/open-days/" + row.PeriodID.String() + "/days/" + row.ID.String(),
+			Mail:       &MailDetails{OpenDay: &OpenDayMail{Kind: openDayReminder, PeriodID: row.PeriodID, OpenDayID: row.ID}},
 		})
 		items[len(items)-1].Fields["status"] = row.Status
 		items[len(items)-1].Fields["startsAt"] = row.StartsAt

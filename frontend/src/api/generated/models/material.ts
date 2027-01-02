@@ -22,6 +22,7 @@ import type { ColorHex } from './colorHex';
 import type { CountLabel } from './countLabel';
 import type { Decimal } from './decimal';
 import type { InventoryAttention } from './inventoryAttention';
+import type { LastPurchase } from './lastPurchase';
 import type { MaterialDimension } from './materialDimension';
 import type { MaterialKind } from './materialKind';
 import type { MaterialPrice } from './materialPrice';
@@ -88,6 +89,8 @@ export interface Material {
   unassignedQuantity: Decimal;
   filamentDiameterMm?: Decimal | null;
   averageUnitCost: Decimal;
+  /** The latest purchase with a price; null when there is none. */
+  lastPurchase: LastPurchase | null;
   inventoryValue: Decimal;
   stockState: StockState;
   inventoryVersion: Version;

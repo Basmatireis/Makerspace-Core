@@ -9,6 +9,8 @@ import {
   dueHint,
   firstName,
   initials,
+  isMakerspaceTodo,
+  isOpen,
   kindLine,
   personName,
   stageOf,
@@ -24,13 +26,15 @@ interface Props {
   groups: ReadonlyMap<string, WorkingGroup>;
   selectedKey: string | null;
   onSelect: (key: string) => void;
+  /** Ticks off a to-do of the whole makerspace; without it the rows have no button. */
+  onDone?: (task: Task) => void;
 }
 
 const byDue = (a: Task, b: Task) =>
   (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999') || a.createdAt.localeCompare(b.createdAt);
 
 /** Rows grouped under Inbox, Overdue, This week… Done, in the style of the Open Days list. */
-export function TaskList({ tasks, today, groups, selectedKey, onSelect }: Props) {
+export function TaskList({ tasks, today, groups, selectedKey, onSelect, onDone }: Props) {
   const [allDone, setAllDone] = useState(false);
   const sections = BUCKETS.map((bucket) => {
     const items = tasks.filter((task) => bucketOf(task, today) === bucket.key);
@@ -48,7 +52,7 @@ export function TaskList({ tasks, today, groups, selectedKey, onSelect }: Props)
         <span>What</span>
         <span>Who</span>
         <span>From</span>
-        <span>Stage</span>
+        <span>{tasks.every(isMakerspaceTodo) ? '' : 'Stage'}</span>
         <span />
       </div>
       {sections.map((section) => {
@@ -60,15 +64,26 @@ export function TaskList({ tasks, today, groups, selectedKey, onSelect }: Props)
             </h3>
             <ul className="wg-llist">
               {shown.map((task) => (
-                <li key={task.key}>
+                <li key={task.key} className={isMakerspaceTodo(task) ? 'wg-lmaker' : undefined}>
                   <TaskRow
                     task={task}
                     bucket={section.key}
                     today={today}
-                    columns={groups.get(task.groupId)?.columns}
+                    columns={groups.get(task.groupId ?? '')?.columns}
                     selected={task.key === selectedKey}
                     onSelect={onSelect}
                   />
+                  {isMakerspaceTodo(task) && isOpen(task) && onDone && (
+                    <Button
+                      className="wg-lmaker__do"
+                      kind="tertiary"
+                      size="sm"
+                      aria-label={`Mark as done: ${task.title}`}
+                      onClick={() => onDone(task)}
+                    >
+                      Done
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -141,8 +156,14 @@ function TaskRow({
         )}
       </span>
       <span className="wg-lfrom">
-        {task.kind === 'todo' ? (
-          'The group'
+        {task.kind === 'maintenance' ? (
+          'Workshop'
+        ) : task.kind === 'todo' ? (
+          isMakerspaceTodo(task) ? (
+            firstName(task.author)
+          ) : (
+            'The group'
+          )
         ) : (
           <>
             {task.author ? firstName(task.author) : personName(task.author)}
@@ -150,7 +171,11 @@ function TaskRow({
           </>
         )}
       </span>
-      {columns ? <Track task={task} columns={columns} /> : <span />}
+      {columns && !task.plan && !(isMakerspaceTodo(task) && isOpen(task)) ? (
+        <Track task={task} columns={columns} />
+      ) : (
+        <span />
+      )}
       <span className={`wg-ldue${hint ? ` is-${hint.tone}` : ''}`}>{hint?.text}</span>
     </button>
   );

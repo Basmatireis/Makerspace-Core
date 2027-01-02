@@ -102,6 +102,14 @@ async function openTypes(user: ReturnType<typeof userEvent.setup>) {
   return screen.findByRole('table', { name: 'Types and categories' });
 }
 
+/** Chooses a type and opens its dialog from the menu of the panel. */
+async function editType(user: ReturnType<typeof userEvent.setup>, table: HTMLElement, name: string, action = 'Edit') {
+  await user.click(await within(table).findByRole('button', { name }));
+  const panel = await screen.findByRole('region', { name: 'Category details' });
+  await user.click(within(panel).getByLabelText('More actions', { selector: 'button' }));
+  await user.click(await screen.findByText(action, { selector: '.cds--overflow-menu-options__option-content' }));
+}
+
 async function newType(user: ReturnType<typeof userEvent.setup>, kindLabel: string) {
   await user.click(await screen.findByRole('button', { name: 'New type or category' }));
   const choice = await screen.findByRole('dialog', { name: 'New type or category' });
@@ -120,13 +128,17 @@ describe('Types and categories', () => {
     expect(within(table).getByText('ABS')).toBeInTheDocument();
     expect(within(table).getByText('Plywood')).toBeInTheDocument();
     expect(within(table).getByText('Fasteners')).toBeInTheDocument();
-    const plaRow = within(table).getByText('PLA').closest('tr') as HTMLElement;
-    expect(within(plaRow).getByText('Filament')).toBeInTheDocument();
+    // Under a heading per kind, with the machines they are for.
+    expect(within(table).getByRole('heading', { name: 'Filament' })).toBeInTheDocument();
+    expect(within(table).getByRole('heading', { name: 'Consumable' })).toBeInTheDocument();
+    const plaRow = within(table).getByRole('button', { name: 'PLA' }).closest('tr') as HTMLElement;
     expect(await within(plaRow).findByText('3D printer')).toBeInTheDocument();
-    expect(within(plaRow).getByText('g')).toBeInTheDocument();
-    // Readers cannot edit or add.
-    expect(within(table).queryByRole('button', { name: 'PLA' })).not.toBeInTheDocument();
+    // Readers can look, but not add or change.
     expect(screen.queryByRole('button', { name: 'New type or category' })).not.toBeInTheDocument();
+    await user.click(within(plaRow).getByRole('button', { name: 'PLA' }));
+    const panel = await screen.findByRole('region', { name: 'Category details' });
+    expect(within(panel).getByRole('heading', { name: 'PLA' })).toBeInTheDocument();
+    expect(within(panel).queryByLabelText('More actions')).not.toBeInTheDocument();
   });
 
   it('searches the kind, unit and process names the columns show', async () => {
@@ -243,7 +255,7 @@ describe('Types and categories', () => {
     expect(bodies[1]).toEqual({ name: 'Bike', kind: 'part', machineUse: false, unit: 'piece' });
   });
 
-  it('opens the edit dialog from a row and saves code and machine use', async () => {
+  it('opens the edit dialog from the panel and saves code and machine use', async () => {
     auth.permissions = [
       PermissionId.inventoryread,
       PermissionId.inventoryarticlesmanage,
@@ -262,10 +274,7 @@ describe('Types and categories', () => {
     const user = userEvent.setup();
     renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
     const table = await openTypes(user);
-    const row = within(table).getByRole('button', { name: 'Fasteners' }).closest('tr') as HTMLElement;
-    expect(within(row).getByText('FASTENERS')).toBeInTheDocument();
-    expect(within(row).getByText('Not used in machine runs')).toBeInTheDocument();
-    await user.click(within(row).getByText('FASTENERS'));
+    await editType(user, table, 'Fasteners');
     const dialog = await screen.findByRole('dialog', { name: 'Edit category' });
     expect(within(dialog).getByLabelText('Kind')).toBeDisabled();
     const code = within(dialog).getByLabelText('Code (optional)');
@@ -294,7 +303,7 @@ describe('Types and categories', () => {
     const user = userEvent.setup();
     renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
     const table = await openTypes(user);
-    await user.click(await within(table).findByRole('button', { name: 'PLA' }));
+    await editType(user, table, 'PLA');
     const dialog = await screen.findByRole('dialog', { name: 'Edit material type' });
     expect(within(dialog).getByLabelText('Unit')).toBeDisabled();
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
@@ -315,7 +324,7 @@ describe('Types and categories', () => {
     const user = userEvent.setup();
     renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
     const table = await openTypes(user);
-    await user.click(await within(table).findByRole('button', { name: 'Plywood' }));
+    await editType(user, table, 'Plywood');
     const dialog = await screen.findByRole('dialog', { name: 'Edit material type' });
     const select = within(dialog).getByLabelText('Unit');
     expect(select).toBeEnabled();
@@ -337,7 +346,7 @@ describe('Types and categories', () => {
     const user = userEvent.setup();
     renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
     const table = await openTypes(user);
-    await user.click(await within(table).findByRole('button', { name: 'Plywood' }));
+    await editType(user, table, 'Plywood');
     const dialog = await screen.findByRole('dialog', { name: 'Edit material type' });
     const options = within(within(dialog).getByLabelText('Unit')).getAllByRole('option');
     expect(options.map((option) => option.textContent)).toEqual([
@@ -352,6 +361,33 @@ describe('Types and categories', () => {
       'Litres (l)',
       'Pieces',
     ]);
+  });
+});
+
+describe('Order of the types', () => {
+  it('keeps the order staff set and saves a new one with every type', async () => {
+    auth.permissions = [PermissionId.inventoryread, PermissionId.inventoryarticlesmanage];
+    serveTypes();
+    let sent: unknown;
+    server.use(
+      http.put('*/api/v1/material-types/order', async ({ request }) => {
+        sent = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
+    const table = await openTypes(user);
+    await within(table).findByText('PLA');
+    const names = within(table)
+      .getAllByRole('button', { name: /^(PLA|Plywood|ABS|Fasteners)$/ })
+      .map((button) => button.textContent);
+    expect(names).toEqual(['PLA', 'ABS', 'Plywood', 'Fasteners']);
+    await user.click(screen.getByRole('button', { name: 'Change order' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Order of types and categories' });
+    await user.click(within(dialog).getByLabelText('Move Fasteners up', { selector: 'button' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save order' }));
+    await waitFor(() => expect(sent).toEqual({ materialTypeIds: [pla.id, plywood.id, fasteners.id, retired.id] }));
   });
 });
 
@@ -377,7 +413,7 @@ describe('Deleting a type', () => {
     const user = user0();
     renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
     const table = await openTypes(user);
-    await user.click(await within(table).findByRole('button', { name: row }));
+    await editType(user, table, row);
     const dialog = await screen.findByRole('dialog', { name: heading });
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
     return { user, name };
@@ -451,7 +487,7 @@ describe('Variants of a type', () => {
   async function openPla(user: ReturnType<typeof userEvent.setup>) {
     renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
     const table = await openTypes(user);
-    await user.click(await within(table).findByRole('button', { name: 'PLA' }));
+    await editType(user, table, 'PLA');
     return screen.findByRole('dialog', { name: 'Edit material type' });
   }
 
@@ -487,9 +523,9 @@ describe('Variants of a type', () => {
       renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
       return openTypes(user);
     })();
-    const plaRow = (await within(table).findByText('PLA')).closest('tr') as HTMLElement;
+    const plaRow = (await within(table).findByRole('button', { name: 'PLA' })).closest('tr') as HTMLElement;
     expect(await within(plaRow).findByText('Basic, Matte')).toBeInTheDocument();
-    await user.click(within(table).getByRole('button', { name: 'PLA' }));
+    await editType(user, table, 'PLA');
     const dialog = await screen.findByRole('dialog', { name: 'Edit material type' });
     expect(within(dialog).getByText(/only saves the type itself/)).toBeInTheDocument();
     expect(within(dialog).getByText('Used by 3 articles and 1 price rule.')).toBeInTheDocument();
@@ -512,6 +548,31 @@ describe('Variants of a type', () => {
     await waitFor(() =>
       expect(bodies).toContainEqual(expect.objectContaining({ method: 'PATCH', body: { name: 'Satin' } })),
     );
+  });
+
+  it('makes a variant a type of its own', async () => {
+    auth.permissions = [PermissionId.inventoryread, PermissionId.inventoryarticlesmanage];
+    serveTypes();
+    let sent: unknown;
+    server.use(
+      http.get('*/api/v1/material-types', () => HttpResponse.json({ items: [{ ...pla, variants: [basic, matte] }] })),
+      http.post(`*/api/v1/material-types/${pla.id}/variants/${matte.id}/split`, async ({ request }) => {
+        sent = await request.json();
+        return HttpResponse.json(type({ name: 'PLA Matte' }), { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
+    const table = await openTypes(user);
+    await editType(user, table, 'PLA');
+    const dialog = await screen.findByRole('dialog', { name: /^Edit/ });
+    await user.click(within(dialog).getByLabelText('Make Matte a type of its own', { selector: 'button' }));
+    const name = within(dialog).getByLabelText('Name of the new type for Matte');
+    expect(name).toHaveValue('Matte');
+    await user.clear(name);
+    await user.type(name, 'PLA Matte');
+    await user.click(within(dialog).getByRole('button', { name: 'Create type' }));
+    await waitFor(() => expect(sent).toEqual({ name: 'PLA Matte' }));
   });
 
   it('deletes an unused variant at once', async () => {
@@ -539,142 +600,110 @@ describe('Variants of a type', () => {
     await waitFor(() => expect(deleted).toBe(true));
   });
 
-  it('shows own and inherited rates and sends the variant when a cell is edited', async () => {
-    auth.permissions = [
-      PermissionId.inventoryread,
-      PermissionId.inventoryarticlesmanage,
-      PermissionId.inventoryreceive,
-      PermissionId.inventoryconsume,
-      PermissionId.inventorycorrect,
-      PermissionId.pricingread,
-      PermissionId.pricingmanage,
-    ];
-    serveTypes();
+  const normal = { name: 'Members', isDefault: true };
+  const partnerId = '0192f6f8-743e-7c77-a349-cd07c3e8fa02';
+  const servePrices = (rules: object[], partnerRules: object[] = []) =>
     server.use(
       http.get('*/api/v1/material-types', () => HttpResponse.json({ items: [{ ...pla, variants: [basic, matte] }] })),
       http.get('*/api/v1/pricing-groups', () =>
         HttpResponse.json({
           items: [
-            group([
-              rule({}),
-              rule({
-                id: '0192f6f8-743e-7c77-a349-cd07c3e8fb02',
-                materialTypeVariantId: basic.id,
-                rate: '0.050000',
-              }),
-            ]),
+            { ...group(partnerRules), id: partnerId },
+            { ...group(rules), ...normal },
           ],
         }),
       ),
     );
+  async function openPrices(user: ReturnType<typeof userEvent.setup>, name = 'PLA') {
+    renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
+    const table = await openTypes(user);
+    await user.click(await within(table).findByRole('button', { name }));
+    return screen.findByRole('region', { name: 'Category details' });
+  }
+
+  it('shows the shared price, sets one for a variant and takes it away again', async () => {
+    auth.permissions = [PermissionId.inventoryread, PermissionId.pricingread, PermissionId.pricingmanage];
+    serveTypes();
+    const ownId = '0192f6f8-743e-7c77-a349-cd07c3e8fb02';
+    servePrices(
+      [rule({}), rule({ id: ownId, materialTypeVariantId: basic.id, rate: '0.050000', version: 4 })],
+      [rule({ id: '0192f6f8-743e-7c77-a349-cd07c3e8fb03', pricingGroupId: partnerId, rate: '0.080000' })],
+    );
     let created: unknown;
+    let deleted: unknown;
     server.use(
-      http.post('*/api/v1/pricing-groups/:groupId/rules', async ({ request }) => {
-        created = await request.json();
-        return HttpResponse.json(rule({ materialTypeVariantId: matte.id, rate: '0.060000' }), { status: 201 });
+      http.post('*/api/v1/pricing-groups/:groupId/rules', async ({ request, params }) => {
+        created = { group: params.groupId, ...((await request.json()) as object) };
+        return HttpResponse.json(rule({ materialTypeVariantId: matte.id }), { status: 201 });
+      }),
+      http.delete(`*/api/v1/pricing-rules/${ownId}`, async ({ request }) => {
+        deleted = await request.json();
+        return new HttpResponse(null, { status: 204 });
       }),
     );
     const user = userEvent.setup();
-    const dialog = await openPla(user);
-    const rates = await within(dialog).findByRole('table', { name: 'Rates of PLA per variant' });
-    expect(within(rates).getByRole('button', { name: 'Edit rate for All variants in Partner' })).toHaveTextContent(
-      '0,04 €/g',
-    );
-    expect(within(rates).getByRole('button', { name: 'Edit rate for Basic in Partner' })).toHaveTextContent('0,05 €/g');
-    expect(within(rates).getByRole('button', { name: 'Edit rate for Matte in Partner' })).toHaveTextContent(
-      '0,04 €/g · inherited',
-    );
-    await user.click(within(rates).getByRole('button', { name: 'Edit rate for Matte in Partner' }));
-    await user.type(within(rates).getByLabelText(/Rate for Matte in Partner/), '0,06');
-    await user.click(within(rates).getByLabelText('Save rate for Matte in Partner', { selector: 'button' }));
+    const panel = await openPrices(user);
+    expect(await within(panel).findByRole('button', { name: 'Normal price: €0.04 / g. Change' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Partner: €0.08 / g. Change' })).toBeInTheDocument();
+    const variants = within(panel).getByRole('list', { name: 'Variants' });
+    expect(within(variants).getByRole('button', { name: /^Basic/ })).toHaveTextContent('€0.05');
+    expect(within(variants).getByRole('button', { name: /^Matte/ })).toHaveTextContent('same price');
+
+    await user.click(within(variants).getByRole('button', { name: /^Matte/ }));
+    await user.click(within(panel).getByRole('button', { name: 'Normal price: €0.04 / g. Change' }));
+    await user.type(within(panel).getByLabelText('Normal price', { selector: 'input' }), '0,06{Enter}');
     await waitFor(() =>
       expect(created).toEqual({
+        group: rule({}).pricingGroupId,
         kind: 'material',
         materialTypeId: pla.id,
         materialTypeVariantId: matte.id,
         rate: '0.06',
       }),
     );
-  });
 
-  it('deletes the rule of a variant when its rate is cleared', async () => {
-    auth.permissions = [
-      PermissionId.inventoryread,
-      PermissionId.inventoryarticlesmanage,
-      PermissionId.inventoryreceive,
-      PermissionId.inventoryconsume,
-      PermissionId.inventorycorrect,
-      PermissionId.pricingread,
-      PermissionId.pricingmanage,
-    ];
-    serveTypes();
-    const ownId = '0192f6f8-743e-7c77-a349-cd07c3e8fb02';
-    server.use(
-      http.get('*/api/v1/material-types', () => HttpResponse.json({ items: [{ ...pla, variants: [basic, matte] }] })),
-      http.get('*/api/v1/pricing-groups', () =>
-        HttpResponse.json({
-          items: [
-            group([rule({}), rule({ id: ownId, materialTypeVariantId: basic.id, rate: '0.050000', version: 4 })]),
-          ],
-        }),
-      ),
-    );
-    let deleted: unknown;
-    server.use(
-      http.delete(`*/api/v1/pricing-rules/${ownId}`, async ({ request }) => {
-        deleted = await request.json();
-        return new HttpResponse(null, { status: 204 });
-      }),
-      http.patch(`*/api/v1/pricing-rules/${ownId}`, () => HttpResponse.json({}, { status: 500 })),
-    );
-    const user = userEvent.setup();
-    const dialog = await openPla(user);
-    const rates = await within(dialog).findByRole('table', { name: 'Rates of PLA per variant' });
-    await user.click(within(rates).getByLabelText('Clear rate for Basic in Partner', { selector: 'button' }));
+    await user.click(within(variants).getByRole('button', { name: /^Basic/ }));
+    await user.click(within(panel).getByRole('button', { name: 'Normal price: €0.05 / g. Change' }));
+    await user.clear(within(panel).getByLabelText('Normal price', { selector: 'input' }));
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(deleted).toEqual({ expectedVersion: 4 }));
   });
 
-  it('explains where to create a pricing group when none exists', async () => {
-    auth.permissions = [
-      PermissionId.inventoryread,
-      PermissionId.inventoryarticlesmanage,
-      PermissionId.inventoryreceive,
-      PermissionId.inventoryconsume,
-      PermissionId.inventorycorrect,
-      PermissionId.pricingread,
-    ];
+  it('lets a part category have a price for all its articles', async () => {
+    auth.permissions = [PermissionId.inventoryread, PermissionId.pricingread, PermissionId.pricingmanage];
     serveTypes();
+    let created: unknown;
     server.use(
-      http.get('*/api/v1/material-types', () => HttpResponse.json({ items: [{ ...pla, variants: [basic, matte] }] })),
-      http.get('*/api/v1/pricing-groups', () => HttpResponse.json({ items: [] })),
+      http.get('*/api/v1/pricing-groups', () => HttpResponse.json({ items: [{ ...group([]), ...normal }] })),
+      http.post('*/api/v1/pricing-groups/:groupId/rules', async ({ request }) => {
+        created = await request.json();
+        return HttpResponse.json({}, { status: 201 });
+      }),
     );
     const user = userEvent.setup();
-    const dialog = await openPla(user);
-    expect(await within(dialog).findByText('Rates per variant')).toBeInTheDocument();
-    expect(within(dialog).getByText(/Rates per variant appear once a pricing group exists under/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Sales → Pricing' })).toHaveAttribute('href', '/pricing');
-    expect(within(dialog).queryByRole('table', { name: 'Rates of PLA per variant' })).not.toBeInTheDocument();
+    const panel = await openPrices(user, 'Fasteners');
+    await user.click(await within(panel).findByRole('button', { name: 'Normal price: Set price. Change' }));
+    await user.type(within(panel).getByLabelText('Normal price', { selector: 'input' }), '5{Enter}');
+    await waitFor(() => expect(created).toEqual({ kind: 'material', materialTypeId: fasteners.id, rate: '5' }));
   });
 
-  it('keeps the rates read-only without pricing.manage and hides them without pricing.read', async () => {
-    auth.permissions = [
-      PermissionId.inventoryread,
-      PermissionId.inventoryarticlesmanage,
-      PermissionId.inventoryreceive,
-      PermissionId.inventoryconsume,
-      PermissionId.inventorycorrect,
-      PermissionId.pricingread,
-    ];
+  it('keeps the prices read-only without pricing.manage and hides them without pricing.read', async () => {
+    auth.permissions = [PermissionId.inventoryread, PermissionId.pricingread];
     serveTypes();
-    server.use(
-      http.get('*/api/v1/material-types', () => HttpResponse.json({ items: [{ ...pla, variants: [basic, matte] }] })),
-      http.get('*/api/v1/pricing-groups', () => HttpResponse.json({ items: [group([rule({})])] })),
-    );
+    servePrices([rule({})]);
     const user = userEvent.setup();
-    const dialog = await openPla(user);
-    const rates = await within(dialog).findByRole('table', { name: 'Rates of PLA per variant' });
-    expect(within(rates).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(rates).getAllByText('0,04 €/g · inherited')).toHaveLength(2);
+    const panel = await openPrices(user);
+    expect(await within(panel).findByText('Normal price')).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: /^Normal price/ })).not.toBeInTheDocument();
+  });
+
+  it('says that prices need a permission', async () => {
+    auth.permissions = [PermissionId.inventoryread];
+    serveTypes();
+    const user = userEvent.setup();
+    const panel = await openPrices(user);
+    expect(within(panel).getByText('You need permission to see price groups.')).toBeInTheDocument();
+    expect(within(panel).queryByText('Normal price')).not.toBeInTheDocument();
   });
 
   it('shows no variants for part categories', async () => {
@@ -689,7 +718,7 @@ describe('Variants of a type', () => {
     const user = userEvent.setup();
     renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
     const table = await openTypes(user);
-    await user.click(await within(table).findByRole('button', { name: 'Fasteners' }));
+    await editType(user, table, 'Fasteners');
     const dialog = await screen.findByRole('dialog', { name: 'Edit category' });
     expect(within(dialog).queryByText('Variants')).not.toBeInTheDocument();
   });
@@ -718,6 +747,7 @@ describe('Article form', () => {
     unassignedQuantity: '0',
     filamentDiameterMm: '1.75',
     averageUnitCost: '0',
+    lastPurchase: null,
     inventoryValue: '0',
     stockState: 'empty',
     inventoryVersion: 1,
@@ -889,5 +919,108 @@ describe('Article form', () => {
     await user.type(await within(dialog).findByLabelText('Count label (optional)'), 'pair');
     await user.click(within(dialog).getByRole('button', { name: 'Save article' }));
     await waitFor(() => expect(submitted).toMatchObject({ unit: 'piece', countLabel: 'pair' }));
+  });
+});
+
+describe('Material on the website', () => {
+  const matte = { id: '0192f6f8-743e-7c77-a349-cd07c3e8f201', name: 'Matte', usedCount: 0, version: 1 };
+  const setup = (permissions: PermissionId[]) => {
+    auth.permissions = [PermissionId.inventoryread, PermissionId.inventoryarticlesmanage, ...permissions];
+    serveTypes();
+    const calls: [string, unknown][] = [];
+    const record =
+      (name: string, status = 200) =>
+      async ({ request }: { request: Request }) => {
+        calls.push([name, await request.json()]);
+        return HttpResponse.json(status === 200 ? {} : { code: 'conflict' }, { status });
+      };
+    server.use(
+      http.get('*/api/v1/website/material', () =>
+        HttpResponse.json({
+          groups: [
+            { slug: 'filament', name: { de: 'Filament', en: null } },
+            { slug: 'folie', name: { de: 'Folien', en: 'Vinyl' } },
+          ],
+          types: [
+            {
+              id: pla.id,
+              name: 'PLA',
+              group: 'filament',
+              publicName: null,
+              variants: [{ id: matte.id, name: 'Matte', publicName: null }],
+            },
+            { id: plywood.id, name: 'Plywood', group: null, publicName: null, variants: [] },
+          ],
+          colors: [{ color: 'red', publicName: { de: 'Rot', en: null } }],
+          articles: [],
+        }),
+      ),
+      http.put('*/api/v1/website/material/types/:id', record('website type')),
+      http.put('*/api/v1/website/material/colors', record('website colour')),
+      http.patch('*/api/v1/material-types/:id', record('type')),
+      http.patch('*/api/v1/materials/:id', record('article')),
+    );
+    return calls;
+  };
+  const website = [PermissionId.websiteread, PermissionId.websitemanage, PermissionId.websitepublish];
+
+  it('puts a type on the website with its German names from the dialog of the type', async () => {
+    const calls = setup(website);
+    const user = userEvent.setup();
+    renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
+    const table = await openTypes(user);
+    const row = within(table).getByRole('button', { name: 'PLA' }).closest('tr') as HTMLElement;
+    expect(await within(row).findByText('Filament', { selector: 'td' })).toBeInTheDocument();
+    await editType(user, table, 'PLA');
+    const dialog = await screen.findByRole('dialog', { name: /^Edit/ });
+    await user.type(await within(dialog).findByLabelText('Matte in German'), 'Matt');
+    await user.selectOptions(within(dialog).getByLabelText('On the website'), 'folie');
+    await user.click(within(dialog).getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[0]).toEqual([
+      'website type',
+      { group: 'folie', publicName: null, variants: [{ id: matte.id, publicName: { de: 'Matt', en: null } }] },
+    ]);
+    expect(calls[1]?.[0]).toBe('type');
+  });
+
+  it('leaves the website alone when nothing about it changed, and without its permission', async () => {
+    const calls = setup([]);
+    const user = userEvent.setup();
+    renderWithProviders(<InventoryPage />, machineLogbookPaths.inventory('types'));
+    const table = await openTypes(user);
+    expect(within(table).queryByText('Website')).not.toBeInTheDocument();
+    await editType(user, table, 'PLA');
+    const dialog = await screen.findByRole('dialog', { name: /^Edit/ });
+    expect(within(dialog).queryByLabelText('On the website')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(calls.map(([name]) => name)).toEqual(['type']));
+  });
+
+  it('names the colour in German for all its articles', async () => {
+    const calls = setup(website);
+    const user = userEvent.setup();
+    const article = { id: '0192f6f8-743e-7c77-a349-cd07c3e8f100', name: 'PLA Red', kind: 'filament' };
+    const material = {
+      ...article,
+      materialTypeId: pla.id,
+      materialTypeName: 'PLA',
+      colorName: 'Red',
+      colorHex: '#C62828',
+      unit: 'g',
+      dimension: 'mass',
+      active: true,
+      filamentDiameterMm: '1.75',
+      version: 4,
+    } as Material;
+    renderWithProviders(<MaterialFormModal open onClose={() => undefined} material={material} />, '/');
+    const dialog = await screen.findByRole('dialog');
+    const german = await within(dialog).findByLabelText('Colour in German, on the website');
+    await waitFor(() => expect(german).toHaveValue('Rot'));
+    await user.clear(german);
+    await user.type(german, 'Feuerrot');
+    await user.click(within(dialog).getByRole('button', { name: 'Save article' }));
+    await waitFor(() => expect(calls.map(([name]) => name)).toEqual(['website colour', 'article']));
+    expect(calls[0]?.[1]).toEqual({ color: 'red', publicName: { de: 'Feuerrot', en: null } });
   });
 });

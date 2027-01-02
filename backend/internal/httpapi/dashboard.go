@@ -32,17 +32,24 @@ func (s *Server) GetPersonalDashboard(
 	comingUp := make([]openapi.ComingUpItem, 0, len(result.ComingUp))
 	for _, item := range result.ComingUp {
 		comingUp = append(comingUp, openapi.ComingUpItem{
-			Kind:         openapi.ComingUpItemKind(item.Kind),
-			Id:           item.ID,
-			Title:        item.Title,
-			StartsAt:     item.StartsAt,
-			EndsAt:       item.EndsAt,
-			OpenDayId:    item.OpenDayID,
-			TimeslotId:   item.TimeslotID,
-			PeriodId:     item.PeriodID,
-			ShortStaffed: item.ShortStaffed,
-			EventId:      item.EventID,
-			PublicId:     item.PublicID,
+			Kind:              openapi.ComingUpItemKind(item.Kind),
+			Id:                item.ID,
+			Title:             item.Title,
+			StartsAt:          item.StartsAt,
+			EndsAt:            item.EndsAt,
+			OpenDayId:         item.OpenDayID,
+			TimeslotId:        item.TimeslotID,
+			PeriodId:          item.PeriodID,
+			ShortStaffed:      item.ShortStaffed,
+			EventId:           item.EventID,
+			PublicId:          item.PublicID,
+			EventTitle:        item.EventTitle,
+			ShiftName:         item.ShiftName,
+			PositionName:      item.PositionName,
+			PlaceKind:         (*openapi.StaffingKind)(item.PlaceKind),
+			AssignmentVersion: item.AssignmentVersion,
+			RegistrationName:  item.RegistrationName,
+			CanCancel:         item.CanCancel,
 		})
 	}
 	response.ComingUp = &comingUp
@@ -72,25 +79,8 @@ func (s *Server) GetPersonalDashboard(
 			response.Statistics.Jobs = jobStatisticsDTO(jobs)
 		}
 	}
-	if balance := result.Balance; balance != nil {
-		dto := openapi.PersonalBalance{
-			UnpaidOrders:      ownOrdersDTO(balance.UnpaidOrders),
-			UnbilledJobs:      make([]openapi.PersonalUnbilledJob, 0, len(balance.UnbilledJobs)),
-			UnpaidOrdersTotal: balance.UnpaidOrdersTotal,
-			UnbilledJobsTotal: balance.UnbilledJobsTotal,
-			Total:             balance.Total,
-		}
-		for _, job := range balance.UnbilledJobs {
-			dto.UnbilledJobs = append(dto.UnbilledJobs, openapi.PersonalUnbilledJob{
-				Id:          job.ID,
-				DisplayId:   job.DisplayID,
-				Title:       job.Title,
-				MachineName: job.MachineName,
-				StartedAt:   job.StartedAt,
-				Price:       job.Price.StringFixed(2),
-			})
-		}
-		response.Balance = &dto
+	if result.Balance != nil {
+		response.Balance = new(balanceDTO(*result.Balance))
 	}
 	if result.RecentOrders != nil {
 		recent := ownOrdersDTO(result.RecentOrders)
@@ -104,6 +94,45 @@ func (s *Server) GetPersonalDashboard(
 		response.RecentJobs = &recent
 	}
 	return openapi.GetPersonalDashboard200JSONResponse(response), nil
+}
+
+func (s *Server) GetPersonBalance(
+	ctx context.Context,
+	request openapi.GetPersonBalanceRequestObject,
+) (openapi.GetPersonBalanceResponseObject, error) {
+	principal, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = s.people.Get(ctx, principal, request.PersonId); err != nil {
+		return nil, err
+	}
+	balance, err := s.dashboard.Balance(ctx, principal, request.PersonId)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.GetPersonBalance200JSONResponse(balanceDTO(balance)), nil
+}
+
+func balanceDTO(balance dashboard.Balance) openapi.PersonalBalance {
+	dto := openapi.PersonalBalance{
+		UnpaidOrders:      ownOrdersDTO(balance.UnpaidOrders),
+		UnbilledJobs:      make([]openapi.PersonalUnbilledJob, 0, len(balance.UnbilledJobs)),
+		UnpaidOrdersTotal: balance.UnpaidOrdersTotal,
+		UnbilledJobsTotal: balance.UnbilledJobsTotal,
+		Total:             balance.Total,
+	}
+	for _, job := range balance.UnbilledJobs {
+		dto.UnbilledJobs = append(dto.UnbilledJobs, openapi.PersonalUnbilledJob{
+			Id:          job.ID,
+			DisplayId:   job.DisplayID,
+			Title:       job.Title,
+			MachineName: job.MachineName,
+			StartedAt:   job.StartedAt,
+			Price:       job.Price.StringFixed(2),
+		})
+	}
+	return dto
 }
 
 func ownOrdersDTO(items []orders.OwnOrder) []openapi.PersonalOrder {
@@ -208,10 +237,16 @@ func staffingDTO(section *dashboard.Staffing) *openapi.PersonalDashboardStaffing
 		Staffed:           section.Counts.Staffed,
 		Booked:            section.Counts.Booked,
 		StaffedAsTrainee:  section.Counts.StaffedAsTrainee,
+		Days:              make([]openapi.StaffingDay, 0, len(section.Days)),
 		Status:            openapi.StaffingStatus(section.Standing.Status),
 		Missing:           section.Standing.Missing,
 		NextOpenPlace:     nullable.NewNullNullable[openapi.OpenPlace](),
 		NextOpenDay:       nullable.NewNullNullable[openapi.NextOpenDayStaffing](),
+	}
+	for _, day := range section.Days {
+		response.Days = append(response.Days, openapi.StaffingDay{
+			OpenDayId: day.OpenDayID, StartsAt: day.StartsAt, Ended: day.Ended, AsTrainee: day.AsTrainee,
+		})
 	}
 	if place := section.NextOpenPlace; place != nil {
 		response.NextOpenPlace = nullable.NewNullableWithValue(openapi.OpenPlace{

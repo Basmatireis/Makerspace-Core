@@ -50,6 +50,13 @@ var Tables = []Table{
 	{Name: "account_device_presence", Emptied: EmptiedSignInState},
 	{Name: "account_presence", Emptied: EmptiedSignInState},
 	{Name: "accounts", Columns: map[string]Treatment{"status": System, "provisioning_source": System}},
+	{Name: "announcement_displays"},
+	{Name: "announcement_roles"},
+	{Name: "announcement_sources", Columns: map[string]Treatment{"source": System}},
+	{Name: "announcements", Columns: map[string]Treatment{
+		"title": Catalog, "body": Catalog, "link_label": Catalog, "link_url": Catalog, "tone": System, "color": System,
+		"screens_style": System, "kiosk_style": System, "app_style": System,
+	}},
 	{Name: "attendance_daily_statistics"},
 	{Name: "audit_events", Emptied: EmptiedHistory},
 	{Name: "auth_challenges", Emptied: EmptiedSignInState},
@@ -87,7 +94,9 @@ var Tables = []Table{
 		"reason":    System,
 		"note":      Neutral,
 	}},
-	{Name: "competency_categories", Columns: map[string]Treatment{"name": Catalog, "description": Catalog}},
+	{Name: "competency_categories", Columns: map[string]Treatment{
+		"name": Catalog, "description": Catalog, "website_icon": System, "website_drawing": System,
+	}},
 	{Name: "device_types", Columns: map[string]Treatment{"name": Catalog, "description": Catalog}},
 	{Name: "email_code_failures", Emptied: EmptiedSignInState},
 	{Name: "event_files", Emptied: EmptiedPersonalFile},
@@ -139,6 +148,7 @@ var Tables = []Table{
 		"internal_description":  Cleared,
 		"location":              Catalog,
 		"status":                System,
+		"budget_source":         System,
 		"public_title":          Catalog,
 		"public_description":    Catalog,
 		"public_location":       Catalog,
@@ -190,6 +200,7 @@ var Tables = []Table{
 		"notes":                 Cleared,
 		"lifecycle":             System,
 		"retired_outcome":       System,
+		"accepted_reading":      Catalog,
 	}},
 	{Name: "file_blob_deletions", Emptied: EmptiedStorageQueue},
 	{Name: "files", Columns: map[string]Treatment{
@@ -198,7 +209,6 @@ var Tables = []Table{
 		"content_type":      System,
 		"sha256":            System,
 	}},
-	{Name: "inbox_notification_roles", Emptied: EmptiedHistory},
 	{Name: "inbox_notifications", Emptied: EmptiedHistory},
 	{Name: "inbox_recipients", Emptied: EmptiedHistory},
 	{Name: "inventory_transactions", Columns: map[string]Treatment{
@@ -224,6 +234,7 @@ var Tables = []Table{
 		"human_revision": Catalog,
 		"pdf_sha256":     System,
 	}},
+	{Name: "machine_hour_readings"},
 	{Name: "machine_job_pricing_snapshot_rules", Columns: map[string]Treatment{
 		"kind":     System,
 		"label":    Catalog,
@@ -245,6 +256,10 @@ var Tables = []Table{
 		"price_adjustment_kind":   System,
 		"outcome_override":        System,
 	}},
+	{Name: "machine_maintenance_plans", Columns: map[string]Treatment{
+		"task": Neutral, "steps": Cleared, "part": Cleared, "held_condition": System, "held_condition_note": Neutral,
+	}},
+	{Name: "machine_maintenance_records", Columns: map[string]Treatment{"kind": System, "task": Neutral, "note": Cleared}},
 	{Name: "machine_run_commands", Columns: map[string]Treatment{
 		"kind":        System,
 		"state":       System,
@@ -295,6 +310,7 @@ var Tables = []Table{
 	}},
 	{Name: "machines", Columns: map[string]Treatment{
 		"name": Catalog, "status": System, "external_identifier": System, "condition": System, "condition_note": Neutral,
+		"serial_number": System, "inventory_number": System,
 	}},
 	{Name: "mail_configuration", Columns: map[string]Treatment{
 		"provider":                System,
@@ -349,10 +365,12 @@ var Tables = []Table{
 	{Name: "mfa_recovery_codes", Emptied: EmptiedCredential},
 	{Name: "mfa_totp_credentials", Emptied: EmptiedCredential},
 	{Name: "notification_categories", Columns: map[string]Treatment{
-		"key":         System,
-		"name":        Catalog,
-		"description": Catalog,
-		"basis":       Catalog,
+		"key":            System,
+		"name":           Catalog,
+		"description":    Catalog,
+		"name_de":        Catalog,
+		"description_de": Catalog,
+		"basis":          Catalog,
 	}},
 	{Name: "notification_consents", Columns: map[string]Treatment{"place": System}},
 	{Name: "notification_firing_recipients", Emptied: EmptiedHistory},
@@ -400,6 +418,8 @@ var Tables = []Table{
 		"description":          Neutral,
 		"unit":                 System,
 		"machine_job_snapshot": System,
+		"change_kind":          System,
+		"change_reason":        Neutral,
 	}},
 	{Name: "order_job_claims"},
 	{Name: "order_operations", Columns: map[string]Treatment{"kind": System, "request_fingerprint": System}},
@@ -409,8 +429,11 @@ var Tables = []Table{
 		"currency":                 System,
 		"customer_kind":            System,
 		"replaces_order_reference": System,
+		"change_kind":              System,
+		"change_reason":            Neutral,
 	}},
 	{Name: "organization_invoicing_requirements"},
+	{Name: "organization_kind_pricing_groups", Columns: map[string]Treatment{"organization_kind": System}},
 	{Name: "organization_members"},
 	{Name: "organization_pricing_group_assignments"},
 	{Name: "organizations", Columns: map[string]Treatment{
@@ -587,6 +610,9 @@ var Tables = []Table{
 	{Name: "privacy_subject_requests", Emptied: EmptiedSubjectRequest},
 	{Name: "process_measures", Columns: map[string]Treatment{"key": System, "label": Catalog, "unit": System}},
 	{Name: "processes", Columns: map[string]Treatment{"name": Catalog, "integration": System}},
+	{Name: "push_keys", Emptied: EmptiedCredential},
+	{Name: "push_outbox", Emptied: EmptiedHistory},
+	{Name: "push_subscriptions", Emptied: EmptiedCredential},
 	{Name: "role_permission_grant_device_types"},
 	{Name: "role_permission_grants", Columns: map[string]Treatment{
 		"permission_id":     System,
@@ -600,6 +626,7 @@ var Tables = []Table{
 		"system_key":        System,
 		"laborordnung_mode": System,
 	}},
+	{Name: "room_access_entries", Columns: map[string]Treatment{"note": Cleared}},
 	{Name: "run_recording_settings"},
 	{Name: "scim_connector_tokens", Emptied: EmptiedCredential},
 	{Name: "scim_connectors", Emptied: EmptiedIdentityProvider},
@@ -627,6 +654,11 @@ var Tables = []Table{
 		"color":       System,
 	}},
 	// Templates are layout and configuration; their data is rendered from records at run time, never stored.
+	{Name: "media_folders", Columns: map[string]Treatment{"name": Catalog}},
+	{Name: "media_items", Columns: map[string]Treatment{
+		"kind": System, "name": Catalog, "alt": Catalog, "credit": Catalog, "credit_url": Catalog, "license": Catalog,
+		"license_url": Catalog, "caption_de": Catalog, "caption_en": Catalog,
+	}},
 	{Name: "pdf_template_assets", Columns: map[string]Treatment{
 		"file_name": Catalog, "content_type": System, "sha256": System, "data": Catalog,
 	}},
@@ -635,7 +667,6 @@ var Tables = []Table{
 	}},
 	{Name: "signage_announcement_values", Columns: map[string]Treatment{"key": System, "value": Catalog}},
 	{Name: "signage_announcements", Columns: map[string]Treatment{"color": System}},
-	{Name: "signage_assets", Columns: map[string]Treatment{"kind": System, "name": Catalog}},
 	{Name: "signage_default_scenes", Columns: map[string]Treatment{"transition": System}},
 	{Name: "signage_display_groups", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "signage_display_states", Columns: map[string]Treatment{
@@ -688,6 +719,10 @@ var Tables = []Table{
 	{Name: "training_processes"},
 	{Name: "training_records", Columns: map[string]Treatment{"status": System, "notes": Cleared}},
 	{Name: "trainings", Columns: map[string]Treatment{"name": Catalog, "description": Catalog}},
+	{Name: "unregistered_spools", Columns: map[string]Treatment{
+		"tray_uuid": System, "tag_uid": System, "status": System, "material_type": Catalog, "sub_brand": Catalog,
+		"color_hex": System, "product_code": Catalog,
+	}},
 	{Name: "visitor_enrollment_configuration"},
 	{Name: "visitor_enrollment_contexts", Emptied: EmptiedSignInState},
 	{Name: "visitor_enrollment_device_types"},
@@ -716,27 +751,17 @@ var Tables = []Table{
 		"reply_to_email":  Cleared,
 	}},
 	{Name: "website_colors", Columns: map[string]Treatment{"name": Catalog, "hex": System}},
+	{Name: "website_color_names", Columns: map[string]Treatment{"color": Catalog, "name": Catalog}},
 	{Name: "website_connection", Columns: map[string]Treatment{"address": Cleared, "key_digest": Cleared}},
-	{Name: "website_device_machines"},
-	{Name: "website_devices", Columns: map[string]Treatment{
-		"slug": Catalog, "name": Catalog, "category": Catalog, "kind": Catalog, "summary": Catalog, "specs": Catalog,
-		"ideas": Catalog, "steps": Catalog,
-	}},
-	{Name: "website_images", Columns: map[string]Treatment{
-		"name": Catalog, "alt": Catalog, "credit": Catalog, "credit_url": Catalog, "license": Catalog, "license_url": Catalog,
-	}},
-	{Name: "website_material_groups", Columns: map[string]Treatment{
-		"slug": Catalog, "name": Catalog, "description": Catalog, "shape": System,
-	}},
+	{Name: "website_machines", Columns: map[string]Treatment{"device_slug": Catalog}},
 	{Name: "website_material_type_names", Columns: map[string]Treatment{"name": Catalog}},
-	{Name: "website_material_types"},
+	{Name: "website_material_types", Columns: map[string]Treatment{"group_slug": Catalog}},
 	{Name: "website_material_variant_names", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "website_materials", Columns: map[string]Treatment{"name": Catalog}},
-	{Name: "website_notices", Columns: map[string]Treatment{
-		"title": Catalog, "description": Catalog, "link_label": Catalog, "link_url": Catalog,
-	}},
+	{Name: "website_places", Columns: map[string]Treatment{"kind": System, "slug": Catalog, "name": Catalog}},
 	{Name: "website_posts", Columns: map[string]Treatment{
 		"slug": Catalog, "title": Catalog, "summary": Catalog, "body": Catalog, "link_label": Catalog, "link_url": Catalog,
+		"pattern": System,
 	}},
 	{Name: "working_group_columns", Columns: map[string]Treatment{"name": Catalog}},
 	{Name: "working_group_comments", Columns: map[string]Treatment{"text": Neutral}},
@@ -745,15 +770,20 @@ var Tables = []Table{
 	{Name: "working_group_budget_shares"},
 	{Name: "working_group_income", Columns: map[string]Treatment{"note": Neutral, "location": System}},
 	{Name: "working_group_finance_rules", Columns: map[string]Treatment{
-		"request_unit_kind": System, "request_unit_name": Catalog, "request_place": Cleared,
+		"request_unit_kind": System, "request_unit_name": Catalog, "request_place": Cleared, "awareness_email": Cleared,
 	}},
-	{Name: "working_group_finance_signatures"},
+	{Name: "working_group_form_invoices", Columns: map[string]Treatment{"text": Neutral, "original": System}},
+	{Name: "working_group_form_templates", Columns: map[string]Treatment{"kind": System}},
+	{Name: "working_group_forms", Columns: map[string]Treatment{
+		"kind": System, "status": System, "project_number": Catalog, "title": Neutral, "pay": System, "payee_name": Neutral, "iban": Cleared,
+		"signatures": Cleared, "answer_reason": Cleared,
+	}},
 	{Name: "working_group_project_history", Columns: map[string]Treatment{"status": System, "reason": Cleared}},
 	{Name: "working_group_project_items", Columns: map[string]Treatment{"text": Neutral, "link": Cleared, "note": Cleared}},
 	{Name: "working_group_project_offers", Columns: map[string]Treatment{"shop": Neutral}},
 	{Name: "working_group_projects", Columns: map[string]Treatment{
-		"title": Neutral, "goal": Neutral, "benefit": Neutral, "advance_status": System, "paid_from": System,
-		"wiref_number": Catalog, "status": System, "request_form": Cleared, "completion_report": Cleared,
+		"title": Neutral, "goal": Neutral, "budget_source": System, "wiref_number": Catalog, "status": System,
+		"completion_report": Cleared,
 	}},
 	{Name: "working_group_machines"},
 	{Name: "working_group_members"},
@@ -765,12 +795,12 @@ var Tables = []Table{
 	{Name: "working_group_purchases", Columns: map[string]Treatment{
 		"item": Neutral, "link": Cleared, "how": System, "status": System, "decline_reason": Cleared,
 	}},
-	{Name: "working_group_status_changes", Columns: map[string]Treatment{"status": System}},
+	{Name: "working_group_status_changes", Columns: map[string]Treatment{"status": System, "note": Neutral}},
 	{Name: "working_group_ticket_followers"},
 	{Name: "working_group_tickets", Columns: map[string]Treatment{
-		"kind": System, "status": System, "subject": Neutral, "body": Neutral,
+		"kind": System, "status": System, "subject": Neutral, "body": Neutral, "use_status": System,
 	}},
-	{Name: "working_group_todos", Columns: map[string]Treatment{"title": Neutral, "usage_reached": System}},
+	{Name: "working_group_todos", Columns: map[string]Treatment{"title": Neutral}},
 	{Name: "working_group_places", Columns: map[string]Treatment{"name": Catalog, "status": System, "status_note": Neutral}},
 	{Name: "working_groups", Columns: map[string]Treatment{"name": Catalog, "description": Catalog, "chat_url": Cleared}},
 }

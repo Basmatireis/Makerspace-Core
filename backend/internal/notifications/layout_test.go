@@ -10,7 +10,7 @@ func TestRenderBrandedEscapesEveryDynamicValue(t *testing.T) {
 	text, html := RenderBranded(
 		Branding{ApplicationName: evil, OrganizationName: evil, PrimaryColor: "#112233"},
 		Content{
-			Heading: evil, Paragraphs: []string{evil}, Code: evil, Footnote: evil,
+			Heading: evil, Paragraphs: []string{evil}, Footnote: evil,
 			Rows:   []Row{{Label: evil, Value: evil}},
 			Action: &Action{Label: evil, URL: `https://example.test/a?x="><script>`},
 		},
@@ -56,18 +56,18 @@ func TestRenderBrandedRejectsUnsafeValues(t *testing.T) {
 	}
 }
 
-func TestRenderBrandedActionCodeAndContrast(t *testing.T) {
+func TestRenderBrandedActionAndContrast(t *testing.T) {
 	text, html := RenderBranded(
 		Branding{ApplicationName: "App", PrimaryColor: "#ffff00"},
-		Content{Heading: "H", Code: "ABC23456", Action: &Action{Label: "Go", URL: "https://example.test/x#code=ABC23456"}},
+		Content{Heading: "H", Action: &Action{Label: "Go", URL: "https://example.test/x#code=ABC23456"}},
 	)
-	for _, expected := range []string{"monospace", "ABC23456", `href="https://example.test/x#code=ABC23456"`, "color:#161616;text-decoration:none"} {
+	for _, expected := range []string{`href="https://example.test/x#code=ABC23456"`, "color:#161616;text-decoration:none"} {
 		if !strings.Contains(html, expected) {
 			t.Fatalf("HTML missing %q: %s", expected, html)
 		}
 	}
-	if !strings.Contains(text, "Go: https://example.test/x#code=ABC23456") || !strings.Contains(text, "Your code: ABC23456") {
-		t.Fatalf("text missing action or code: %s", text)
+	if !strings.Contains(text, "Go: https://example.test/x#code=ABC23456") {
+		t.Fatalf("text missing action: %s", text)
 	}
 	if readableTextColor("#0f62fe") != "#ffffff" {
 		t.Fatal("white text expected on blue")

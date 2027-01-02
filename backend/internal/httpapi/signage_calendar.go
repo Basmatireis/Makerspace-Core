@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/announcements"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/opendays"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
@@ -124,6 +125,56 @@ func (c publicCalendar) BreaksBetween(ctx context.Context, from, to time.Time) (
 	result := make([]signage.CalendarBreak, 0, len(breaks))
 	for _, item := range breaks {
 		result = append(result, signage.CalendarBreak{Name: item.Name, StartsOn: item.StartsOn, EndsOn: item.EndsOn})
+	}
+	return result, nil
+}
+
+// announcementCalendar feeds the automatic announcements from the same public views.
+type announcementCalendar publicCalendar
+
+// Breaks implements announcements.Calendar.
+func (c announcementCalendar) Breaks(ctx context.Context, from, to time.Time) ([]announcements.Break, error) {
+	breaks, err := c.openDays.PublicAcademicBreaksBetween(ctx, from, to)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]announcements.Break, 0, len(breaks))
+	for _, item := range breaks {
+		result = append(result, announcements.Break{ID: item.ID, StartsOn: item.StartsOn, EndsOn: item.EndsOn})
+	}
+	return result, nil
+}
+
+// OpenDayAfter implements announcements.Calendar.
+func (c announcementCalendar) OpenDayAfter(ctx context.Context, after time.Time) (*time.Time, error) {
+	days, err := c.openDays.ListPublic(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, day := range days { // already ordered by start
+		if !day.StartsAt.Before(after) && day.Status == opendays.DayScheduled {
+			return &day.StartsAt, nil
+		}
+	}
+	return nil, nil
+}
+
+// Events implements announcements.Calendar.
+func (c announcementCalendar) Events(ctx context.Context, now time.Time, limit int) ([]announcements.Event, error) {
+	upcoming, err := c.events.ListComing(ctx, now, limit)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]announcements.Event, 0, len(upcoming))
+	for _, event := range upcoming {
+		item := announcements.Event{
+			ID: event.ID, PublicID: event.PublicID, Title: announcements.Text{De: event.Title, En: event.TitleEn},
+			StartsAt: event.StartsAt, EndsAt: event.EndsAt,
+		}
+		if event.Location != nil {
+			item.Location = &announcements.Text{De: *event.Location, En: event.LocationEn}
+		}
+		result = append(result, item)
 	}
 	return result, nil
 }

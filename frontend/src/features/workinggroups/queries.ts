@@ -5,22 +5,19 @@ import {
   getWorkingGroupTicket,
   getWorkingGroupTodo,
   listWorkingGroupActivity,
-  listWorkingGroupMachines,
   listWorkingGroupNotes,
   listWorkingGroupStatus,
-  listWorkingGroupPeople,
   listWorkingGroups,
   listWorkingGroupTickets,
   listWorkingGroupTodos,
 } from '../../api/generated/working-groups/working-groups';
-import { hasPermission, PermissionId } from '../auth/permissions';
+import { hasPermission, mayChangeThings, PermissionId } from '../auth/permissions';
 
 export const workingGroupKeys = {
   all: ['working-groups'] as const,
   list: () => [...workingGroupKeys.all, 'list'] as const,
   detail: (id: string) => [...workingGroupKeys.all, 'detail', id] as const,
-  people: (search: string) => [...workingGroupKeys.all, 'people', search] as const,
-  machines: () => [...workingGroupKeys.all, 'machines'] as const,
+  people: () => [...workingGroupKeys.all, 'people'] as const,
   tickets: () => [...workingGroupKeys.all, 'tickets'] as const,
   todos: () => [...workingGroupKeys.all, 'todos'] as const,
   notes: (groupId: string | undefined) => [...workingGroupKeys.all, 'notes', groupId ?? 'all'] as const,
@@ -72,27 +69,16 @@ export const workingGroupOptions = (id: string) =>
     queryFn: ({ signal }) => getWorkingGroup(id, { signal }),
   });
 
-export const workingGroupPeopleOptions = (search: string) =>
-  queryOptions({
-    queryKey: workingGroupKeys.people(search),
-    queryFn: ({ signal }) => listWorkingGroupPeople({ search: search || undefined }, { signal }),
-  });
-
-export const workingGroupMachinesOptions = queryOptions({
-  queryKey: workingGroupKeys.machines(),
-  queryFn: ({ signal }) => listWorkingGroupMachines({ signal }),
-});
-
 export const canManageWorkingGroups = (currentUser: CurrentUser) =>
   hasPermission(currentUser, PermissionId.working_groupsmanage);
 
 /** Management acts as the lead of every group. UX only; the API decides again. */
 export const actsAsGroupLead = (currentUser: CurrentUser, group: { isLead: boolean } | undefined) =>
-  canManageWorkingGroups(currentUser) || Boolean(group?.isLead);
+  canManageWorkingGroups(currentUser) || (mayChangeThings(currentUser) && Boolean(group?.isLead));
 
 /** The groups the caller may edit: all with `working_groups.manage`, otherwise the ones they lead. The API enforces it again. */
 export function editableWorkingGroups(currentUser: CurrentUser, groups: readonly WorkingGroupSummary[]) {
-  if (!hasPermission(currentUser, PermissionId.working_groupsread)) return [];
+  if (!hasPermission(currentUser, PermissionId.working_groupsread) || !mayChangeThings(currentUser)) return [];
   return canManageWorkingGroups(currentUser) ? [...groups] : groups.filter((group) => group.isLead);
 }
 

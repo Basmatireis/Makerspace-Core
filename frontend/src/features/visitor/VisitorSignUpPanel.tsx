@@ -6,7 +6,8 @@ import {
   getVisitorEnrollmentConfiguration,
   updateVisitorEnrollmentConfiguration,
 } from '../../api/generated/visitor-enrollment/visitor-enrollment';
-import { SettingsLoading, SettingsSection } from '../settings/SettingsPageLayout';
+import { SettingsSection } from '../settings/SettingsPageLayout';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 
 /** Settings › Devices & sessions › Visitor sign-up: how visitors enrol themselves at approved kiosks. */
@@ -45,7 +46,7 @@ export function VisitorSignUpPanel() {
       description="Approved kiosks for visitor enrollment. Visitors confirm their email address and sign in with an emailed code."
     >
       {(configuration.isPending || deviceTypes.isPending) && (
-        <SettingsLoading label="Loading visitor enrollment configuration" />
+        <LoadingSkeleton label="Loading visitor enrollment configuration" />
       )}
       {(configuration.isError || deviceTypes.isError) && (
         <ErrorState

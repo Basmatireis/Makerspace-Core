@@ -90,10 +90,49 @@ func itoa(n int) string { return strconv.Itoa(n) }
 
 func categoryFromRow(row notifyrulesdb.GetCategoryRow) Category {
 	return Category{
-		ID: row.ID, Key: row.Key, Name: row.Name, Description: row.Description, Basis: Basis(row.Basis),
+		ID: row.ID, Key: row.Key, Name: row.Name, Description: row.Description,
+		NameDe: row.NameDe, DescriptionDe: row.DescriptionDe, Basis: Basis(row.Basis),
 		TextVersion: int(row.TextVersion), TextChangedAt: row.TextChangedAt, Position: int(row.Position),
 		RuleCount: row.RuleCount, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
+}
+
+// germanTexts are the cleaned German texts of a category input; nil means the input left the text out.
+type germanTexts struct{ nameDe, descriptionDe *string }
+
+func (g germanTexts) name(stored string) string {
+	if g.nameDe == nil {
+		return stored
+	}
+	return *g.nameDe
+}
+
+func (g germanTexts) description(stored string) string {
+	if g.descriptionDe == nil {
+		return stored
+	}
+	return *g.descriptionDe
+}
+
+func cleanGerman(input CategoryInput) (germanTexts, error) {
+	var result germanTexts
+	if input.NameDe != nil {
+		if strings.TrimSpace(*input.NameDe) == "" {
+			result.nameDe = new(string)
+		} else if name, err := cleanName(*input.NameDe, MaxCategoryName, "nameDe"); err != nil {
+			return germanTexts{}, err
+		} else {
+			result.nameDe = &name
+		}
+	}
+	if input.DescriptionDe != nil {
+		description, err := cleanText(*input.DescriptionDe, MaxCategoryText, "descriptionDe")
+		if err != nil {
+			return germanTexts{}, err
+		}
+		result.descriptionDe = &description
+	}
+	return result, nil
 }
 
 func categoryProtected() error {
@@ -140,6 +179,10 @@ func (s *Service) CreateCategory(
 	if err != nil {
 		return Category{}, err
 	}
+	german, err := cleanGerman(input)
+	if err != nil {
+		return Category{}, err
+	}
 	if input.Basis != BasisRequired && input.Basis != BasisConsent {
 		return Category{}, apperror.InvalidField("basis: must be required or consent")
 	}
@@ -157,7 +200,8 @@ func (s *Service) CreateCategory(
 			return apperror.Conflicting("notification_category_limit", "There are too many notification categories.")
 		}
 		if err := queries.InsertCategory(ctx, notifyrulesdb.InsertCategoryParams{
-			ID: id, Name: name, Description: description, Basis: string(input.Basis), Position: int32(input.Position), //nolint:gosec // validated above
+			ID: id, Name: name, Description: description, NameDe: german.name(""), DescriptionDe: german.description(""),
+			Basis: string(input.Basis), Position: int32(input.Position), //nolint:gosec // validated above
 		}); err != nil {
 			if uniqueViolation(err) {
 				return apperror.Conflicting("notification_category_exists", "A category with this name already exists.")
@@ -165,7 +209,7 @@ func (s *Service) CreateCategory(
 			return err
 		}
 		return audit.Write(ctx, tx, auditEvent(p, "notification_category.created", "notification_category", id, requestID,
-			[]string{"name", "description", "basis", "position"}))
+			[]string{"name", "description", "nameDe", "descriptionDe", "basis", "position"}))
 	})
 	if err != nil {
 		return Category{}, err
@@ -202,6 +246,10 @@ func (s *Service) UpdateCategory(
 	if err != nil {
 		return Category{}, err
 	}
+	german, err := cleanGerman(input)
+	if err != nil {
+		return Category{}, err
+	}
 	if input.Position < 0 || input.Position > 1000 {
 		return Category{}, apperror.InvalidField("position: must be between 0 and 1000")
 	}
@@ -224,6 +272,13 @@ func (s *Service) UpdateCategory(
 		if current.Description != description {
 			changed = append(changed, "description")
 		}
+		nameDe, descriptionDe := german.name(current.NameDe), german.description(current.DescriptionDe)
+		if current.NameDe != nameDe {
+			changed = append(changed, "nameDe")
+		}
+		if current.DescriptionDe != descriptionDe {
+			changed = append(changed, "descriptionDe")
+		}
 		if int(current.Position) != input.Position {
 			changed = append(changed, "position")
 		}
@@ -239,7 +294,8 @@ func (s *Service) UpdateCategory(
 			return nil
 		}
 		if _, err := queries.UpdateCategory(ctx, notifyrulesdb.UpdateCategoryParams{
-			Name: name, Description: description, Position: int32(input.Position), //nolint:gosec // validated above
+			Name: name, Description: description, NameDe: nameDe, DescriptionDe: descriptionDe,
+			Position:    int32(input.Position), //nolint:gosec // validated above
 			VersionBump: bump, ID: id, ExpectedVersion: expected,
 		}); err != nil {
 			if uniqueViolation(err) {

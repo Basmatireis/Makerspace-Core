@@ -1,12 +1,10 @@
 package workinggroups
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +15,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/files"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/pdftemplates"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/database"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
@@ -43,12 +42,11 @@ type Service struct {
 	location *time.Location
 	files    *files.Service
 	mailer   WiRefMailer
-	sending  sync.Map
-	// register tells how much cash the register holds, for booking cash ahead to the budget.
-	register CashRegister
+	// sending holds the forms that are being mailed right now.
+	sending sync.Map
 	// notifier tells ticket authors and followers about changes; nil sends nothing.
 	notifier TicketNotifier
-	// pdf renders the Projektantrag with the effective template.
+	// pdf renders the cost plan with the effective template.
 	pdf PDFRenderer
 }
 
@@ -95,7 +93,7 @@ func (s *Service) Get(ctx context.Context, p authorization.Principal, id uuid.UU
 	if err := requireRead(p); err != nil {
 		return Group{}, err
 	}
-	return loadGroup(ctx, workinggroupsdb.New(s.pool), p, id)
+	return loadGroup(ctx, s.pool, p, id)
 }
 
 // Create makes a group. A lead is optional; when given, the lead is its first member.
@@ -153,7 +151,7 @@ func (s *Service) Create(
 		if err := writeAudit(ctx, tx, p, "working_group.created", id, requestID, fields); err != nil {
 			return err
 		}
-		result, err = loadGroup(ctx, q, p, id)
+		result, err = loadGroup(ctx, tx, p, id)
 		return err
 	})
 	return result, err
@@ -234,7 +232,7 @@ func (s *Service) Update(
 				return err
 			}
 		}
-		result, err = loadGroup(ctx, q, p, id)
+		result, err = loadGroup(ctx, tx, p, id)
 		return err
 	})
 	return result, err
@@ -269,6 +267,16 @@ func (s *Service) Delete(ctx context.Context, p authorization.Principal, id uuid
 			return err
 		}
 		stored = fileIDs
+		if err := q.ClearGroupPlanAssignees(ctx, id); err != nil {
+			return err
+		}
+		// What the group pays for others falls back to the shared budget.
+		if err := q.ReleaseWorkingGroupBudgetFromProjects(ctx, id); err != nil {
+			return err
+		}
+		if err := q.ReleaseWorkingGroupBudgetFromEvents(ctx, id); err != nil {
+			return err
+		}
 		if _, err := q.DeleteWorkingGroup(ctx, id); err != nil {
 			return err
 		}
@@ -337,11 +345,16 @@ func (s *Service) RemoveMember(
 		}
 		// Tickets and to-dos assigned to the person go back to nobody.
 		if err := q.ClearWorkingGroupTicketAssignments(ctx, workinggroupsdb.ClearWorkingGroupTicketAssignmentsParams{
-			GroupID: groupID, PersonID: &personID,
+			GroupID: &groupID, PersonID: &personID,
 		}); err != nil {
 			return err
 		}
 		if err := q.ClearWorkingGroupTodoAssignments(ctx, workinggroupsdb.ClearWorkingGroupTodoAssignmentsParams{
+			GroupID: &groupID, PersonID: &personID,
+		}); err != nil {
+			return err
+		}
+		if err := q.ClearWorkingGroupPlanAssignments(ctx, workinggroupsdb.ClearWorkingGroupPlanAssignmentsParams{
 			GroupID: groupID, PersonID: &personID,
 		}); err != nil {
 			return err
@@ -390,83 +403,7 @@ func (s *Service) SetLead(
 	})
 }
 
-// SetMachines replaces the machines the group looks after. A machine of another group answers 409.
-func (s *Service) SetMachines(
-	ctx context.Context,
-	p authorization.Principal,
-	groupID uuid.UUID,
-	machineIDs []uuid.UUID,
-	requestID *uuid.UUID,
-) (Group, error) {
-	return s.mutate(ctx, p, groupID, false, func(q *workinggroupsdb.Queries, tx pgx.Tx) error {
-		wanted := uniqueIDs(machineIDs)
-		if len(wanted) > MaxMachines {
-			return apperror.Invalid("too many machines")
-		}
-		// Inserting in id order keeps two groups that assign overlapping machines from deadlocking.
-		slices.SortFunc(wanted, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
-		existing, err := q.ListExistingMachineIDs(ctx, wanted)
-		if err != nil {
-			return err
-		}
-		for _, id := range wanted {
-			if !slices.Contains(existing, id) {
-				return withDetail(
-					apperror.New(http.StatusUnprocessableEntity, "machine_not_found", "A machine does not exist"),
-					"machineId", id,
-				)
-			}
-		}
-		assignments, err := q.ListMachineGroupAssignments(ctx, wanted)
-		if err != nil {
-			return err
-		}
-		for _, assignment := range assignments {
-			if assignment.GroupID != groupID {
-				return machineTaken(assignment.MachineID)
-			}
-		}
-		current, err := q.ListWorkingGroupMachines(ctx, groupID)
-		if err != nil {
-			return err
-		}
-		unchanged := len(current) == len(wanted)
-		for _, machine := range current {
-			unchanged = unchanged && slices.Contains(wanted, machine.ID)
-		}
-		if unchanged {
-			return nil
-		}
-		// Only machines that leave or join change. The status of a machine belongs to the machine and stays with it.
-		for _, machine := range current {
-			if slices.Contains(wanted, machine.ID) {
-				continue
-			}
-			if err := q.DeleteWorkingGroupMachine(ctx, workinggroupsdb.DeleteWorkingGroupMachineParams{
-				GroupID: groupID, MachineID: machine.ID,
-			}); err != nil {
-				return err
-			}
-		}
-		for _, id := range wanted {
-			if slices.ContainsFunc(current, func(m workinggroupsdb.ListWorkingGroupMachinesRow) bool { return m.ID == id }) {
-				continue
-			}
-			if err := q.AddWorkingGroupMachine(ctx, workinggroupsdb.AddWorkingGroupMachineParams{
-				GroupID: groupID, MachineID: id,
-			}); err != nil {
-				// Another group took the machine between the check and the insert.
-				if isUniqueViolation(err) {
-					return machineTaken(id)
-				}
-				return err
-			}
-		}
-		return writeAudit(ctx, tx, p, "working_group_machines.changed", groupID, requestID, []string{"machineIds"})
-	})
-}
-
-// AddPlace adds a free-text place.
+// AddPlace adds a free-text place. Only working_groups.manage may, like assigning a machine.
 func (s *Service) AddPlace(
 	ctx context.Context,
 	p authorization.Principal,
@@ -474,7 +411,7 @@ func (s *Service) AddPlace(
 	name string,
 	requestID *uuid.UUID,
 ) (Group, error) {
-	return s.mutate(ctx, p, groupID, false, func(q *workinggroupsdb.Queries, tx pgx.Tx) error {
+	return s.mutate(ctx, p, groupID, true, func(q *workinggroupsdb.Queries, tx pgx.Tx) error {
 		clean, err := validateName(name)
 		if err != nil {
 			return err
@@ -488,14 +425,14 @@ func (s *Service) AddPlace(
 	})
 }
 
-// RemovePlace removes a place of the group.
+// RemovePlace removes a place of the group. Only working_groups.manage may.
 func (s *Service) RemovePlace(
 	ctx context.Context,
 	p authorization.Principal,
 	groupID, placeID uuid.UUID,
 	requestID *uuid.UUID,
 ) (Group, error) {
-	return s.mutate(ctx, p, groupID, false, func(q *workinggroupsdb.Queries, tx pgx.Tx) error {
+	return s.mutate(ctx, p, groupID, true, func(q *workinggroupsdb.Queries, tx pgx.Tx) error {
 		removed, err := q.DeleteWorkingGroupPlace(ctx, workinggroupsdb.DeleteWorkingGroupPlaceParams{
 			ID: placeID, GroupID: groupID,
 		})
@@ -509,7 +446,7 @@ func (s *Service) RemovePlace(
 	})
 }
 
-// FindPeople lists minimal candidates for the member and lead pickers: id and name, nothing else.
+// FindPeople lists minimal candidates for the member and lead pickers: the name and what tells two equal names apart.
 func (s *Service) FindPeople(ctx context.Context, p authorization.Principal, search string) ([]PersonOption, error) {
 	if err := requireRead(p); err != nil {
 		return nil, err
@@ -523,34 +460,22 @@ func (s *Service) FindPeople(ctx context.Context, p authorization.Principal, sea
 		return nil, apperror.Invalid("search is too long")
 	}
 	rows, err := q.FindWorkingGroupPeople(ctx, workinggroupsdb.FindWorkingGroupPeopleParams{
-		Search: search, PageLimit: personPageLimit,
+		Search: search, MatchEmailPart: p.Has(authorization.PeopleReadAll), PageLimit: personPageLimit,
 	})
+	if err != nil {
+		return nil, err
+	}
+	personIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		personIDs = append(personIDs, row.ID)
+	}
+	details, err := identity.Search(ctx, s.pool, p, search, personIDs)
 	if err != nil {
 		return nil, err
 	}
 	items := make([]PersonOption, 0, len(rows))
 	for _, row := range rows {
-		items = append(items, PersonOption{ID: row.ID, DisplayName: row.DisplayName})
-	}
-	return items, nil
-}
-
-// ListMachineOptions lists every machine with the group it already belongs to, for the machine picker.
-func (s *Service) ListMachineOptions(ctx context.Context, p authorization.Principal) ([]MachineOption, error) {
-	if err := requireRead(p); err != nil {
-		return nil, err
-	}
-	q := workinggroupsdb.New(s.pool)
-	if err := requireManageOrLeadOfAny(ctx, q, p); err != nil {
-		return nil, err
-	}
-	rows, err := q.ListWorkingGroupMachineOptions(ctx)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]MachineOption, 0, len(rows))
-	for _, row := range rows {
-		items = append(items, MachineOption{ID: row.ID, Name: row.Name, GroupID: row.WorkingGroupID, GroupName: row.WorkingGroupName})
+		items = append(items, PersonOption{ID: row.ID, DisplayName: row.DisplayName, Details: details[row.ID]})
 	}
 	return items, nil
 }
@@ -581,7 +506,7 @@ func (s *Service) mutate(
 		if err := change(q, tx); err != nil {
 			return err
 		}
-		result, err = loadGroup(ctx, q, p, groupID)
+		result, err = loadGroup(ctx, tx, p, groupID)
 		return err
 	})
 	return result, err
@@ -674,12 +599,21 @@ func requirePerson(ctx context.Context, q *workinggroupsdb.Queries, personID uui
 }
 
 // loadGroup reads a group as the caller may see it: the chat link only for members and managers.
-func loadGroup(ctx context.Context, q *workinggroupsdb.Queries, p authorization.Principal, id uuid.UUID) (Group, error) {
+func loadGroup(ctx context.Context, db workinggroupsdb.DBTX, p authorization.Principal, id uuid.UUID) (Group, error) {
+	q := workinggroupsdb.New(db)
 	row, err := q.GetWorkingGroup(ctx, workinggroupsdb.GetWorkingGroupParams{CallerPersonID: p.PersonID, ID: id})
 	if err != nil {
 		return Group{}, noRows(err)
 	}
 	members, err := q.ListWorkingGroupMembers(ctx, id)
+	if err != nil {
+		return Group{}, err
+	}
+	memberIDs := make([]uuid.UUID, 0, len(members))
+	for _, m := range members {
+		memberIDs = append(memberIDs, m.PersonID)
+	}
+	details, err := identity.Describe(ctx, db, p, memberIDs)
 	if err != nil {
 		return Group{}, err
 	}
@@ -706,7 +640,7 @@ func loadGroup(ctx context.Context, q *workinggroupsdb.Queries, p authorization.
 		Machines:  make([]Machine, 0, len(machines)),
 		Places:    make([]Place, 0, len(places)),
 		Columns:   make([]Column, 0, len(columns)),
-		CanEdit:   canManage || row.IsLead,
+		CanEdit:   canManage || (row.IsLead && !p.RoomAccessWithdrawn),
 		CanManage: canManage,
 	}
 	withOpenCounts(&group.Summary, row.OpenTicketCount, row.OpenTodoCount, p)
@@ -716,6 +650,7 @@ func loadGroup(ctx context.Context, q *workinggroupsdb.Queries, p authorization.
 	for _, m := range members {
 		group.Members = append(group.Members, Member{
 			PersonID: m.PersonID, DisplayName: m.DisplayName, IsLead: m.IsLead, JoinedAt: m.JoinedAt,
+			Details: details[m.PersonID],
 		})
 	}
 	for _, m := range machines {
@@ -814,23 +749,6 @@ func sameText(a, b *string) bool {
 		return a == nil && b == nil
 	}
 	return *a == *b
-}
-
-func uniqueIDs(values []uuid.UUID) []uuid.UUID {
-	result := make([]uuid.UUID, 0, len(values))
-	for _, value := range values {
-		if !slices.Contains(result, value) {
-			result = append(result, value)
-		}
-	}
-	return result
-}
-
-func machineTaken(machineID uuid.UUID) error {
-	return withDetail(
-		apperror.Conflicting("machine_in_other_working_group", "A machine already belongs to another working group"),
-		"machineId", machineID,
-	)
 }
 
 func withDetail(err *apperror.Error, key string, id uuid.UUID) *apperror.Error {

@@ -4,11 +4,182 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#161616" />
+    <link rel="manifest" href="/api/v1/public/branding/app.webmanifest" />
+    <link rel="apple-touch-icon" href="/api/v1/public/branding/app-icon" />
     <link rel="icon" type="image/png" href="/brand/htumkr-symbol.png" />
     <title>HTU Graz Makerspace</title>
+    <!--
+      What messengers show for a shared link. For the best-known areas of the app nginx puts in the title, text and
+      picture of the area by the path alone (nginx/default.conf), so nothing from behind the sign-in shows. It also puts
+      in the address of the installation, because messengers need the full address of a picture. It looks for these exact
+      contents: change them in both files.
+    -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="HTU Graz Makerspace" />
+    <meta property="og:description" content="The app of the makerspace. Sign in to continue." />
+    <meta property="og:image" content="/brand/link-previews/app.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!--
+      The first frame, visible before the stylesheet and the application have arrived. The staff application shows the
+      same frame while it checks the session (src/app/AppStart.tsx), so its styles live here only.
+    -->
+    <style>
+      .start {
+        --start-background: #fff;
+        --start-tile: #f8f8f8;
+        --start-text: #161616;
+        --start-brand: var(--app-brand-background, #111621);
+        --start-accent: var(--app-brand-accent, #e76f12);
+        display: none;
+        color: var(--start-text);
+        font:
+          0.875rem/1.3 'IBM Plex Sans',
+          system-ui,
+          sans-serif;
+      }
+      .cds--g100 .start {
+        --start-background: #161616;
+        --start-tile: #262626;
+        --start-text: #f4f4f4;
+      }
+      .start--app,
+      [data-start] .start {
+        position: fixed;
+        display: block;
+        background: var(--start-background);
+        inset: 0;
+      }
+      .start::before {
+        position: absolute;
+        background: var(--app-background-image) center / cover no-repeat;
+        content: '';
+        inset: 0;
+        opacity: var(--app-background-opacity);
+      }
+      .cds--g100 .start::before {
+        filter: invert(1) hue-rotate(180deg);
+      }
+      .start .start__header {
+        position: absolute;
+        z-index: 1;
+        display: flex;
+        box-sizing: border-box;
+        height: 3rem;
+        align-items: center;
+        border-bottom: 1px solid rgb(87 86 159 / 32%);
+        background: var(--start-brand);
+        gap: 0.5rem;
+        inset: 0 0 auto;
+        padding-inline-start: 3.75rem;
+      }
+      .start__nav {
+        position: absolute;
+        display: none;
+        box-sizing: border-box;
+        width: 16rem;
+        padding: 1rem;
+        background:
+          linear-gradient(
+            165deg,
+            transparent 60%,
+            color-mix(in srgb, var(--start-accent) 12%, transparent) 77%,
+            color-mix(in srgb, var(--start-accent) 32%, transparent) 100%
+          ),
+          linear-gradient(
+            180deg,
+            var(--start-brand) 62%,
+            color-mix(in srgb, var(--start-brand) 82%, var(--start-accent))
+          );
+        inset: 3rem auto 0 0;
+      }
+      .start__nav i {
+        display: block;
+        width: 60%;
+        height: 0.75rem;
+        margin: 0.25rem 0 1.25rem;
+        background: #393939;
+      }
+      .start__nav i:nth-child(3n) {
+        width: 75%;
+      }
+      .start__nav i:nth-child(3n + 1) {
+        width: 45%;
+      }
+      .start__step {
+        position: absolute;
+        display: flex;
+        align-items: center;
+        margin: 0;
+        padding: 0.75rem 1rem;
+        background: var(--start-tile);
+        gap: 0.75rem;
+        inset: 45% auto auto 50%;
+        transform: translateX(-50%);
+        white-space: nowrap;
+      }
+      .start__ring {
+        width: 1rem;
+        height: 1rem;
+        box-sizing: border-box;
+        animation: start-turn 0.7s linear infinite;
+        border: 2px solid var(--app-brand-primary, #57569f);
+        border-radius: 50%;
+        border-block-start-color: transparent;
+      }
+      .cds--g100 .start__ring {
+        border-color: #a3a2ce;
+        border-block-start-color: transparent;
+      }
+      .start__slow {
+        position: absolute;
+        margin: 0;
+        padding: 0.75rem 1rem;
+        animation: start-appear 0s 8s both;
+        background: var(--start-text);
+        color: var(--start-background);
+        inset: auto 1rem 1rem auto;
+      }
+      [data-start='page'] .start:not(.start--app) :is(.start__header, .start__nav) {
+        display: none;
+      }
+      @media (min-width: 66rem) {
+        .start__nav {
+          display: block;
+        }
+        .start--app .start__step,
+        [data-start='app'] .start__step {
+          left: calc(50% + 8rem);
+        }
+      }
+      @keyframes start-turn {
+        to {
+          transform: rotate(1turn);
+        }
+      }
+      @keyframes start-appear {
+        from {
+          visibility: hidden;
+        }
+      }
+    </style>
+    <!--
+      Decides which first frame fits the address. A file of its own, because the CSP allows no inline scripts, and not
+      async: Safari runs async scripts only after the first paint, and there is none before this one.
+    -->
+    <script src="/start.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="start">
+        <div class="start__header"></div>
+        <div class="start__nav"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p class="start__step" role="status"><span class="start__ring"></span>Loading</p>
+        <p class="start__slow">Still loading. The connection seems to be slow.</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

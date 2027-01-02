@@ -23,14 +23,11 @@ type Querier interface {
 	CountSceneRulesWithOtherAspectRatio(ctx context.Context, arg CountSceneRulesWithOtherAspectRatioParams) (int64, error)
 	// Announcements -----------------------------------------------------------------------------------------------
 	CreateSignageAnnouncement(ctx context.Context, arg CreateSignageAnnouncementParams) (SignageAnnouncement, error)
-	// Assets ------------------------------------------------------------------------------------------------------
-	CreateSignageAsset(ctx context.Context, arg CreateSignageAssetParams) (uuid.UUID, error)
 	// Displays ----------------------------------------------------------------------------------------------------
 	CreateSignageDisplay(ctx context.Context, arg CreateSignageDisplayParams) (uuid.UUID, error)
 	// Display groups ----------------------------------------------------------------------------------------------
 	CreateSignageDisplayGroup(ctx context.Context, arg CreateSignageDisplayGroupParams) error
 	CreateSignagePairingRequest(ctx context.Context, arg CreateSignagePairingRequestParams) error
-	// Scenes ------------------------------------------------------------------------------------------------------
 	CreateSignageScene(ctx context.Context, arg CreateSignageSceneParams) (SignageScene, error)
 	// Announcement templates --------------------------------------------------------------------------------------
 	CreateSignageTemplate(ctx context.Context, arg CreateSignageTemplateParams) (SignageAnnouncementTemplate, error)
@@ -43,7 +40,6 @@ type Querier interface {
 	DeleteSignageAnnouncementGroups(ctx context.Context, announcementID uuid.UUID) error
 	DeleteSignageAnnouncementValues(ctx context.Context, announcementID uuid.UUID) error
 	DeleteSignageAnnouncementValuesNotIn(ctx context.Context, arg DeleteSignageAnnouncementValuesNotInParams) error
-	DeleteSignageAsset(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	DeleteSignageDefaultScenes(ctx context.Context, arg DeleteSignageDefaultScenesParams) error
 	DeleteSignageDisplay(ctx context.Context, arg DeleteSignageDisplayParams) (uuid.UUID, error)
 	DeleteSignageDisplayGroup(ctx context.Context, arg DeleteSignageDisplayGroupParams) (uuid.UUID, error)
@@ -61,8 +57,8 @@ type Querier interface {
 	GetOpenSignagePairingRequestByCode(ctx context.Context, arg GetOpenSignagePairingRequestByCodeParams) (uuid.UUID, error)
 	GetSignageAnnouncement(ctx context.Context, id uuid.UUID) (SignageAnnouncement, error)
 	GetSignageAnnouncementForUpdate(ctx context.Context, id uuid.UUID) (SignageAnnouncement, error)
+	// Assets ------------------------------------------------------------------------------------------------------
 	GetSignageAsset(ctx context.Context, id uuid.UUID) (GetSignageAssetRow, error)
-	GetSignageAssetForUpdate(ctx context.Context, id uuid.UUID) (GetSignageAssetForUpdateRow, error)
 	GetSignageDisplayByDevice(ctx context.Context, managedDeviceID uuid.UUID) (GetSignageDisplayByDeviceRow, error)
 	GetSignageDisplayForUpdate(ctx context.Context, id uuid.UUID) (GetSignageDisplayForUpdateRow, error)
 	GetSignageDisplayGroupForShare(ctx context.Context, id uuid.UUID) (GetSignageDisplayGroupForShareRow, error)
@@ -94,14 +90,14 @@ type Querier interface {
 	// The given ids a display or group may choose: central rules (personal subscriptions never reach signage) with a
 	// signage action, or that the display or group already chose, so a stale choice can be kept while it is cleaned up.
 	ListChoosableNotificationRuleIDs(ctx context.Context, arg ListChoosableNotificationRuleIDsParams) ([]uuid.UUID, error)
+	// Displays whose latest publication shows one of the folders.
+	ListDisplaysShowingFolders(ctx context.Context, folderIds []string) ([]uuid.UUID, error)
 	ListDisplaysWithDefaultScene(ctx context.Context, sceneID uuid.UUID) ([]ListDisplaysWithDefaultSceneRow, error)
 	ListGroupsWithDefaultScene(ctx context.Context, sceneID uuid.UUID) ([]ListGroupsWithDefaultSceneRow, error)
 	ListLatestSignagePublications(ctx context.Context, displayIds []string) ([]ListLatestSignagePublicationsRow, error)
 	// Images shown by announcements in force for one display (the same set as ListLiveSignageAnnouncementsForDisplay): an
 	// announcement's own image, or its template's image while it has no own look.
 	ListLiveAnnouncementImageIDsForDisplay(ctx context.Context, arg ListLiveAnnouncementImageIDsForDisplayParams) ([]uuid.UUID, error)
-	// Active or scheduled announcements with their own look that show the image.
-	ListLiveAnnouncementsUsingImage(ctx context.Context, arg ListLiveAnnouncementsUsingImageParams) ([]ListLiveAnnouncementsUsingImageRow, error)
 	ListLiveSignageAnnouncements(ctx context.Context, now time.Time) ([]SignageAnnouncement, error)
 	// Announcements in force for one display: those for all displays, for the display itself or for its group.
 	ListLiveSignageAnnouncementsForDisplay(ctx context.Context, arg ListLiveSignageAnnouncementsForDisplayParams) ([]SignageAnnouncement, error)
@@ -111,14 +107,12 @@ type Querier interface {
 	ListRulesFilteringTemplate(ctx context.Context, templateID uuid.UUID) ([]ListRulesFilteringTemplateRow, error)
 	// Rules of displays and of groups whose scene list shows the scene; owner_id is the display's or the group's.
 	ListRulesReferencingScene(ctx context.Context, sceneID uuid.UUID) ([]ListRulesReferencingSceneRow, error)
-	ListScenesReferencingAsset(ctx context.Context, id uuid.UUID) ([]ListScenesReferencingAssetRow, error)
 	ListScenesReferencingTemplate(ctx context.Context, templateID uuid.UUID) ([]ListScenesReferencingTemplateRow, error)
 	ListSignageAnnouncementDisplays(ctx context.Context, announcementIds []string) ([]SignageAnnouncementDisplay, error)
 	ListSignageAnnouncementGroups(ctx context.Context, announcementIds []string) ([]SignageAnnouncementGroup, error)
 	ListSignageAnnouncementValues(ctx context.Context, announcementIds []string) ([]SignageAnnouncementValue, error)
 	ListSignageAssetDigests(ctx context.Context, ids []string) ([]ListSignageAssetDigestsRow, error)
 	ListSignageAssetKinds(ctx context.Context, ids []string) ([]ListSignageAssetKindsRow, error)
-	ListSignageAssets(ctx context.Context, kind *string) ([]ListSignageAssetsRow, error)
 	ListSignageAssetsByIDs(ctx context.Context, ids []string) ([]ListSignageAssetsByIDsRow, error)
 	// Machines whose active, enabled printer-connector assignment relays the printer camera.
 	ListSignageCameraMachineIDs(ctx context.Context) ([]uuid.UUID, error)
@@ -127,6 +121,8 @@ type Querier interface {
 	ListSignageDisplayGroupViews(ctx context.Context, ids []string) ([]ListSignageDisplayGroupViewsRow, error)
 	ListSignageDisplayIDs(ctx context.Context, ids []string) ([]uuid.UUID, error)
 	ListSignageDisplayViews(ctx context.Context) ([]ListSignageDisplayViewsRow, error)
+	// The first images of each folder in the order in which a slideshow shows them.
+	ListSignageFolderImages(ctx context.Context, arg ListSignageFolderImagesParams) ([]ListSignageFolderImagesRow, error)
 	// Member displays of groups by name, with what a group publication and the pending-change diff need.
 	ListSignageGroupMembers(ctx context.Context, groupIds []string) ([]ListSignageGroupMembersRow, error)
 	// Machines whose currently running run was opted out of signage, by its own flag or its job's. A manual run
@@ -157,15 +153,17 @@ type Querier interface {
 	// newest first. Without all_machines only the given machines; ended_after NULL means any age. print_seconds is 0
 	// while the start of the run is unknown.
 	ListSignageTimelapses(ctx context.Context, arg ListSignageTimelapsesParams) ([]ListSignageTimelapsesRow, error)
-	ListTemplatesUsingImage(ctx context.Context, id *uuid.UUID) ([]ListTemplatesUsingImageRow, error)
+	// Must be the first statement of a publishing transaction: LOCK TABLE takes no snapshot, so what follows sees every
+	// change to a folder that was committed before, and later changes wait for the new publication and then refresh it.
+	LockMediaFoldersForPublishing(ctx context.Context) error
 	LockSignageDisplay(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockSignageDisplayGroup(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	LockSignageMediaFolders(ctx context.Context, ids []string) ([]uuid.UUID, error)
 	// The scenes a scene list refers to, share-locked so that a concurrent deletion or change of a scene's ratio
 	// either waits for this transaction or is seen by it.
 	LockSignageScenesForShare(ctx context.Context, ids []string) ([]LockSignageScenesForShareRow, error)
 	NextSignagePublicationRevision(ctx context.Context, displayID uuid.UUID) (int32, error)
 	PruneSignagePublications(ctx context.Context, arg PruneSignagePublicationsParams) error
-	RenameSignageAsset(ctx context.Context, arg RenameSignageAssetParams) (int64, error)
 	RevokeSignageDisplay(ctx context.Context, arg RevokeSignageDisplayParams) (uuid.UUID, error)
 	SetSignageDisplayAllRuleNotices(ctx context.Context, arg SetSignageDisplayAllRuleNoticesParams) error
 	SetSignageDisplayGroupAllRuleNotices(ctx context.Context, arg SetSignageDisplayGroupAllRuleNoticesParams) error

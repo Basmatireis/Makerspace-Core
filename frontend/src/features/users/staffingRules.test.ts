@@ -10,6 +10,7 @@ const rules: StaffingRules = {
   countBy: 'timeslot',
   defaultDeadline: 'period_end',
   exceptions: [{ roleId: 'r1', roleName: 'Laser', minimum: 1 }],
+  roomAccess: { trainees: true, openDays: true, labRules: true, profilePhoto: false },
   version: 4,
   updatedAt: '2026-10-01T00:00:00Z',
 };
@@ -20,6 +21,7 @@ describe('staffing rules draft', () => {
     expect(isDirty(draft, rules)).toBe(false);
     expect(isDirty({ ...draft, supervisorMinimum: '4' }, rules)).toBe(true);
     expect(isDirty({ ...draft, supervisorMinimum: '3' }, rules)).toBe(false);
+    expect(isDirty({ ...draft, roomAccess: { ...draft.roomAccess, profilePhoto: true } }, rules)).toBe(true);
   });
 
   it('validates the ranges of the API', () => {
@@ -43,6 +45,7 @@ describe('staffing rules draft', () => {
       warningWindowDays: 21,
       expectedVersion: 4,
       exceptions: [{ roleId: 'r1', minimum: 1 }],
+      roomAccess: rules.roomAccess,
     });
   });
 

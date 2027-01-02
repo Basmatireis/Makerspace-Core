@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SignagePosterWidget } from '../../../../api/generated/models';
 import { defaultPoster } from '../../poster';
@@ -47,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('Poster', () => {
@@ -65,10 +66,10 @@ describe('Poster', () => {
     // Nothing prints, so the livestream is skipped. The scene changes while the stripes cover the stage.
     pass(10_000);
     expect(screen.queryByText('Sticken.')).not.toBeInTheDocument();
-    pass(700);
+    pass(900);
     expect(screen.getByText('Sticken.')).toBeInTheDocument();
     pass(5_000);
-    pass(700);
+    pass(900);
     expect(screen.getByText('making.')).toBeInTheDocument();
     expect(screen.getByText('Next open day')).toBeInTheDocument();
   });
@@ -104,7 +105,56 @@ describe('Poster', () => {
     expect(screen.getByText('noch 1 h 12 min')).toBeInTheDocument();
     rerender(element(widget));
     pass(0);
-    pass(700);
+    pass(900);
+    expect(screen.getByText('machen.')).toBeInTheDocument();
+  });
+
+  it('plays the stripes once per change, also while the scene below them changes', () => {
+    const consoleError = vi.spyOn(console, 'error');
+    const scenes = [
+      { kind: 'machines' as const, seconds: 10 },
+      { kind: 'photos' as const, seconds: 10 },
+    ];
+    const photos = [{ mediaId: 'stitch', caption: { de: 'Sticken.', en: 'Stitch.' } }];
+    const { container } = render(element(poster({ languages: 'de', scenes, photos })));
+    const stripes = () => container.querySelector('.po-wipe');
+    pass(10_000);
+    const wipe = stripes();
+    expect(wipe).not.toBeNull();
+    pass(900);
+    expect(screen.getByText('Sticken.')).toBeInTheDocument();
+    // The same element: a new one would start its animation again.
+    expect(stripes()).toBe(wipe);
+    pass(1_200);
+    expect(stripes()).toBeNull();
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it('lets the stripes finish before it leaves a timelapse that cannot play', () => {
+    const timelapse = { runId: 'r', machineId: 'a', machineName: 'X1C 01', endedAt: '2027-01-06T17:00:00Z' };
+    const timelapses = [{ ...timelapse, printSeconds: 60, sha256: 'x', url: '/clip.mp4' }];
+    const widget = poster({
+      languages: 'de',
+      timelapseMaxAgeDays: 0,
+      scenes: [
+        { kind: 'machines', seconds: 10 },
+        { kind: 'timelapse', seconds: 10 },
+      ],
+    });
+    const { container } = render(
+      element(widget, data({ timelapses, timelapseUrl: (clip) => clip.url } as Partial<RenderData>)),
+    );
+    pass(10_000);
+    pass(900);
+    const wipe = container.querySelector('.po-wipe');
+    fireEvent.error(container.querySelector('video')!);
+    pass(100);
+    expect(container.querySelector('.po-wipe')).toBe(wipe);
+    // Then new stripes bring the next scene.
+    pass(1_100);
+    pass(0);
+    expect(container.querySelector('.po-wipe')).not.toBe(wipe);
+    pass(900);
     expect(screen.getByText('machen.')).toBeInTheDocument();
   });
 
@@ -125,6 +175,13 @@ describe('Poster', () => {
     render(element(widget, data({ still: true, calendar })));
     pass(60_000);
     expect(screen.getByText('machen.')).toBeInTheDocument();
+  });
+
+  it('names today in the calendar', () => {
+    const calendar = { from: '', to: '', holidays: [], breaks: [], openDays: [], events: [] };
+    const widget = poster({ languages: 'de', scenes: [{ kind: 'calendar', seconds: 10 }] });
+    render(element(widget, data({ calendar })));
+    expect(screen.getByText('Heute').parentElement).toHaveTextContent('7');
   });
 
   it('shows a QR code only for an address', () => {

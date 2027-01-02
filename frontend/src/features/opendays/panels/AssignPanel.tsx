@@ -6,6 +6,7 @@ import type { OpenDay, OpenDayStaffRequirement, OpenDayTimeslot, SupervisorRow }
 import { DetailPanel, DetailPanelHead } from '../../../app/components/DetailPanel';
 import { dateOf, shortDate, timeRange } from '../model/dates';
 import { sortCandidates, type Candidate } from '../model/candidates';
+import { PersonLine } from '../../users/PersonLine';
 import { free } from '../model/state';
 import { eligiblePeopleQueryOptions } from '../queries';
 
@@ -46,7 +47,7 @@ export function AssignPanel({
       <Search
         id="od-assign-search"
         labelText="Search eligible people"
-        placeholder="Name"
+        placeholder="Name or e-mail"
         size="md"
         value={search}
         onChange={(event) => setSearch(event.target.value)}
@@ -58,7 +59,7 @@ export function AssignPanel({
             return (
               <ContainedListItem key={person.personId} onClick={() => !busy && onPick(person)}>
                 <span className="od-cand">
-                  <span>{person.displayName}</span>
+                  <PersonLine person={person} personId={person.personId} />
                   {row && (
                     <Tag size="sm" type={row.missing > 0 ? 'red' : 'gray'}>
                       {row.minimum

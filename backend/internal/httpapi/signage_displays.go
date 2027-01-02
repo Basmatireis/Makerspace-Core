@@ -701,15 +701,25 @@ func signagePlayerLiveDTO(live signage.LiveData) openapi.SignagePlayerLive {
 			RemainingMinutes: nullableValue(
 				machine.RemainingMinutes,
 			), ObservedAt: nullableTimeValue(machine.ObservedAt), Stale: machine.Stale,
+			OutOfService: &machine.OutOfService,
 		})
 	}
 	announcements := make([]openapi.SignagePlayerLiveAnnouncement, 0, len(live.Announcements))
 	for _, announcement := range live.Announcements {
+		var showAs *openapi.SignagePlayerLiveAnnouncementShowAs
+		templateID := &announcement.TemplateID
+		if announcement.ShowAs != "" {
+			value := openapi.SignagePlayerLiveAnnouncementShowAs(announcement.ShowAs)
+			showAs, templateID = &value, nil
+		}
 		announcements = append(announcements, openapi.SignagePlayerLiveAnnouncement{
 			Id:         announcement.ID,
-			TemplateId: announcement.TemplateID,
+			TemplateId: nullableUUIDValue(templateID),
+			ShowAs:     showAs,
 			Tone:       openapi.SignageTone(announcement.Tone),
 			Title:      announcement.Title,
+			TitleEn:    nullableValue(announcement.TitleEn),
+			BodyEn:     nullableValue(announcement.BodyEn),
 			Body:       announcement.Body,
 			BodyFormat: openapi.SignageRichTextFormat(announcement.BodyFormat),
 			BodyCss:    announcement.BodyCSS,
@@ -748,6 +758,7 @@ func signagePlayerLiveDTO(live signage.LiveData) openapi.SignagePlayerLive {
 		RuleNotices:   &ruleNotices,
 		OpenDays:      openDays, Events: events, Calendar: signageCalendarBlockDTO(live.Calendar), Streams: streams,
 		Timelapses: signageTimelapsesDTO(live.Timelapses, signagePlayerBase),
+		Todos:      signageTodosDTO(live.Todos),
 	}
 }
 

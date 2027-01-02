@@ -12,7 +12,6 @@ import { server } from '../../test/server';
 const printId = '0192f6f8-743e-7c77-a349-cd07c3e8e001';
 const woodId = '0192f6f8-743e-7c77-a349-cd07c3e8e002';
 const machineId = '0192f6f8-743e-7c77-a349-cd07c3e8e101';
-const otherMachineId = '0192f6f8-743e-7c77-a349-cd07c3e8e102';
 
 const lead = { personId: otherPersonId, displayName: 'Grace Hopper' };
 
@@ -68,20 +67,25 @@ function serve(permissions: PermissionId[], groups: WorkingGroup[]) {
   server.use(
     http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture(permissions))),
     http.get('*/api/v1/working-groups', () => HttpResponse.json({ items: groups.map(summary) })),
-    http.get('*/api/v1/working-groups/machines', () =>
-      HttpResponse.json({
-        items: [
-          { id: machineId, name: 'Prusa CORE One', workingGroupId: printId, workingGroupName: 'Printing' },
-          { id: otherMachineId, name: 'Table saw', workingGroupId: woodId, workingGroupName: 'Woodworking' },
-          { id: '0192f6f8-743e-7c77-a349-cd07c3e8e103', name: 'Laser' },
-        ],
-      }),
-    ),
+    http.get('*/api/v1/machine-maintenance', () => HttpResponse.json({ items: [] })),
     http.get('*/api/v1/working-groups/people', () => HttpResponse.json({ items: [] })),
     http.get('*/api/v1/working-group-tickets', () => HttpResponse.json({ items: [] })),
     http.get('*/api/v1/working-group-todos', () => HttpResponse.json({ items: [] })),
     http.get('*/api/v1/working-group-notes', () => HttpResponse.json({ items: [] })),
-    http.get('*/api/v1/working-group-status', () => HttpResponse.json({ items: [] })),
+    http.get('*/api/v1/working-group-status', () =>
+      HttpResponse.json({
+        items: groups.flatMap((group) =>
+          [
+            ...group.machines.map((machine) => ({
+              kind: 'machine',
+              ...machine,
+              group: { id: group.id, name: group.name },
+            })),
+            ...group.places.map((place) => ({ kind: 'place', ...place, group: { id: group.id, name: group.name } })),
+          ].map((item) => ({ ...item, status: 'ok', daysNotOkLast90: 0, canChange: false })),
+        ),
+      }),
+    ),
     ...groups.map((group) => http.get(`*/api/v1/working-groups/${group.id}`, () => HttpResponse.json(group))),
   );
 }
@@ -233,27 +237,11 @@ describe('working groups settings', () => {
     await waitFor(() => expect(open).toHaveFocus());
   });
 
-  it('shows the conflict when a machine belongs to another group', async () => {
-    const user = userEvent.setup();
-    let machineIds: string[] | undefined;
+  it('names the machines of the group and points to Workshop, where they are assigned', async () => {
     serve([PermissionId.working_groupsread], [ledGroup]);
-    server.use(
-      http.put(`*/api/v1/working-groups/${printId}/machines`, async ({ request }) => {
-        machineIds = ((await request.json()) as { machineIds: string[] }).machineIds;
-        return HttpResponse.json(
-          {
-            code: 'machine_in_other_working_group',
-            message: 'The machine belongs to another working group.',
-            details: { machineId: otherMachineId },
-          },
-          { status: 409 },
-        );
-      }),
-    );
     renderRoute(<App />, '/settings/working-groups');
-
-    await user.click(await screen.findByRole('button', { name: 'Save machines' }));
-    await waitFor(() => expect(machineIds).toEqual([machineId]));
-    expect(await screen.findByText(/already belongs to another working group/)).toBeInTheDocument();
+    expect(await screen.findByText('Filament shelf, Prusa CORE One')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Machines' })).toHaveAttribute('href', '/workshop/machines');
+    expect(screen.queryByRole('button', { name: 'Save machines' })).not.toBeInTheDocument();
   });
 });

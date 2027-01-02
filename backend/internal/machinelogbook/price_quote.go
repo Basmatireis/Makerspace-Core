@@ -2,6 +2,7 @@ package machinelogbook
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
@@ -81,7 +82,6 @@ func (s *Service) QuotePrice(ctx context.Context, p authorization.Principal, in 
 	var processID, materialTypeID uuid.UUID
 	var variantID *uuid.UUID
 	var unit string
-	var machineUse bool
 	if in.MachineID != nil {
 		machine, err := q.GetMachine(ctx, *in.MachineID)
 		if err != nil {
@@ -99,7 +99,7 @@ func (s *Service) QuotePrice(ctx context.Context, p authorization.Principal, in 
 		if material.DeletedAt.Valid {
 			return PriceQuote{}, apperror.NotFound
 		}
-		materialTypeID, unit, machineUse = material.MaterialTypeID, material.Unit, material.MachineUse
+		materialTypeID, unit = material.MaterialTypeID, material.Unit
 		variantID = material.VariantID
 		typeName := material.MaterialTypeName
 		quote.Material = &PriceQuoteMaterial{
@@ -117,7 +117,7 @@ func (s *Service) QuotePrice(ctx context.Context, p authorization.Principal, in 
 		return PriceQuote{}, err
 	}
 	quote.Groups = make([]PriceQuoteGroup, 0, len(groups))
-	for _, group := range groups {
+	for _, group := range defaultGroupFirst(groups) {
 		if !group.Active {
 			continue
 		}
@@ -139,7 +139,7 @@ func (s *Service) QuotePrice(ctx context.Context, p authorization.Principal, in 
 		}
 		if in.MaterialID != nil {
 			// Run usages and sales from stock are priced alike, so the machine does not change the article's rate.
-			rule, source := articleRuleFor(rules, in.MaterialID, &materialTypeID, variantID, unit, machineUse)
+			rule, source := articleRuleFor(rules, in.MaterialID, &materialTypeID, variantID, unit)
 			if rule != nil {
 				rate := ruleRateIn(rule, unit)
 				amount := quantity.Mul(rate)
@@ -156,6 +156,20 @@ func (s *Service) QuotePrice(ctx context.Context, p authorization.Principal, in 
 		quote.Groups = append(quote.Groups, item)
 	}
 	return quote, nil
+}
+
+// defaultGroupFirst is the order prices are read in: the normal ones, then the groups in the order they are checked.
+func defaultGroupFirst(groups []machinelogbookdb.PricingGroup) []machinelogbookdb.PricingGroup {
+	slices.SortStableFunc(groups, func(a, b machinelogbookdb.PricingGroup) int {
+		switch {
+		case a.IsDefault == b.IsDefault:
+			return 0
+		case a.IsDefault:
+			return -1
+		}
+		return 1
+	})
+	return groups
 }
 
 func validatePriceQuoteInput(in PriceQuoteInput) (hours, quantity decimal.Decimal, err error) {
@@ -204,14 +218,13 @@ func runtimeRuleFor(rules []machinelogbookdb.PricingRule, processID uuid.UUID) *
 
 // articleRuleFor picks the active rule of a group that prices an article, in a sale, a run usage and a quote alike:
 // the article's own stock_article rule, else the material rule of its variant, else the material rule of its type.
-// Variant and type rates apply to machine-use types only. They are per the type's reference unit; ruleRateIn
+// Variant and type rates are per the type's reference unit; ruleRateIn
 // expresses the picked rate in the unit of the article or usage. Without an article id (a purged article) only the
 // type's rates apply.
 func articleRuleFor(
 	rules []machinelogbookdb.PricingRule,
 	materialID, materialTypeID, variantID *uuid.UUID,
 	unit string,
-	machineUse bool,
 ) (*machinelogbookdb.PricingRule, MaterialPriceSource) {
 	var variantRule, typeRule *machinelogbookdb.PricingRule
 	for i := range rules {
@@ -222,7 +235,7 @@ func articleRuleFor(
 				return rule, PriceFromStockArticle
 			}
 		case PricingRuleMaterial:
-			if !machineUse || materialTypeID == nil || rule.MaterialTypeID == nil || *rule.MaterialTypeID != *materialTypeID ||
+			if materialTypeID == nil || rule.MaterialTypeID == nil || *rule.MaterialTypeID != *materialTypeID ||
 				rule.MaterialUnit == nil || !sameDimension(*rule.MaterialUnit, unit) {
 				continue
 			}

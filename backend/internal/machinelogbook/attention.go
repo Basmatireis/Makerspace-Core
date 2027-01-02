@@ -13,6 +13,22 @@ import (
 // frontend reads a heartbeat of the same age as disconnected.
 const ConnectorHeartbeatStale = 90 * time.Second
 
+// runReportStale is how long a run may go without any report before it can be ended although its connector is online. A
+// connector that lost its stored state no longer knows the run and will never report its end.
+const runReportStale = 12 * time.Hour
+
+// runForgotten says whether a running recorded run is past its estimated end and has had no report for a long time.
+func runForgotten(estimatedEnd, lastObserved *time.Time, now time.Time) bool {
+	return lastObserved != nil && now.Sub(*lastObserved) > runReportStale && (estimatedEnd == nil || estimatedEnd.Before(now))
+}
+
+// runSilent says whether a running recorded run should be over and its printer no longer says anything about it: the
+// connector is offline, or it is online but has forgotten the run. Staff may then end it.
+func runSilent(estimatedEnd, lastObserved, lastHeartbeat *time.Time, now time.Time) bool {
+	offline := lastHeartbeat == nil || now.Sub(*lastHeartbeat) > ConnectorHeartbeatStale
+	return offline && estimatedEnd != nil && estimatedEnd.Before(now) || runForgotten(estimatedEnd, lastObserved, now)
+}
+
 // runNeedsConsumptionConfirmation says whether a recorded run's material still needs someone: missing or only
 // partly booked, or still pending although the run has ended. A print cancelled before its first layer used no
 // filament, so there is nothing to book or confirm.

@@ -18,12 +18,13 @@ import { Copy, Receipt } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { updateExternalInvoiceRequest } from '../../api/generated/external-invoicing/external-invoicing';
 import type { ExternalInvoiceRequest, Order } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { LinkifiedText } from '../../app/RefLink';
 import { RichNotification } from '../../app/RichNotification';
 import { formatDate, formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { useNotify } from '../machinelogbook/shared/toasts';
 import { organizationRequirementsQuery } from '../organizations/queries';
 import { useMediaQuery } from './useMediaQuery';
@@ -118,7 +119,7 @@ export function InvoiceSection({ order }: { order: Order }) {
   if (query.isPending)
     return (
       <Tile id="invoice">
-        <InlineLoadingState label="Loading invoice" />
+        <LoadingSkeleton label="Loading invoice" />
       </Tile>
     );
   if (query.isError)
@@ -450,7 +451,7 @@ function InvoiceContent({ order, request }: { order: Order; request: ExternalInv
           <ReadinessChecklist
             label={draft ? 'Ready to submit?' : 'Ready to forward?'}
             items={readiness}
-            hint="set under Directory › Organizations"
+            hint="set under People › Organizations"
           />
         )}
         {editable && dirty && <p className="mj-secondary">Save the details to continue.</p>}

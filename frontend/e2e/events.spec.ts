@@ -396,6 +396,7 @@ async function mockApi(page: Page, options: Mock = {}) {
       await json(route, { unreadCount: 0, fresh: [], pinned: [] });
       return;
     }
+    if (path === '/api/v1/auth/devices') return json(route, { items: [] });
     if (path === '/api/v1/auth/activity' && method === 'POST')
       return json(route, {
         idleExpiresAt: '2099-01-01T01:00:00Z',
@@ -613,6 +614,74 @@ test('shows the public page without the app shell and signs a visitor up', async
   await expectAccessible(page);
 });
 
+test('shows who is invited before the invitations are sent', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await mockApi(page, { permissions: ['events.read', 'events.manage', 'events.staffing.manage', 'events.signup'] });
+  const attendanceId = '0192f6f8-743e-7c77-a349-cd07c3e8b0aa';
+  await page.route(`**/api/v1/events/${eventId}/attendance`, (route) =>
+    json(route, {
+      items: [
+        {
+          id: attendanceId,
+          eventId,
+          sessionId: null,
+          shiftId: null,
+          capacity: null,
+          eligibilityMode: 'anyone',
+          roles: [],
+          trainings: [],
+          publicSignup: 'none',
+          isPublic: false,
+          attendeeCount: 0,
+          myAttendeeId: null,
+          missingRoles: false,
+          missingTrainings: [],
+          invitation: null,
+          attendees: null,
+          version: 1,
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/v1/event-eligibility-roles', (route) =>
+    json(route, { items: [{ id: '0192f6f8-743e-7c77-a349-cd07c3e8b0ab', name: 'Supervisor' }] }),
+  );
+  await page.route(`**/api/v1/events/${eventId}/invitations/preview`, (route) =>
+    json(route, {
+      people: Array.from({ length: 24 }, (_, index) => ({
+        personId: `0192f6f8-743e-7c77-a349-cd07c3e8b1${String(index).padStart(2, '0')}`,
+        firstName: ['Jo', 'Kim', 'Lee', 'Alexandra'][index % 4],
+        lastName: ['Avery', 'Berger', 'Csizmadia', 'Dorn', 'Eder', 'Fuchs'][Math.floor(index / 4)],
+        email: `person.${index}@makerspace.example.test`,
+      })),
+      alreadyInvited: 3,
+      withoutAccess: 1,
+    }),
+  );
+  await page.goto(`/events/${eventId}?tab=invitations`);
+  await page.getByRole('button', { name: 'Invite people' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('Pick roles or people to see who is invited.')).toBeVisible();
+  const before = await dialog.locator('.cds--modal-container').or(dialog).first().boundingBox();
+  await dialog.getByRole('combobox', { name: /Roles/ }).click();
+  await dialog.getByRole('option', { name: 'Supervisor' }).click();
+  await dialog.getByRole('heading', { name: 'Invite people' }).click();
+  const count = dialog.getByRole('button', { name: '24 people will be invited' });
+  await expect(count).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Send invitations' })).toBeEnabled();
+  // Picking a role must not make the dialog jump.
+  const after = await dialog.locator('.cds--modal-container').or(dialog).first().boundingBox();
+  expect(Math.abs(after!.height - before!.height)).toBeLessThanOrEqual(1);
+  await count.click();
+  const recipients = dialog.getByRole('list', { name: 'Recipients' });
+  await recipients.getByText('Kim Avery').click();
+  await expect(dialog.getByRole('button', { name: '23 of 24 people will be invited' })).toBeVisible();
+  expect(await recipients.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await expectAccessible(page);
+});
+
 test('captures desktop and narrow screenshots for review', async ({ page }) => {
   test.skip(!process.env.EVENT_SCREENSHOTS, 'only for manual visual review');
   test.setTimeout(180_000);
@@ -692,6 +761,8 @@ test('captures desktop and narrow screenshots for review', async ({ page }) => {
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`shows Register and Join alike and readable in ${colorScheme} mode`, async ({ page }, testInfo) => {
+    // Several page loads with accessibility checks: close to the default 30 seconds even on a fast CI runner.
+    test.setTimeout(90_000);
     await page.clock.setFixedTime('2026-10-01T10:00:00Z');
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     const registration = (id: string, overrides: Record<string, unknown> = {}) => ({
@@ -761,3 +832,88 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.screenshot({ path: testInfo.outputPath(`events-${colorScheme}-narrow.png`), fullPage: true });
   });
 }
+
+test('answers an invitation from the notification and from its link', async ({ page }, testInfo) => {
+  test.setTimeout(60_000);
+  await page.clock.setFixedTime('2026-10-01T10:00:00Z');
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  const attendanceId = '0192f6f8-743e-7c77-a349-cd07c3e8c030';
+  const invited = {
+    id: attendanceId,
+    eventId,
+    sessionId,
+    shiftId: null,
+    capacity: null,
+    eligibilityMode: 'anyone',
+    roles: [],
+    trainings: [],
+    publicSignup: 'none',
+    isPublic: false,
+    attendeeCount: 0,
+    myAttendeeId: null as string | null,
+    missingRoles: false,
+    missingTrainings: [],
+    invitation: 'pending',
+    attendees: null,
+    version: 1,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+  await mockApi(page, {
+    permissions: ['events.read', 'events.signup'],
+    participation: { ...participation, invited: true, attendance: [invited] },
+  });
+  await page.route('**/api/v1/notifications?**', (route) =>
+    json(route, {
+      items: [
+        {
+          id: '0192f6f8-743e-7c77-a349-cd07c3e8c031',
+          kind: 'rule',
+          level: 'info',
+          title: 'Invitation: Autumn exhibition',
+          body: 'Hannah Fischer invited you to Autumn exhibition.',
+          link: `/events/${eventId}?invitation=${attendanceId}`,
+          createdAt: '2026-10-01T09:58:00Z',
+          readAt: null,
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      total: 1,
+      unreadCount: 1,
+    }),
+  );
+  await page.route('**/api/v1/notifications/*/read', (route) => route.fulfill({ status: 204 }));
+  await page.route(`**/api/v1/events/${eventId}/attendance/${attendanceId}/register`, (route) => {
+    invited.invitation = 'accepted';
+    invited.myAttendeeId = personId;
+    invited.attendeeCount = 1;
+    return json(route, {}, 201);
+  });
+
+  // Wide enough for the details beside the schedule.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto('/events');
+  await page.getByRole('button', { name: 'Open notifications' }).click();
+  const panel = page.getByRole('region', { name: 'Notifications' });
+  await expect(panel.getByRole('button', { name: 'Accept' })).toBeVisible();
+  await expectAccessible(page);
+  await page.screenshot({ path: testInfo.outputPath('notification.png') });
+
+  await panel.getByRole('button', { name: /New Invitation: Autumn exhibition/ }).click();
+  const banner = page.getByRole('region', { name: 'Your invitations' });
+  await expect(banner.getByRole('heading', { name: "You're invited: Exhibition" })).toBeVisible();
+  await expect(page.getByRole('listitem', { name: 'Programme: Exhibition' })).toHaveAttribute('aria-current', 'true');
+  await expectAccessible(page);
+  await page.screenshot({ path: testInfo.outputPath('event.png') });
+
+  // The way from the e-mail, on a phone.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/events/${eventId}?invitation=${attendanceId}`);
+  await expect(banner.getByRole('button', { name: 'Accept' })).toBeVisible();
+  await expectAccessible(page);
+  await page.screenshot({ path: testInfo.outputPath('event-narrow.png') });
+  await banner.getByRole('button', { name: 'Accept' }).click();
+  await expect(banner.getByText("You're coming")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('event-accepted-narrow.png') });
+});

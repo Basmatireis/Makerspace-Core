@@ -45,13 +45,10 @@ func (s *Service) replaceRunUsages(
 		ordered = append(ordered, materialID)
 	}
 	sort.Slice(ordered, func(i, j int) bool { return bytes.Compare(ordered[i][:], ordered[j][:]) < 0 })
-	versions := map[uuid.UUID]int64{}
 	for _, materialID := range ordered {
-		row, err := q.GetMaterialForUpdate(ctx, materialID)
-		if err != nil {
+		if _, err := q.GetMaterialForUpdate(ctx, materialID); err != nil {
 			return noRows(err)
 		}
-		versions[materialID] = row.InventoryVersion
 	}
 	for _, u := range old {
 		if UsageOwnership(u.Ownership) != OwnershipExternal && u.MaterialID != nil {
@@ -72,7 +69,7 @@ func (s *Service) replaceRunUsages(
 				q,
 				p,
 				*u.MaterialID,
-				versions[*u.MaterialID],
+				row.InventoryVersion,
 				inventoryMutation{
 					Kind:          InventoryAdjustment,
 					QuantityDelta: quantity,
@@ -87,7 +84,9 @@ func (s *Service) replaceRunUsages(
 			); err != nil {
 				return err
 			}
-			versions[*u.MaterialID]++
+			if err = s.undoSpoolTopUp(ctx, tx, q, p, u, reversal, requestID); err != nil {
+				return err
+			}
 		}
 		if err := q.DeactivateRunUsage(ctx, u.ID); err != nil {
 			return err
@@ -103,33 +102,9 @@ func (s *Service) replaceRunUsages(
 		if UsageOwnership(u.Ownership) == OwnershipExternal {
 			continue
 		}
-		row, err := q.GetMaterialForUpdate(ctx, *u.MaterialID)
-		if err != nil {
+		if err := s.bookRunConsumption(ctx, tx, q, p, u, occurredAt, requestID); err != nil {
 			return err
 		}
-		average := decimalFromNumeric(row.AverageUnitCost)
-		usageID := u.UsageID
-		if _, err = s.applyInventoryMutation(
-			ctx,
-			tx,
-			q,
-			p,
-			*u.MaterialID,
-			versions[*u.MaterialID],
-			inventoryMutation{
-				Kind:          InventoryMachineConsumption,
-				QuantityDelta: u.Quantity.Neg(),
-				UnitCost:      average,
-				ValueDelta:    u.Quantity.Mul(average).Neg(),
-				OccurredAt:    occurredAt,
-				UsageID:       &usageID,
-				Spool:         u.Spool,
-			},
-			requestID,
-		); err != nil {
-			return err
-		}
-		versions[*u.MaterialID]++
 	}
 	return nil
 }
@@ -517,6 +492,68 @@ func (s *Service) replaceLockedRunUsages(
 		return run, err
 	}
 	return updated, nil
+}
+
+// EndSilentRun ends a recorded run that still counts as running although its printer has not been heard of any more, or the
+// connector is back but has forgotten the run, as of the last report. How it went is unknown. While the printer still
+// reports the run, it ends by itself.
+func (s *Service) EndSilentRun(
+	ctx context.Context,
+	p authorization.Principal,
+	id uuid.UUID,
+	expected int64,
+	requestID *uuid.UUID,
+) (MachineRun, error) {
+	if err := require(p, authorization.MachineJobsEdit); err != nil {
+		return MachineRun{}, err
+	}
+	if expected < 1 {
+		return MachineRun{}, apperror.Invalid("expectedVersion must be positive")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return MachineRun{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	q := machinelogbookdb.New(tx)
+	run, _, err := s.lockedRun(ctx, tx, id)
+	if err != nil {
+		return MachineRun{}, err
+	}
+	if run.Version != expected {
+		return MachineRun{}, apperror.StaleWrite
+	}
+	if RunSource(run.Source) != RunSourceRecorded || run.State == nil || RunState(*run.State) != RunStateRunning {
+		return MachineRun{}, apperror.Conflicting("run_not_running", "Only a running recorded run can be ended")
+	}
+	heard, err := q.MachineConnectorHeardSince(ctx, machinelogbookdb.MachineConnectorHeardSinceParams{
+		MachineID: run.MachineID, Since: s.now().Add(-ConnectorHeartbeatStale),
+	})
+	if err != nil {
+		return MachineRun{}, err
+	}
+	if heard && !runForgotten(nullableTime(run.EstimatedEndAt), nullableTime(run.LastObservedAt), s.now()) {
+		return MachineRun{}, apperror.Conflicting("run_still_reported", "The printer still reports; the run ends by itself")
+	}
+	endedAt := run.LastObservedAt.Time
+	if run.StartedAt.Valid && endedAt.Before(run.StartedAt.Time) {
+		endedAt = run.StartedAt.Time
+	}
+	updated, err := q.EndSilentRun(ctx, machinelogbookdb.EndSilentRunParams{EndedAt: pgTime(&endedAt), ID: id, ExpectedVersion: expected})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return MachineRun{}, apperror.StaleWrite
+	}
+	if err != nil {
+		return MachineRun{}, err
+	}
+	if err = s.finishRunChange(ctx, tx, q, p, updated, "machine_run.ended", []string{"endedAt", "state"}, requestID); err != nil {
+		return MachineRun{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return MachineRun{}, err
+	}
+	result, err := s.runResult(ctx, id)
+	return result.Run, err
 }
 
 // CancelRun ends a running manual run now and records it as cancelled.

@@ -16,9 +16,6 @@ export function getPersonDetailAccess(
   const canReadAccounts = hasPermission(currentUser, PermissionId.accountsread);
   const canAssignRoles = hasPermission(currentUser, PermissionId.peoplerolesassign);
   const canReadRoles = hasPermission(currentUser, PermissionId.rolesread);
-  const canReadMakerspaceStatus =
-    hasPermission(currentUser, PermissionId.open_daysread_assignments) ||
-    hasPermission(currentUser, PermissionId.laborordnungconfirmationsread);
   const canManageNotifications = hasPermission(currentUser, PermissionId.notification_settingsmanageall);
   const canReadNotifications =
     canManageNotifications || hasPermission(currentUser, PermissionId.notification_settingsreadall);
@@ -64,17 +61,6 @@ export function getPersonDetailAccess(
   const canManageEmailCode =
     Boolean(account?.loginEmail) && hasPermission(currentUser, PermissionId.accountsemail_codemanageall);
   const canRemoveOIDCIdentity = hasPermission(currentUser, PermissionId.identitiesoidcunlinkall);
-  const hasAccountActions = canEditLoginEmail || canCreateAccount || canAssignRole;
-  const hasCredentialActions = canSetPassword || canIssuePasswordReset || canInvite;
-  const hasPersonActions =
-    canEditPerson ||
-    canEditLoginEmail ||
-    canCreateAccount ||
-    canAssignRole ||
-    canSetPassword ||
-    canIssuePasswordReset ||
-    canInvite ||
-    canMerge;
   return {
     canEditPerson,
     canReadMatriculation,
@@ -83,7 +69,6 @@ export function getPersonDetailAccess(
     canReadAccounts,
     canResetSecondFactors,
     canReadRoles,
-    canReadMakerspaceStatus,
     canReadNotifications,
     canManageNotifications,
     canUpdateProfileImage,
@@ -106,9 +91,8 @@ export function getPersonDetailAccess(
     canRemoveOIDCIdentity,
     canManageEmailCode,
     canEnableAccount: hasPermission(currentUser, PermissionId.accountsenable),
-    hasAccountActions,
-    hasCredentialActions,
-    hasPersonActions,
     canMerge,
   };
 }
+
+export type PersonDetailAccess = ReturnType<typeof getPersonDetailAccess>;

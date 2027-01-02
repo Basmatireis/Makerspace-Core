@@ -48,6 +48,51 @@ type AccountPresence struct {
 	LastVisibleAt time.Time
 }
 
+type Announcement struct {
+	ID                  uuid.UUID
+	Title               []byte
+	Body                []byte
+	LinkLabel           []byte
+	LinkUrl             *string
+	Tone                string
+	Color               *string
+	ImageID             *uuid.UUID
+	StartsAt            time.Time
+	EndsAt              pgtype.Timestamptz
+	OnWebsite           bool
+	OnScreens           bool
+	AllDisplays         bool
+	ScreensStyle        string
+	OnKiosk             bool
+	KioskStyle          string
+	KioskMustTap        bool
+	OnApp               bool
+	AppStyle            string
+	AppAllowLater       bool
+	AppSentAt           pgtype.Timestamptz
+	InboxNotificationID *uuid.UUID
+	Version             int64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
+}
+
+type AnnouncementDisplay struct {
+	AnnouncementID uuid.UUID
+	DisplayID      uuid.UUID
+}
+
+type AnnouncementRole struct {
+	AnnouncementID uuid.UUID
+	RoleID         uuid.UUID
+}
+
+type AnnouncementSource struct {
+	Source    string
+	OnWebsite bool
+	OnScreens bool
+	OnKiosk   bool
+}
+
 type AttendanceDailyStatistic struct {
 	Day                   pgtype.Date
 	VisitorCount          int64
@@ -90,6 +135,9 @@ type AuthChallenge struct {
 	DeliveryAttemptedAt pgtype.Timestamptz
 	DeliveryFailureCode *string
 	CreatedAt           time.Time
+	RequestDigest       []byte
+	RequestDevice       *string
+	ApprovedAt          pgtype.Timestamptz
 }
 
 type AuthIdentity struct {
@@ -199,15 +247,17 @@ type CashRegisterEntry struct {
 }
 
 type CompetencyCategory struct {
-	ID            uuid.UUID
-	Name          string
-	Description   *string
-	Active        bool
-	SortOrder     int32
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
-	ShowOnWebsite bool
+	ID             uuid.UUID
+	Name           string
+	Description    *string
+	Active         bool
+	SortOrder      int32
+	Version        int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ShowOnWebsite  bool
+	WebsiteIcon    *string
+	WebsiteDrawing *string
 }
 
 type DeviceType struct {
@@ -219,6 +269,10 @@ type DeviceType struct {
 	UpdatedAt   time.Time
 }
 
+type DroppedSignatureFile struct {
+	FileID uuid.UUID
+}
+
 type EmailCodeFailure struct {
 	ID        uuid.UUID
 	AccountID uuid.UUID
@@ -226,30 +280,34 @@ type EmailCodeFailure struct {
 }
 
 type Event struct {
-	ID                  uuid.UUID
-	Name                string
-	InternalDescription *string
-	Location            *string
-	OwnerPersonID       *uuid.UUID
-	Status              string
-	PublicTitle         *string
-	PublicDescription   *string
-	PublicLocation      *string
-	PublicID            string
-	IsPublic            bool
-	PublicSignupEnabled bool
-	ClosedAt            pgtype.Timestamptz
-	CreatedByAccountID  *uuid.UUID
-	Version             int32
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	Color               *string
-	PinnedAt            pgtype.Timestamptz
-	PublicTitleEn       *string
-	PublicDescriptionEn *string
-	PublicLocationEn    *string
-	OverviewDrawing     *string
-	PageDrawing         *string
+	ID                   uuid.UUID
+	Name                 string
+	InternalDescription  *string
+	Location             *string
+	OwnerPersonID        *uuid.UUID
+	Status               string
+	PublicTitle          *string
+	PublicDescription    *string
+	PublicLocation       *string
+	PublicID             string
+	IsPublic             bool
+	PublicSignupEnabled  bool
+	ClosedAt             pgtype.Timestamptz
+	CreatedByAccountID   *uuid.UUID
+	Version              int32
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	Color                *string
+	PinnedAt             pgtype.Timestamptz
+	PublicTitleEn        *string
+	PublicDescriptionEn  *string
+	PublicLocationEn     *string
+	OverviewDrawing      *string
+	PageDrawing          *string
+	WorkingGroupID       *uuid.UUID
+	BudgetSource         string
+	BudgetGroupID        *uuid.UUID
+	ProjectRequestNeeded bool
 }
 
 type EventAttendance struct {
@@ -527,6 +585,7 @@ type FilamentSpool struct {
 	RetiredOutcome       *string
 	RetiredQuantity      pgtype.Numeric
 	RetiredBy            *uuid.UUID
+	AcceptedReading      *string
 }
 
 type FilamentSpoolIdentifier struct {
@@ -575,11 +634,6 @@ type InboxNotification struct {
 	ButtonLink         *string
 	OnlyButtonCloses   bool
 	AllowLater         bool
-}
-
-type InboxNotificationRole struct {
-	NotificationID uuid.UUID
-	RoleID         uuid.UUID
 }
 
 type InboxRecipient struct {
@@ -701,6 +755,19 @@ type Machine struct {
 	ConditionUntil             pgtype.Date
 	ConditionChangedAt         pgtype.Timestamptz
 	ConditionChangedBy         *uuid.UUID
+	SerialNumber               *string
+	InventoryNumber            *string
+	BoughtOn                   pgtype.Date
+	WarrantyUntil              pgtype.Date
+}
+
+type MachineHourReading struct {
+	ID             uuid.UUID
+	MachineID      uuid.UUID
+	Hours          pgtype.Numeric
+	Correction     pgtype.Numeric
+	ReadAt         time.Time
+	ReadByPersonID *uuid.UUID
 }
 
 type MachineJob struct {
@@ -773,6 +840,45 @@ type MachineJobRunSummary struct {
 	Running        bool
 	RuntimeSeconds int64
 	DerivedOutcome string
+}
+
+type MachineMaintenancePlan struct {
+	ID                 uuid.UUID
+	MachineID          uuid.UUID
+	Task               string
+	EveryDays          *int32
+	EveryRunHours      *int32
+	EveryRuns          *int32
+	Steps              []string
+	Minutes            *int32
+	Part               *string
+	BlocksUse          bool
+	AheadDays          int32
+	AssigneePersonID   *uuid.UUID
+	CountingSince      time.Time
+	DueOn              pgtype.Date
+	WorkingSince       pgtype.Timestamptz
+	WorkingByPersonID  *uuid.UUID
+	HeldCondition      *string
+	HeldConditionNote  *string
+	HeldConditionUntil pgtype.Date
+	CreatedByPersonID  *uuid.UUID
+	Version            int64
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+type MachineMaintenanceRecord struct {
+	ID             uuid.UUID
+	MachineID      uuid.UUID
+	PlanID         *uuid.UUID
+	Kind           string
+	Task           string
+	Note           string
+	DoneAt         time.Time
+	DoneByPersonID *uuid.UUID
+	MachineHours   pgtype.Numeric
+	CreatedAt      time.Time
 }
 
 type MachineRun struct {
@@ -862,6 +968,7 @@ type MachineRunReportedUsageItem struct {
 	Quality              string
 	CreatedAt            time.Time
 	CustomerAssignmentID *uuid.UUID
+	UnregisteredSpoolID  *uuid.UUID
 }
 
 type MachineRunReportedUsageSegment struct {
@@ -877,6 +984,7 @@ type MachineRunReportedUsageSegment struct {
 	SpoolID              *uuid.UUID
 	CreatedAt            time.Time
 	CustomerAssignmentID *uuid.UUID
+	UnregisteredSpoolID  *uuid.UUID
 }
 
 type MachineRunTimelapse struct {
@@ -1054,6 +1162,7 @@ type MaterialType struct {
 	Kind       string
 	Code       string
 	MachineUse bool
+	Position   int32
 }
 
 type MaterialTypeProcess struct {
@@ -1067,6 +1176,37 @@ type MaterialTypeVariant struct {
 	Name           string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+}
+
+type MediaFolder struct {
+	ID        uuid.UUID
+	Name      string
+	ParentID  *uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type MediaItem struct {
+	ID                 uuid.UUID
+	FileID             uuid.UUID
+	Kind               string
+	Name               string
+	Width              *int32
+	Height             *int32
+	DurationMs         *int32
+	CreatedByAccountID *uuid.UUID
+	CreatedAt          time.Time
+	FolderID           *uuid.UUID
+	Alt                []byte
+	Credit             *string
+	CreditUrl          *string
+	License            *string
+	LicenseUrl         *string
+	MetadataRemoved    bool
+	Version            int64
+	UpdatedAt          time.Time
+	CaptionDe          string
+	CaptionEn          string
 }
 
 type MfaRecoveryCode struct {
@@ -1099,6 +1239,8 @@ type NotificationCategory struct {
 	Version       int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	NameDe        string
+	DescriptionDe string
 }
 
 type NotificationConsent struct {
@@ -1148,6 +1290,7 @@ type NotificationMailOutbox struct {
 	NextAttemptAt  time.Time
 	CreatedAt      time.Time
 	FiringID       *uuid.UUID
+	Details        []byte
 }
 
 type NotificationPendingAction struct {
@@ -1199,6 +1342,7 @@ type NotificationRulePreference struct {
 	InApp     bool
 	Email     bool
 	UpdatedAt time.Time
+	Push      *bool
 }
 
 type NotificationRuleRun struct {
@@ -1355,6 +1499,10 @@ type Order struct {
 	FinalizedAt            pgtype.Timestamptz
 	CancelledAt            pgtype.Timestamptz
 	ReversedAt             pgtype.Timestamptz
+	PricingGroupID         *uuid.UUID
+	ChangeKind             *string
+	ChangeValue            pgtype.Numeric
+	ChangeReason           *string
 }
 
 type OrderAdjustment struct {
@@ -1405,6 +1553,9 @@ type OrderItem struct {
 	RemovedByAccountID    *uuid.UUID
 	SourceMaterialID      *uuid.UUID
 	SourceBillingRevision *int64
+	ChangeKind            *string
+	ChangeValue           pgtype.Numeric
+	ChangeReason          *string
 }
 
 type OrderJobClaim struct {
@@ -1447,6 +1598,13 @@ type OrganizationInvoicingRequirement struct {
 	Version                       int64
 	UpdatedAt                     time.Time
 	UpdatedByAccountID            *uuid.UUID
+}
+
+type OrganizationKindPricingGroup struct {
+	OrganizationKind   string
+	PricingGroupID     uuid.UUID
+	UpdatedByAccountID *uuid.UUID
+	UpdatedAt          time.Time
 }
 
 type OrganizationMember struct {
@@ -1595,6 +1753,7 @@ type PricingGroup struct {
 	Version     int64
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	Position    int32
 }
 
 type PricingRule struct {
@@ -1613,6 +1772,11 @@ type PricingRule struct {
 	BlockSize             *int32
 	MaterialID            *uuid.UUID
 	MaterialTypeVariantID *uuid.UUID
+}
+
+type PricingRulesInEffect struct {
+	PricingGroupID uuid.UUID
+	PricingRuleID  uuid.UUID
 }
 
 type PrintArtifact struct {
@@ -2023,6 +2187,7 @@ type PrivacySubjectRequest struct {
 	CreatedAt                   time.Time
 	CreatedByAccountID          *uuid.UUID
 	UpdatedAt                   time.Time
+	DueReminderAt               pgtype.Timestamptz
 }
 
 type PrivacySubjectRequestStep struct {
@@ -2051,6 +2216,37 @@ type ProcessMeasure struct {
 	Unit      string
 	BlockSize int32
 	Position  int32
+}
+
+type PushKey struct {
+	Singleton            bool
+	PublicKey            string
+	PrivateKeyCiphertext []byte
+	CreatedAt            time.Time
+}
+
+type PushOutbox struct {
+	ID             uuid.UUID
+	SubscriptionID uuid.UUID
+	FiringID       *uuid.UUID
+	Title          string
+	Body           string
+	Link           *string
+	Attempts       int32
+	NextAttemptAt  time.Time
+	CreatedAt      time.Time
+}
+
+type PushSubscription struct {
+	ID          uuid.UUID
+	AccountID   uuid.UUID
+	SessionID   *uuid.UUID
+	Endpoint    string
+	P256dh      string
+	AuthSecret  string
+	DeviceLabel *string
+	CreatedAt   time.Time
+	LastSeenAt  time.Time
 }
 
 type Role struct {
@@ -2082,9 +2278,17 @@ type RolePermissionGrantDeviceType struct {
 type RolePricingGroup struct {
 	RoleID             uuid.UUID
 	PricingGroupID     uuid.UUID
-	Priority           int32
 	UpdatedByAccountID *uuid.UUID
 	UpdatedAt          time.Time
+}
+
+type RoomAccessEntry struct {
+	ID                  uuid.UUID
+	PersonID            uuid.UUID
+	HasAccess           bool
+	Note                string
+	RecordedByAccountID *uuid.UUID
+	RecordedAt          time.Time
 }
 
 type RunRecordingSetting struct {
@@ -2169,6 +2373,8 @@ type Session struct {
 	MfaSetupRequired       bool
 	WebauthnCredentialID   *uuid.UUID
 	Restriction            *string
+	DeviceLabel            *string
+	Remembered             bool
 }
 
 type SessionPolicy struct {
@@ -2181,6 +2387,7 @@ type SessionPolicy struct {
 	Version                 int64
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
+	RememberedDays          *int32
 }
 
 type SignageAnnouncement struct {
@@ -2239,18 +2446,6 @@ type SignageAnnouncementValue struct {
 	AnnouncementID uuid.UUID
 	Key            string
 	Value          string
-}
-
-type SignageAsset struct {
-	ID                 uuid.UUID
-	FileID             uuid.UUID
-	Kind               string
-	Name               string
-	Width              *int32
-	Height             *int32
-	DurationMs         *int32
-	CreatedByAccountID *uuid.UUID
-	CreatedAt          time.Time
 }
 
 type SignageDefaultScene struct {
@@ -2394,16 +2589,20 @@ type StaffingExcusal struct {
 }
 
 type StaffingRule struct {
-	Singleton          bool
-	SupervisorMinimum  int32
-	TraineeMinimum     int32
-	TraineeReadyAfter  int32
-	WarningWindowDays  int32
-	CountBy            string
-	DefaultDeadline    string
-	Version            int64
-	UpdatedByAccountID *uuid.UUID
-	UpdatedAt          time.Time
+	Singleton              bool
+	SupervisorMinimum      int32
+	TraineeMinimum         int32
+	TraineeReadyAfter      int32
+	WarningWindowDays      int32
+	CountBy                string
+	DefaultDeadline        string
+	Version                int64
+	UpdatedByAccountID     *uuid.UUID
+	UpdatedAt              time.Time
+	RoomAccessTrainees     bool
+	RoomAccessOpenDays     bool
+	RoomAccessLabRules     bool
+	RoomAccessProfilePhoto bool
 }
 
 type StaffingRuleException struct {
@@ -2572,6 +2771,23 @@ type TrainingRecord struct {
 	UpdatedAt           time.Time
 }
 
+type UnregisteredSpool struct {
+	ID           uuid.UUID
+	TrayUuid     *string
+	TagUid       *string
+	Status       string
+	SpoolID      *uuid.UUID
+	MachineID    *uuid.UUID
+	MaterialType *string
+	SubBrand     *string
+	ColorHex     *string
+	ProductCode  *string
+	FirstUsedAt  time.Time
+	LastUsedAt   time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
 type Visit struct {
 	ID                    uuid.UUID
 	PersonID              uuid.UUID
@@ -2676,6 +2892,11 @@ type WebsiteColor struct {
 	UpdatedAt      time.Time
 }
 
+type WebsiteColorName struct {
+	Color string
+	Name  []byte
+}
+
 type WebsiteConnection struct {
 	Singleton    bool
 	Address      *string
@@ -2685,71 +2906,19 @@ type WebsiteConnection struct {
 	UpdatedAt    time.Time
 }
 
-type WebsiteDevice struct {
-	ID              uuid.UUID
-	Slug            string
-	Name            string
-	Category        []byte
-	Kind            []byte
-	Summary         []byte
-	Specs           []byte
-	Ideas           []byte
-	Steps           []byte
-	ImageID         *uuid.UUID
-	SceneImageID    *uuid.UUID
-	MaterialGroupID *uuid.UUID
-	Published       bool
-	ShowLive        bool
-	Position        int32
-	Version         int64
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	OnStartPage     bool
-}
-
-type WebsiteDeviceMachine struct {
-	MachineID uuid.UUID
-	DeviceID  uuid.UUID
-}
-
-type WebsiteImage struct {
-	ID         uuid.UUID
-	FileID     uuid.UUID
-	Name       string
-	Width      int32
-	Height     int32
-	Alt        []byte
-	Credit     *string
-	CreditUrl  *string
-	License    *string
-	LicenseUrl *string
-	Version    int64
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+type WebsiteMachine struct {
+	MachineID  uuid.UUID
+	DeviceSlug string
 }
 
 type WebsiteMaterial struct {
 	MaterialID uuid.UUID
-	Shown      *bool
 	Name       []byte
-}
-
-type WebsiteMaterialGroup struct {
-	ID          uuid.UUID
-	Slug        string
-	Name        []byte
-	Description []byte
-	Shape       string
-	Position    int32
-	Version     int64
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
 }
 
 type WebsiteMaterialType struct {
 	MaterialTypeID uuid.UUID
-	GroupID        uuid.UUID
-	ShowAll        bool
+	GroupSlug      string
 }
 
 type WebsiteMaterialTypeName struct {
@@ -2762,20 +2931,11 @@ type WebsiteMaterialVariantName struct {
 	Name      []byte
 }
 
-type WebsiteNotice struct {
-	ID            uuid.UUID
-	Title         []byte
-	Description   []byte
-	LinkLabel     []byte
-	LinkUrl       *string
-	ColorID       uuid.UUID
-	BannerImageID *uuid.UUID
-	Published     bool
-	StartsAt      time.Time
-	EndsAt        time.Time
-	Version       int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+type WebsitePlace struct {
+	Kind     string
+	Slug     string
+	Name     []byte
+	Position int32
 }
 
 type WebsitePost struct {
@@ -2793,6 +2953,7 @@ type WebsitePost struct {
 	Version       int64
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Pattern       *string
 }
 
 type WirefDeliverySetting struct {
@@ -2882,13 +3043,54 @@ type WorkingGroupFinanceRule struct {
 	UpdatedAt                  time.Time
 	RequestUnitKind            string
 	RequestUnitName            string
-	RequestAddGroupName        bool
 	RequestResponsiblePersonID *uuid.UUID
 	RequestPlace               string
+	AwarenessEmail             string
 }
 
-type WorkingGroupFinanceSignature struct {
-	PersonID  uuid.UUID
+type WorkingGroupForm struct {
+	ID                 uuid.UUID
+	Kind               string
+	Status             string
+	GroupID            *uuid.UUID
+	ProjectID          *uuid.UUID
+	ProjectNumber      *string
+	Title              string
+	Pay                *string
+	PayeePersonID      *uuid.UUID
+	PayeeName          *string
+	Iban               *string
+	AdvanceAmount      pgtype.Numeric
+	TransferOn         pgtype.Date
+	CreatedByPersonID  *uuid.UUID
+	RecipientSignedAt  pgtype.Timestamptz
+	ManagementSignedAt pgtype.Timestamptz
+	SignedFileID       *uuid.UUID
+	Signatures         []byte
+	OnPaper            bool
+	SentAt             pgtype.Timestamptz
+	SentByPersonID     *uuid.UUID
+	AnswerReason       *string
+	DoneAt             pgtype.Timestamptz
+	Version            int64
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+}
+
+type WorkingGroupFormInvoice struct {
+	ID          uuid.UUID
+	FormID      uuid.UUID
+	Position    int32
+	Text        string
+	InvoiceDate pgtype.Date
+	Amount      pgtype.Numeric
+	Original    string
+	FileID      *uuid.UUID
+	CreatedAt   time.Time
+}
+
+type WorkingGroupFormTemplate struct {
+	Kind      string
 	FileID    uuid.UUID
 	UpdatedAt time.Time
 }
@@ -2939,32 +3141,28 @@ type WorkingGroupPlace struct {
 }
 
 type WorkingGroupProject struct {
-	ID                     uuid.UUID
-	GroupID                uuid.UUID
-	Title                  string
-	Goal                   string
-	Benefit                string
-	StartsOn               pgtype.Date
-	EndsOn                 pgtype.Date
-	People                 int32
-	PlannedIncome          pgtype.Numeric
-	Alcohol                bool
-	AdvanceRequested       bool
-	AdvanceAmount          pgtype.Numeric
-	AdvanceStatus          *string
-	PaidFrom               *string
-	WirefNumber            *string
-	Status                 string
-	RequesterPersonID      *uuid.UUID
-	WirefRequestSentAt     pgtype.Timestamptz
-	RequestForm            []byte
-	RequestSignatureFileID *uuid.UUID
-	RequestPdfFileID       *uuid.UUID
-	RequestSignedBy        *uuid.UUID
-	CompletionReport       *string
-	Version                int64
-	CreatedAt              time.Time
-	UpdatedAt              time.Time
+	ID                uuid.UUID
+	GroupID           *uuid.UUID
+	Title             string
+	Goal              string
+	StartsOn          pgtype.Date
+	EndsOn            pgtype.Date
+	People            int32
+	PlannedIncome     pgtype.Numeric
+	Alcohol           bool
+	AdvanceRequested  bool
+	WirefNumber       *string
+	Status            string
+	RequesterPersonID *uuid.UUID
+	CompletionReport  *string
+	Version           int64
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	BudgetSource      string
+	BudgetGroupID     *uuid.UUID
+	EventID           *uuid.UUID
+	AwarenessFileID   *uuid.UUID
+	AdvanceReturnedAt pgtype.Timestamptz
 }
 
 type WorkingGroupProjectHistory struct {
@@ -2987,6 +3185,7 @@ type WorkingGroupProjectItem struct {
 	ChosenOfferID *uuid.UUID
 	CreatedAt     time.Time
 	OffersWaived  bool
+	Quantity      int32
 }
 
 type WorkingGroupProjectOffer struct {
@@ -3007,7 +3206,7 @@ type WorkingGroupProjectRequest struct {
 
 type WorkingGroupPurchase struct {
 	ID                uuid.UUID
-	GroupID           uuid.UUID
+	GroupID           *uuid.UUID
 	PeriodID          uuid.UUID
 	Item              string
 	Link              *string
@@ -3032,6 +3231,7 @@ type WorkingGroupPurchase struct {
 	UpdatedAt         time.Time
 	ProjectID         *uuid.UUID
 	ProjectItemID     *uuid.UUID
+	InvoiceID         *uuid.UUID
 }
 
 type WorkingGroupPurchaseOrder struct {
@@ -3047,25 +3247,27 @@ type WorkingGroupPurchaseOrder struct {
 	Version          int64
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	ProjectID        *uuid.UUID
 }
 
 type WorkingGroupStatusChange struct {
-	ID        uuid.UUID
-	GroupID   *uuid.UUID
-	MachineID *uuid.UUID
-	PlaceID   *uuid.UUID
-	Status    string
-	ChangedAt time.Time
+	ID                uuid.UUID
+	GroupID           *uuid.UUID
+	MachineID         *uuid.UUID
+	PlaceID           *uuid.UUID
+	Status            string
+	ChangedAt         time.Time
+	Note              *string
+	ChangedByPersonID *uuid.UUID
 }
 
 type WorkingGroupTicket struct {
 	ID               uuid.UUID
-	GroupID          uuid.UUID
+	GroupID          *uuid.UUID
 	MachineID        *uuid.UUID
 	Kind             string
 	Subject          string
 	Body             string
-	BlocksUse        bool
 	AuthorPersonID   *uuid.UUID
 	Status           string
 	AssigneePersonID *uuid.UUID
@@ -3078,6 +3280,8 @@ type WorkingGroupTicket struct {
 	PurchaseID       *uuid.UUID
 	ProjectID        *uuid.UUID
 	PlannedAt        pgtype.Timestamptz
+	PlaceID          *uuid.UUID
+	UseStatus        *string
 }
 
 type WorkingGroupTicketFollower struct {
@@ -3087,23 +3291,19 @@ type WorkingGroupTicketFollower struct {
 }
 
 type WorkingGroupTodo struct {
-	ID                  uuid.UUID
-	GroupID             uuid.UUID
-	Title               string
-	AssigneePersonID    *uuid.UUID
-	DueOn               pgtype.Date
-	ColumnID            uuid.UUID
-	RepeatEveryDays     *int32
-	DoneAt              pgtype.Timestamptz
-	CreatedByPersonID   *uuid.UUID
-	Version             int64
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
-	PurchaseID          *uuid.UUID
-	ProjectID           *uuid.UUID
-	MachineID           *uuid.UUID
-	RepeatEveryRunHours *int32
-	RepeatEveryRuns     *int32
-	UsageSince          pgtype.Timestamptz
-	UsageReached        *string
+	ID                uuid.UUID
+	GroupID           *uuid.UUID
+	Title             string
+	AssigneePersonID  *uuid.UUID
+	DueOn             pgtype.Date
+	ColumnID          *uuid.UUID
+	RepeatEveryDays   *int32
+	DoneAt            pgtype.Timestamptz
+	CreatedByPersonID *uuid.UUID
+	Version           int64
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	PurchaseID        *uuid.UUID
+	ProjectID         *uuid.UUID
+	MachineID         *uuid.UUID
 }

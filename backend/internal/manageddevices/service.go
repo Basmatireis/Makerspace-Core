@@ -114,8 +114,10 @@ type SessionPolicy struct {
 	IdleTimeoutSeconds, AbsoluteLifetimeSeconds int32
 	PostSessionDestination                      Destination
 	IsDefault                                   bool
-	Version                                     int64
-	CreatedAt, UpdatedAt                        time.Time
+	// RememberedDays is how long people may stay signed in on their own device; nil does not offer it.
+	RememberedDays       *int32
+	Version              int64
+	CreatedAt, UpdatedAt time.Time
 }
 
 type SessionPolicyInput struct {
@@ -123,7 +125,9 @@ type SessionPolicyInput struct {
 	IdleTimeoutSeconds, AbsoluteLifetimeSeconds int32
 	PostSessionDestination                      Destination
 	IsDefault                                   bool
-	ExpectedVersion                             int64
+	// RememberedDays is how long people may stay signed in on their own device; nil does not offer it.
+	RememberedDays  *int32
+	ExpectedVersion int64
 }
 type ProvisionedDevice struct {
 	Device Device
@@ -499,6 +503,9 @@ func invalidRequest(reason string) *apperror.Error {
 }
 func databaseError(err error) error {
 	var p *pgconn.PgError
+	if errors.As(err, &p) && p.ConstraintName == "managed_devices_name_ci_idx" {
+		return apperror.Conflicting("managed_device_name_taken", "Another display or device already has this name")
+	}
 	if errors.As(err, &p) && (p.Code == "23505" || p.Code == "23503" || p.Code == "23001") {
 		return apperror.Conflict
 	}

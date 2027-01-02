@@ -21,6 +21,8 @@ const settings: NotificationSettings = {
       key: null,
       name: 'Service & safety',
       description: 'Service text.',
+      nameDe: '',
+      descriptionDe: '',
       basis: 'required',
       textVersion: 1,
       granted: null,
@@ -32,6 +34,8 @@ const settings: NotificationSettings = {
       key: null,
       name: 'News & events',
       description: 'News text.',
+      nameDe: '',
+      descriptionDe: '',
       basis: 'consent',
       textVersion: 1,
       granted: true,
@@ -90,7 +94,7 @@ describe('notification settings page', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/notification-settings');
-    await user.click(await screen.findByRole('switch', { name: 'Monthly newsletter: in the app' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Monthly newsletter: in the app' }));
     await waitFor(() => expect(body).toEqual({ inApp: true, email: true }));
   });
 
@@ -98,7 +102,7 @@ describe('notification settings page', () => {
     signedIn(currentUserFixture());
     renderRoute(<App />, '/notification-settings');
     const link = await screen.findByRole('link', { name: 'Open in the app' });
-    expect(link).toHaveAttribute('href', '/profile/notifications');
+    expect(link).toHaveAttribute('href', '/profile?tab=notifications');
     expect(await screen.findByRole('switch', { name: 'Allow News & events' })).toBeInTheDocument();
   });
 
@@ -132,7 +136,7 @@ describe('notification settings page', () => {
     expect(await screen.findByText('Sign in to manage your notification settings.')).toBeInTheDocument();
     // The code form is preselected for this target.
     await user.type(screen.getByLabelText('Email'), 'visitor@example.test');
-    await user.click(screen.getByRole('button', { name: 'Email me a sign-in code' }));
+    await user.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
     await user.type(await screen.findByLabelText('Code'), '123456');
     await user.click(screen.getByRole('button', { name: 'Sign in with code' }));
 
@@ -159,9 +163,9 @@ describe('notification settings page', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, '/login');
-    await user.click(await screen.findByRole('button', { name: 'Sign in with email code' }));
+    await user.click(await screen.findByRole('button', { name: 'Sign in by email' }));
     await user.type(screen.getByLabelText('Email'), 'visitor@example.test');
-    await user.click(screen.getByRole('button', { name: 'Email me a sign-in code' }));
+    await user.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
     await user.type(await screen.findByLabelText('Code'), '123456');
     await user.click(screen.getByRole('button', { name: 'Sign in with code' }));
 

@@ -5,8 +5,6 @@ import { Add, RecentlyViewed, UserFavorite } from '@carbon/icons-react';
 import {
   Button,
   Link as CarbonLink,
-  Pagination,
-  Table,
   TableBody,
   TableCell,
   TableHead,
@@ -16,15 +14,18 @@ import {
   TableToolbarContent,
   TableToolbarSearch,
 } from '@carbon/react';
+import { ListPagination } from '../../app/components/ListPagination';
+import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { dateOf, longDate } from '../opendays/model/dates';
 import type { Event, EventListScope } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { BatchFilter, type FilterValues } from '../../app/BatchFilter';
 import { PanelFrame } from '../../app/components/PanelFrame';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState, InlineLoadingState } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { SectionTabs } from '../opendays/components/SectionTabs';
 import { useCurrentUser } from '../auth/auth';
 import { eventAccess } from './access';
@@ -43,7 +44,6 @@ import { eventListQueryOptions, upcomingParticipationQueryOptions } from './quer
 import { useDebouncedValue } from './useDebouncedValue';
 
 type Section = 'open' | 'short' | 'events';
-const PAGE_SIZES = [10, 25, 50];
 
 function OwnerFilter({
   idPrefix,
@@ -57,12 +57,13 @@ function OwnerFilter({
   const id = staged.owner?.[0];
   return (
     <PersonCombo
+      teamOnly
       id={`${idPrefix}-owner`}
       titleText="Owner"
-      value={id ? { id, label: staged.ownerName?.[0] ?? '' } : null}
+      value={id ? { id, displayName: staged.ownerName?.[0] ?? '' } : null}
       onChange={(choice) => {
         set('owner', choice ? [choice.id] : []);
-        set('ownerName', choice ? [choice.label] : []);
+        set('ownerName', choice ? [choice.displayName] : []);
       }}
     />
   );
@@ -164,7 +165,7 @@ export function EventsPage({
   const focusEvent = events.find((event) => event.id === selectedEvent) ?? null;
 
   const shiftList = upcoming.isPending ? (
-    <InlineLoadingState label="Loading shifts" />
+    <LoadingSkeleton kind="table" label="Loading shifts" />
   ) : upcoming.isError ? (
     <ErrorState
       title="Unable to load shifts"
@@ -189,7 +190,7 @@ export function EventsPage({
   );
 
   const table = list.isPending ? (
-    <InlineLoadingState label="Loading events" />
+    <LoadingSkeleton kind="table" label="Loading events" />
   ) : list.isError ? (
     <ErrorState
       title="Unable to load events"
@@ -212,10 +213,9 @@ export function EventsPage({
       <ScrollRegion label="Events">
         <EventsTable events={events} selectedId={selectedEvent} onSelect={setSelectedEvent} />
       </ScrollRegion>
-      <Pagination
+      <ListPagination
         page={page}
         pageSize={pageSize}
-        pageSizes={PAGE_SIZES}
         totalItems={total}
         itemsPerPageText="Events per page"
         onChange={({ page: nextPage, pageSize: nextPageSize }) => {
@@ -240,7 +240,7 @@ export function EventsPage({
     >
       <div className="od-page">
         <div className="od-split">
-          <div className="od-main">
+          <div className="od-main list-table">
             <TableToolbar aria-label="Events toolbar">
               <TableToolbarContent>
                 <TableToolbarSearch
@@ -270,20 +270,6 @@ export function EventsPage({
                 )}
                 {section === 'events' && (
                   <>
-                    <Button
-                      kind="ghost"
-                      size="lg"
-                      renderIcon={RecentlyViewed}
-                      className={withPast ? 'evl-filter is-on' : 'evl-filter'}
-                      aria-pressed={withPast}
-                      onClick={() => {
-                        setWithPast((value) => !value);
-                        setPage(1);
-                        setSelectedEvent(null);
-                      }}
-                    >
-                      Past events
-                    </Button>
                     <BatchFilter
                       id="events"
                       label="Events"
@@ -305,6 +291,20 @@ export function EventsPage({
                         setPage(1);
                       }}
                     />
+                    <Button
+                      kind="ghost"
+                      size="lg"
+                      renderIcon={RecentlyViewed}
+                      className={withPast ? 'evl-filter is-on' : 'evl-filter'}
+                      aria-pressed={withPast}
+                      onClick={() => {
+                        setWithPast((value) => !value);
+                        setPage(1);
+                        setSelectedEvent(null);
+                      }}
+                    >
+                      Past events
+                    </Button>
                   </>
                 )}
                 {access.manage && (
@@ -389,7 +389,7 @@ function EventsTable({
   onSelect: (eventId: string) => void;
 }) {
   return (
-    <Table aria-label="Events" className="evl-table evl-table--rows">
+    <StickyHeadTable aria-label="Events" className="evl-table evl-table--rows">
       <TableHead>
         <TableRow>
           <TableHeader>Date</TableHeader>
@@ -411,7 +411,16 @@ function EventsTable({
               onSelect(event.id);
             }}
           >
-            <TableCell>{rangeLabel(event)}</TableCell>
+            <TableCell>
+              {rangeLabel(event)
+                .split(' · ')
+                .map((part, index) => (
+                  <Fragment key={part}>
+                    {index > 0 && ' · '}
+                    <span className="evl-date">{part}</span>
+                  </Fragment>
+                ))}
+            </TableCell>
             <TableCell>
               <div className="ev-cell-stack">
                 <Link className="evl-row-link__name" to={`/events/${event.id}`}>
@@ -445,6 +454,6 @@ function EventsTable({
           </TableRow>
         ))}
       </TableBody>
-    </Table>
+    </StickyHeadTable>
   );
 }

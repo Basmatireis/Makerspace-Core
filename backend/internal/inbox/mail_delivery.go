@@ -7,6 +7,7 @@ import (
 	"time"
 
 	inboxdb "github.com/Basmatireis/Makerspace-Core/backend/internal/inbox/db"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifications"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -26,11 +27,9 @@ const (
 // ErrMailUndeliverable tells the delivery job that retrying cannot help (sending is switched off).
 var ErrMailUndeliverable = errors.New("notification mail cannot be delivered")
 
-// NoticeMailer sends one notification as an e-mail with the branded layout. link is an application path.
+// NoticeMailer sends one notification as an e-mail.
 type NoticeMailer interface {
-	// SendNotice mails one notification; settingsLink says whether the footer links the notification settings, which
-	// only a recipient with an account can open.
-	SendNotice(ctx context.Context, to, subject, body, link string, settingsLink bool) error
+	SendNotice(ctx context.Context, to string, notice notifications.Notice) error
 }
 
 // MailDelivery sends the queued e-mails of notifications after their transaction committed.
@@ -75,7 +74,9 @@ func (d *MailDelivery) Deliver(ctx context.Context, limit int) (int, error) {
 		}
 		var sendErr error
 		if address != "" {
-			sendErr = d.mailer.SendNotice(ctx, address, mail.Subject, mail.Body, link, recipient.CanSignIn)
+			sendErr = d.mailer.SendNotice(ctx, address, notifications.Notice{
+				Subject: mail.Subject, Body: mail.Body, Link: link, Details: mail.Details, SettingsLink: recipient.CanSignIn,
+			})
 		}
 		switch {
 		case address == "" || sendErr == nil || errors.Is(sendErr, ErrMailUndeliverable) || mail.Attempts >= mailMaxAttempts:

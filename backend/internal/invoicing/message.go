@@ -12,6 +12,16 @@ import (
 // Reply-To addresses). Other features that talk to the wiRef, such as the Projektantrag of a working group project,
 // use it; the outcome tells whether the message left.
 func (s *Service) SendMessage(ctx context.Context, subject string, paragraphs []string, attachments []mailservice.Attachment) Outcome {
+	return s.SendMessageTo(ctx, "", subject, paragraphs, attachments)
+}
+
+// SendMessageTo mails the same kind of message to another address; an empty one is the wiRef address.
+func (s *Service) SendMessageTo(
+	ctx context.Context,
+	to, subject string,
+	paragraphs []string,
+	attachments []mailservice.Attachment,
+) Outcome {
 	settings, err := s.loadSettings(ctx)
 	if err != nil {
 		return failed(ctx, FailureSettings)
@@ -19,8 +29,11 @@ func (s *Service) SendMessage(ctx context.Context, subject string, paragraphs []
 	if !settings.ready() {
 		return Outcome{Status: DeliveryNotConfigured}
 	}
+	if to == "" {
+		to = settings.RecipientEmail
+	}
 	content := notifications.Content{Heading: subject, Paragraphs: paragraphs, OmitNotificationSettingsLink: true}
-	err = s.notifier.SendBrandedCC(ctx, settings.RecipientEmail, settings.CCEmails, settings.ReplyToEmail, subject, content, attachments...)
+	err = s.notifier.SendBrandedCC(ctx, to, settings.CCEmails, settings.ReplyToEmail, subject, content, attachments...)
 	switch {
 	case err == nil:
 		return Outcome{Status: DeliverySent}

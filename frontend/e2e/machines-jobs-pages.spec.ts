@@ -52,33 +52,37 @@ const targets: Target[] = [
   {
     name: 'Machine detail, Overview tab',
     path: `${base}/machines/${ids.bambu}`,
-    ready: text('Degraded · E42'),
+    ready: (page) => page.getByRole('table', { name: 'Filament' }),
   },
   {
-    name: 'Machine detail, Jobs tab',
-    path: `${base}/machines/${ids.bambu}?tab=jobs`,
-    ready: (page) => page.getByRole('table', { name: 'Jobs' }),
+    name: 'Machine detail, Runs tab',
+    path: `${base}/machines/${ids.bambu}?tab=runs`,
+    ready: (page) => page.getByRole('table', { name: 'Runs' }),
   },
   {
-    name: 'Machine detail, Printer setup tab',
-    path: `${base}/machines/${ids.bambu}/printer`,
-    ready: (page) => page.getByRole('switch', { name: 'Printer profile enabled' }),
+    name: 'Machine detail, Settings tab',
+    path: `${base}/machines/${ids.bambu}?tab=settings`,
+    ready: (page) => page.getByRole('switch', { name: 'Take prints' }),
   },
   {
-    name: 'Machines, Processes tab',
-    path: `${base}/machines?tab=processes`,
+    name: 'Settings, Machine setup, Processes',
+    path: '/settings/machines',
     ready: (page) => page.getByRole('table', { name: 'Processes' }),
+  },
+  {
+    name: 'Settings, Machine setup, Printer error codes',
+    path: '/settings/machines?tab=errors',
+    ready: (page) => page.getByRole('table', { name: 'Printer error catalog' }),
   },
   {
     name: 'Inventory, Filament tab',
     path: `${base}/inventory`,
-    ready: (page) =>
-      page.getByRole('table', { name: 'Articles' }).getByRole('link', { name: 'PLA Black', exact: true }),
+    ready: (page) => page.getByRole('table', { name: 'Articles' }).getByRole('button', { name: /PLA Black/ }),
   },
   {
     name: 'Inventory, Spools tab',
     path: `${base}/inventory?tab=spools`,
-    ready: (page) => page.getByRole('table', { name: 'Spools' }).getByRole('link', { name: 'S-PLA-BLACK-01' }),
+    ready: (page) => page.getByRole('table', { name: 'Spools' }).getByText('S-PLA-BLACK-01'),
   },
   {
     name: 'Inventory, Recycle bin tab',
@@ -88,7 +92,7 @@ const targets: Target[] = [
   {
     name: 'Inventory, Materials tab',
     path: `${base}/inventory?tab=articles`,
-    ready: (page) => page.getByRole('table', { name: 'Articles' }).getByRole('link', { name: 'Birch plywood' }),
+    ready: (page) => page.getByRole('table', { name: 'Articles' }).getByRole('button', { name: /Birch plywood/ }),
   },
   {
     name: 'Material detail (filament)',
@@ -155,7 +159,9 @@ test.describe('dialogs pass axe and fit a 375px phone', () => {
     expect(box!.x).toBeGreaterThanOrEqual(0);
     expect(box!.x + box!.width).toBeLessThanOrEqual(375);
     // The footer buttons stay reachable without scrolling the page.
-    const primary = dialog.locator('.cds--modal-footer .cds--btn--primary, .cds--btn--danger').last();
+    const primary = dialog
+      .locator('.cds--modal-footer .cds--btn--primary, .cds--btn--danger, .inv-book__end .cds--btn--primary')
+      .last();
     await expect(primary).toBeInViewport();
     await expectNoAccessibilityViolations(page);
   }
@@ -178,15 +184,6 @@ test.describe('dialogs pass axe and fit a 375px phone', () => {
     await page.goto(`${base}/jobs/${ids.jobSuccess}`);
     await page.getByRole('button', { name: 'Edit job' }).click();
     await checkDialog(page, page.getByRole('dialog', { name: 'Edit job' }));
-  });
-
-  test('adjust price', async ({ page }) => {
-    await page.goto(`${base}/jobs/${ids.jobSuccess}`);
-    await page.getByRole('button', { name: 'Adjust price' }).click();
-    await checkDialog(
-      page,
-      page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Adjust price' }) }),
-    );
   });
 
   test('cancel run confirmation', async ({ page }) => {
@@ -246,14 +243,20 @@ test.describe('dialogs pass axe and fit a 375px phone', () => {
   test('register spool', async ({ page }) => {
     await page.goto(`${base}/inventory?tab=spools`);
     await page.getByRole('button', { name: 'Register spool' }).click();
-    await checkDialog(page, page.getByRole('dialog', { name: 'Register spool' }));
+    // The form stands in the panel; on a phone it takes the place of the list.
+    await expect(page.getByLabel('Spool details').getByRole('heading', { name: 'Register spool' })).toBeVisible();
+    await expectNoAccessibilityViolations(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect(page.getByLabel('Spool details').getByRole('combobox', { name: 'Article' })).toBeVisible();
+    await expectNoHorizontalScroll(page);
+    await expectNoAccessibilityViolations(page);
   });
 
   test('retire spool', async ({ page }) => {
     await page.goto(`${base}/inventory/spools/${ids.spoolSingle}`);
     await page.locator('.page-header__actions .cds--overflow-menu').click();
     await page.getByRole('menuitem', { name: 'Retire' }).click();
-    await checkDialog(page, page.getByRole('alertdialog', { name: 'Retire S-PLA-BLACK-02?' }));
+    await checkDialog(page, page.getByRole('dialog', { name: /S-PLA-BLACK-02/ }));
   });
 
   test('weigh spool', async ({ page }) => {
@@ -270,13 +273,13 @@ test.describe('dialogs pass axe and fit a 375px phone', () => {
 
   test('add machine', async ({ page }) => {
     await page.goto(`${base}/machines`);
-    await page.locator('.cds--table-toolbar').getByRole('button', { name: 'Add machine' }).click();
+    await page.getByRole('button', { name: 'Add machine' }).click();
     await checkDialog(page, page.getByRole('dialog', { name: 'Add machine' }));
   });
 
   test('add machine wizard, printer type', async ({ page }) => {
     await page.goto(`${base}/machines`);
-    await page.locator('.cds--table-toolbar').getByRole('button', { name: 'Add machine' }).click();
+    await page.getByRole('button', { name: 'Add machine' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add machine' });
     await dialog.getByLabel('Process').selectOption({ label: '3D printer' });
     await expect(dialog.getByRole('radio', { name: /Bambu Lab H2D/ })).toBeVisible();
@@ -314,6 +317,8 @@ test.describe('navigation and former URLs', () => {
   });
 
   test('Machines & Jobs URLs move to Workshop with their sub-path and query', async ({ page }) => {
+    // Several full page loads take almost the whole default timeout on a CI runner.
+    test.slow();
     await page.goto('/machine-logbook');
     await expect(page).toHaveURL(`${base}/jobs`);
     await page.goto('/machine-logbook/overview');
@@ -321,15 +326,24 @@ test.describe('navigation and former URLs', () => {
     await page.goto('/machine-logbook/jobs?status=unassigned');
     await expect(page).toHaveURL(`${base}/jobs?status=unassigned`);
     await page.goto(`/machine-logbook/machines/${ids.bambu}?tab=printer`);
-    await expect(page).toHaveURL(`${base}/machines/${ids.bambu}/printer`);
+    await expect(page).toHaveURL(new RegExp(`${base}/machines/${ids.bambu}`));
+    await expect(page.getByRole('heading', { name: 'Bambu H2D #1', level: 1 })).toBeVisible();
   });
 
   test('older inventory and printer URLs land on the new pages', async ({ page }) => {
+    // Six full page loads take almost the whole default timeout on a CI runner.
+    test.slow();
     await page.goto(`${base}/inventory/${ids.pla}`);
     await expect(page).toHaveURL(`${base}/inventory/materials/${ids.pla}`);
-    await page.goto(`${base}/machines/${ids.bambu}?tab=printer`);
-    await expect(page).toHaveURL(`${base}/machines/${ids.bambu}/printer`);
-    await expect(page.getByRole('tab', { name: 'Printer setup', selected: true })).toBeVisible();
+    await page.goto(`${base}/machines/${ids.bambu}/printer`);
+    await expect(page).toHaveURL(`${base}/machines/${ids.bambu}`);
+    await expect(page.getByRole('table', { name: 'Filament' })).toBeVisible();
+    await page.goto(`${base}/machines/${ids.bambu}?tab=jobs`);
+    await expect(page.getByRole('tab', { name: 'Runs', selected: true })).toBeVisible();
+    await page.goto(`${base}/machines?tab=processes`);
+    await expect(page).toHaveURL('/settings/machines');
+    await page.goto(`${base}/machines?tab=printers`);
+    await expect(page).toHaveURL('/settings/machines?tab=errors');
     await page.goto(`${base}/spools`);
     await expect(page).toHaveURL(`${base}/inventory?tab=spools`);
   });
@@ -369,6 +383,8 @@ test.describe('read-only role', () => {
   });
 
   test('offers no inventory changes: Weigh, Retire, Register spool, Receive stock, Delete', async ({ page }) => {
+    // Several full page loads take almost the whole default timeout on a CI runner.
+    test.slow();
     await page.goto(`${base}/inventory/spools/${ids.spoolReusable}`);
     await expect(page.getByRole('heading', { name: 'S-PLA-BLACK-01', level: 1 })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Weigh' })).toHaveCount(0);
@@ -380,7 +396,7 @@ test.describe('read-only role', () => {
 
     await page.goto(`${base}/inventory`);
     await expect(
-      page.getByRole('table', { name: 'Articles' }).getByRole('link', { name: 'PLA Black', exact: true }),
+      page.getByRole('table', { name: 'Articles' }).getByRole('button', { name: /PLA Black/ }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Receive stock' })).toHaveCount(0);
 
@@ -389,14 +405,14 @@ test.describe('read-only role', () => {
     await expect(page.getByRole('button', { name: /^Restore/ })).toHaveCount(0);
   });
 
-  test('offers no machine changes: Add machine, New job, Printer setup', async ({ page }) => {
+  test('offers no machine changes: Add machine, Change status, Settings', async ({ page }) => {
     await page.goto(`${base}/machines`);
     await expect(page.getByRole('table', { name: 'Machines' }).getByText('Bambu H2D #1')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add machine' })).toHaveCount(0);
     await page.goto(`${base}/machines/${ids.laser}`);
     await expect(page.getByRole('heading', { name: 'Laser cutter', level: 1 })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'New job' })).toHaveCount(0);
-    await expect(page.getByRole('tab', { name: 'Printer setup' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Change status' })).toHaveCount(0);
+    await expect(page.getByRole('tab', { name: 'Settings' })).toHaveCount(0);
   });
 
   test('every page of the area stays readable and passes axe', async ({ page, world }) => {
@@ -422,6 +438,8 @@ test.describe('role without job access', () => {
   test.use({ userPermissions: ['statistics.read'] });
 
   test('shows Statistics only and sends Jobs, Machines and Inventory back to the dashboard', async ({ page }) => {
+    // Several full page loads take almost the whole default timeout on a CI runner.
+    test.slow();
     await page.goto('/statistics');
     const nav = page.getByRole('navigation', { name: 'Primary navigation' });
     await expect(nav.getByRole('button', { name: 'Workshop' })).toHaveCount(0);

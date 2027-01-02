@@ -36,5 +36,27 @@ export interface UpdateMachineRequest {
      */
   externalIdentifier?: string | null;
   automaticCollectionEnabled: boolean;
+  /**
+     * Absent keeps the value, `null` or blank clears it.
+     * @maxLength 100
+     * @nullable
+     */
+  serialNumber?: string | null;
+  /**
+     * Absent keeps the value, `null` or blank clears it.
+     * @maxLength 100
+     * @nullable
+     */
+  inventoryNumber?: string | null;
+  /**
+     * Absent keeps the value, `null` clears it.
+     * @nullable
+     */
+  boughtOn?: string | null;
+  /**
+     * Absent keeps the value, `null` clears it.
+     * @nullable
+     */
+  warrantyUntil?: string | null;
   expectedVersion: Version;
 }

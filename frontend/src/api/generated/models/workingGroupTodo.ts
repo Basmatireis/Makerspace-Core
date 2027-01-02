@@ -23,19 +23,22 @@ import type { Version } from './version';
 import type { WorkingGroupComment } from './workingGroupComment';
 import type { WorkingGroupPerson } from './workingGroupPerson';
 import type { WorkingGroupTaskLink } from './workingGroupTaskLink';
-import type { WorkingGroupTodoUsage } from './workingGroupTodoUsage';
 
 export interface WorkingGroupTodo {
   id: UUIDv7;
-  groupId: UUIDv7;
-  groupName: string;
+  /** Absent for a to-do of the whole makerspace. */
+  groupId?: UUIDv7;
+  /** Absent without a group. */
+  groupName?: string;
   title: string;
   /** Absent when nobody is assigned or the person was deleted. */
   assignee?: WorkingGroupPerson;
   /** Absent when the person was deleted. */
   createdBy?: WorkingGroupPerson;
-  dueOn: string;
-  columnId: UUIDv7;
+  /** Only a to-do of the whole makerspace may have none. */
+  dueOn?: string;
+  /** Absent without a group. */
+  columnId?: UUIDv7;
   /**
      * @minimum 1
      * @maximum 730
@@ -45,20 +48,6 @@ export interface WorkingGroupTodo {
   machineId?: UUIDv7;
   /** Absent without a machine. */
   machineName?: string;
-  /**
-     * Falls due after this many operating hours of the machine, or earlier by its date.
-     * @minimum 1
-     * @maximum 100000
-     */
-  repeatEveryRunHours?: number;
-  /**
-     * Falls due after this many runs of the machine, or earlier by its date.
-     * @minimum 1
-     * @maximum 100000
-     */
-  repeatEveryRuns?: number;
-  /** How far the machine is towards the usage thresholds; only for an open to-do with a machine and a usage threshold. */
-  usage?: WorkingGroupTodoUsage;
   done: boolean;
   doneAt?: string;
   /** The caller is the assignee. */

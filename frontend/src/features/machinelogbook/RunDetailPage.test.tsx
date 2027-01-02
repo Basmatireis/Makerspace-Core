@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import type { MachineRunRecording } from '../../api/generated/models';
+import type { MachineRunRecording, UpdateMachineRunRequest } from '../../api/generated/models';
 import { PermissionId } from '../../api/generated/models';
 import { server } from '../../test/server';
 import { testQueryClient } from '../../test/render';
@@ -90,6 +90,50 @@ const runningRecorded = () =>
     reportedUsage: null,
     reportedUsageItems: [],
   });
+
+describe('a run the printer no longer reports', () => {
+  const silentRun = (overrides = {}) =>
+    recordedRun({
+      state: 'running',
+      job: null,
+      outcome: null,
+      endedAt: null,
+      estimatedEndAt: '2026-09-15T12:00:00Z',
+      progressPercent: 2,
+      silent: true,
+      version: 6,
+      ...overrides,
+    });
+
+  it('can be ended by staff who edit jobs', async () => {
+    auth.permissions = [PermissionId.machine_jobsread, PermissionId.machine_jobsedit];
+    serveRun(silentRun());
+    let body: unknown;
+    server.use(
+      http.post(`*/api/v1/machine-runs/${ids.recordedRun}/end`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(silentRun({ state: 'unknown', silent: false }));
+      }),
+    );
+    renderRun();
+    await userEvent.click(await screen.findByRole('button', { name: 'End run' }));
+    // Outcome and material may both stay open.
+    const dialog = await screen.findByRole('dialog', { name: 'End run' });
+    expect(body).toBeUndefined();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'End run' }));
+    await waitFor(() => expect(body).toEqual({ expectedVersion: 6 }));
+    expect(await screen.findByText('Run ended')).toBeInTheDocument();
+    expect(screen.queryByText('Run in progress')).not.toBeInTheDocument();
+  });
+
+  it('is only explained to others, and not shown while the printer reports', async () => {
+    auth.permissions = [PermissionId.machine_jobsread];
+    serveRun(silentRun());
+    renderRun();
+    expect(await screen.findByText('The printer no longer reports this run')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'End run' })).not.toBeInTheDocument();
+  });
+});
 
 describe('Run detail page', () => {
   it('shows the machine data, facts, "From machine" labels and a collapsed list of readable events', async () => {
@@ -557,6 +601,90 @@ describe('Run detail page', () => {
     await user.click(document.querySelector('.cds--overflow-menu')!);
     expect(await screen.findByText('Delete run')).toBeInTheDocument();
     expect(screen.queryByText('Detach from job')).not.toBeInTheDocument();
+  });
+});
+
+describe('Run detail · manual run', () => {
+  const minutes = (offset: number) => new Date(Date.now() + offset * 60_000).toISOString();
+  const serveRunning = () => {
+    const run = recordedRun({
+      ...manualRun(),
+      state: 'running',
+      startedAt: minutes(-3),
+      endedAt: null,
+      estimatedEndAt: minutes(152),
+      durationSeconds: 155 * 60,
+      outcome: null,
+      job: { id: ids.job, displayId: 'J-2026-000001', title: null },
+    });
+    serveRun(run);
+    server.use(http.get(`*/api/v1/machine-jobs/${ids.job}`, () => HttpResponse.json(jobFixture({ runs: [run] }))));
+    return run;
+  };
+  const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('img', { name: 'More run actions' }));
+  };
+
+  it('counts the runtime of a running run from its start, not to its planned end', async () => {
+    auth.permissions = [PermissionId.machine_jobsread];
+    serveRunning();
+    renderRun(ids.manualRun);
+    expect((await screen.findByText('Runtime')).nextSibling).toHaveTextContent('3 min so far');
+  });
+
+  it('corrects the runtime with Edit run', async () => {
+    auth.permissions = [PermissionId.machine_jobsread, PermissionId.machine_jobsedit];
+    const run = serveRunning();
+    let body: UpdateMachineRunRequest | undefined;
+    server.use(
+      http.patch(`*/api/v1/machine-runs/${run.id}`, async ({ request }) => {
+        body = (await request.json()) as UpdateMachineRunRequest;
+        return HttpResponse.json({ run, job: jobFixture({ runs: [run] }) });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRun(ids.manualRun);
+    await openMenu(user);
+    await user.click(await screen.findByText('Edit run'));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit run' });
+    const hours = within(dialog).getByLabelText('Duration (h)');
+    await user.clear(hours);
+    await user.type(hours, '4');
+    await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(body).toBeDefined());
+    expect(body).toMatchObject({ outcome: null, expectedVersion: run.version });
+    expect(new Date(body!.endsAt!).getTime() - new Date(body!.startsAt!).getTime()).toBe((4 * 60 + 35) * 60_000);
+  });
+
+  it('cancels a running run with its version', async () => {
+    auth.permissions = [PermissionId.machine_jobsread, PermissionId.machine_jobsedit];
+    const run = serveRunning();
+    let body: unknown;
+    server.use(
+      http.post(`*/api/v1/machine-runs/${run.id}/cancellation`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(jobFixture());
+      }),
+    );
+    const user = userEvent.setup();
+    renderRun(ids.manualRun);
+    await openMenu(user);
+    await user.click(await screen.findByText('Cancel run'));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(body).toBeUndefined();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel run' }));
+    await waitFor(() => expect(body).toEqual({ expectedVersion: run.version }));
+  });
+
+  it('offers neither to people without job edit access', async () => {
+    auth.permissions = [PermissionId.machine_jobsread, PermissionId.machine_jobsdelete];
+    serveRunning();
+    const user = userEvent.setup();
+    renderRun(ids.manualRun);
+    await openMenu(user);
+    expect(await screen.findByText('Delete run')).toBeInTheDocument();
+    expect(screen.queryByText('Edit run')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cancel run')).not.toBeInTheDocument();
   });
 });
 

@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 )
 
 // EventStatus is where an event stands in its lifecycle. Drafts are visible to organizers only; completed and
@@ -381,8 +383,8 @@ type AssignmentInput struct {
 	EmailCode *string
 	// Anonymous signs up without any details on a position that takes anonymous helpers.
 	Anonymous bool
-	// websiteAddress is where the management link leads instead of the app (Caller.WebsiteAddress).
-	websiteAddress string
+	// caller decides where the management link leads.
+	caller Caller
 }
 
 type AssignmentUpdateInput struct {
@@ -400,6 +402,8 @@ type AssignmentUpdateInput struct {
 type SignupResult struct {
 	Assignment    Assignment
 	ManagementURL *string
+	// ConfirmationSent is whether ManagementURL was also mailed.
+	ConfirmationSent bool
 }
 
 type PublicEvent struct {
@@ -456,7 +460,7 @@ type Role struct {
 type PersonOption struct {
 	ID                  uuid.UUID
 	FirstName, LastName string
-	Email               *string
+	identity.Details
 }
 
 // ListScope selects which events a list shows; see ListEvents.

@@ -398,6 +398,91 @@ func TestEventAttendancePublicRegistrationLimits(t *testing.T) {
 	}
 }
 
+// A signup with a confirmed address is confirmed by e-mail in the language of the page, with a link that works; a
+// failed delivery does not undo it, and an anonymous one mails nothing.
+func TestEventSignupConfirmationEmail(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	fixture := e.newEventFixture("Lötabend", e.now.Add(48*time.Hour).Truncate(time.Minute), 3)
+	e.publishFixture(&fixture)
+	e.exec(`UPDATE event_shift_requirements SET public_signup = 'anonymous', is_public = true WHERE id = $1`, fixture.requirement)
+	e.exec(`UPDATE events SET location = 'Internal place', public_title_en = 'Soldering night' WHERE id = $1`, fixture.event.ID)
+	attendance, err := e.events.CreateAttendance(ctx, e.master, fixture.event.ID, events.AttendanceInput{
+		PublicSignup: events.PublicSignupVerified,
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mailer := &codeMailer{}
+	eventMailers.Store(e.events, mailer)
+	const website = "https://website.example.test"
+	caller := events.Caller{IP: "203.0.113.60", WebsiteAddress: website, Language: events.MailLanguageGerman}
+	last := func() eventMail {
+		t.Helper()
+		if len(mailer.sent) == 0 {
+			t.Fatal("nothing was mailed")
+		}
+		return mailer.sent[len(mailer.sent)-1]
+	}
+
+	email := "guest@example.test"
+	if err = e.events.WithMailer(mailer).RequestEmailCode(ctx, fixture.event.PublicID, caller, email); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(last().Subject, " ist dein Code für ") {
+		t.Fatalf("code mail = %+v", last())
+	}
+	code := mailer.code(email)
+	registered, err := e.events.RegisterPublic(ctx, fixture.event.PublicID, caller, attendance.ID,
+		events.PublicRegistrationInput{FirstName: "Lab", LastName: "Guest", Email: &email, EmailCode: &code}, nil)
+	if err != nil || !registered.ConfirmationSent {
+		t.Fatalf("registration = %#v, err=%v", registered, err)
+	}
+	message := last()
+	if message.To != email || !strings.HasPrefix(message.Subject, "Du bist dabei: ") ||
+		!strings.Contains(message.Text, "Platz absagen: "+*registered.ManagementURL+"\n") || !strings.Contains(message.Text, "Wann: ") ||
+		!strings.HasPrefix(*registered.ManagementURL, website+"/events/registration/manage?lang=de#token=") ||
+		strings.Contains(message.Text, "Internal") {
+		t.Fatalf("confirmation = %+v", message)
+	}
+	if err = e.events.CancelPublicRegistration(ctx, strings.SplitN(*registered.ManagementURL, "#token=", 2)[1], nil); err != nil {
+		t.Fatal(err)
+	}
+
+	// From the app's own page the mail is English and the link leads to the app.
+	helper := "helper@example.test"
+	input := events.AssignmentInput{
+		ShiftID: fixture.shift.ID, RequirementID: fixture.requirement, FirstName: "Lab", LastName: "Helper",
+		Email: &helper, EmailCode: emailCode(t, e.events, fixture.event.PublicID, &helper),
+	}
+	signup, err := e.events.SignupAnonymous(ctx, fixture.event.PublicID, events.Caller{IP: "203.0.113.61"}, input, nil)
+	if err != nil || !signup.ConfirmationSent {
+		t.Fatalf("signup = %#v, err=%v", signup, err)
+	}
+	message = last()
+	if !strings.HasPrefix(message.Subject, "You’re in: ") || !strings.Contains(message.Text, "Soldering night") ||
+		!strings.Contains(message.Text, "Cancel my place: "+*signup.ManagementURL+"\n") || strings.Contains(message.Text, website) {
+		t.Fatalf("confirmation = %+v", message)
+	}
+
+	count := len(mailer.sent)
+	anonymous, err := e.events.SignupAnonymous(ctx, fixture.event.PublicID, caller, events.AssignmentInput{
+		ShiftID: fixture.shift.ID, RequirementID: fixture.requirement, Anonymous: true,
+	}, nil)
+	if err != nil || anonymous.ConfirmationSent || len(mailer.sent) != count {
+		t.Fatalf("anonymous signup = %#v, err=%v", anonymous, err)
+	}
+
+	failing := "failing@example.test"
+	failingCode := emailCode(t, e.events, fixture.event.PublicID, &failing)
+	mailer.fail = errors.New("server away")
+	registered, err = e.events.RegisterPublic(ctx, fixture.event.PublicID, caller, attendance.ID,
+		events.PublicRegistrationInput{FirstName: "Lab", LastName: "Guest", Email: &failing, EmailCode: failingCode}, nil)
+	if err != nil || registered.ConfirmationSent || registered.ManagementURL == nil {
+		t.Fatalf("registration with a failing mail server = %#v, err=%v", registered, err)
+	}
+}
+
 // A shift saved without a name gets the next free "Shift N" of its event.
 func TestEventShiftDefaultNames(t *testing.T) {
 	e := newStaffingEnv(t)
@@ -620,6 +705,14 @@ func TestEventPinnedToDashboard(t *testing.T) {
 	}
 }
 
+func manyIDs(count int) []uuid.UUID {
+	result := make([]uuid.UUID, count)
+	for i := range result {
+		result[i] = ids.New()
+	}
+	return result
+}
+
 // Inviting by name and by role notifies each person once through event_invitation, skips people invited before and
 // shows the invitation in their participation view. Only planners may invite and see who is invited.
 func TestEventInvitations(t *testing.T) {
@@ -721,8 +814,61 @@ func TestEventInvitations(t *testing.T) {
 		t.Fatalf("inviting the trainee role: %v", err)
 	}
 
+	// The preview names who would be invited, tells nobody and matches what is sent.
+	both := events.InvitationInput{
+		AttendanceID: target, PersonIDs: []uuid.UUID{alsoByName.PersonID}, RoleIDs: []uuid.UUID{helpers.ID, crew.ID},
+	}
+	preview := func(p authorization.Principal, input events.InvitationInput) (events.InvitationPreview, error) {
+		return service.PreviewInvitation(ctx, p, fixture.event.ID, input)
+	}
+	before, err := preview(staffer, both)
+	if err != nil || len(before.People) != 2 || before.AlreadyInvited != 0 || before.WithoutAccess != 1 {
+		t.Fatalf("preview = %#v, err=%v", before, err)
+	}
+	// Who may read people gets the address too, which tells equal names apart.
+	namesake, err := preview(e.master, events.InvitationInput{
+		AttendanceID: target, PersonIDs: []uuid.UUID{byRole.PersonID},
+	})
+	if err != nil || len(namesake.People) != 1 || namesake.People[0].Email == nil {
+		t.Fatalf("preview for a reader of people = %#v, err=%v", namesake, err)
+	}
+	for _, person := range before.People {
+		if person.PersonID != byRole.PersonID && person.PersonID != alsoByName.PersonID {
+			t.Fatalf("preview names %#v", person)
+		}
+	}
+	if inbox(byRole) != 0 {
+		t.Fatal("the preview told someone")
+	}
+	_, err = preview(byRole, both)
+	expectCode(t, err, "permission_denied", "a helper previewing an invitation")
+	_, err = service.PreviewInvitation(ctx, e.master, draft.event.ID, both)
+	expectCode(t, err, "validation_failed", "previewing an invitation to a draft")
+	_, err = preview(e.master, events.InvitationInput{AttendanceID: ids.New(), RoleIDs: both.RoleIDs})
+	expectCode(t, err, "validation_failed", "previewing a registration of another event")
+	_, err = preview(e.master, events.InvitationInput{AttendanceID: target, RoleIDs: []uuid.UUID{masterRole}})
+	expectCode(t, err, "validation_failed", "previewing the master role")
+	_, err = preview(e.master, events.InvitationInput{AttendanceID: target, PersonIDs: []uuid.UUID{blind.PersonID}})
+	expectCode(t, err, "validation_failed", "previewing someone who cannot see events")
+
+	// Whoever is left out is neither invited nor told, whether reached by role or by name.
+	none, err := invite(e.master, fixture.event.ID, events.InvitationInput{
+		PersonIDs: both.PersonIDs, RoleIDs: both.RoleIDs,
+		ExcludedPersonIDs: []uuid.UUID{byRole.PersonID, alsoByName.PersonID},
+	})
+	if err != nil || none.Invited != 0 || none.AlreadyInvited != 0 || inbox(byRole) != 0 || inbox(alsoByName) != 0 {
+		t.Fatalf("everybody left out = %#v, err=%v", none, err)
+	}
+	_, err = invite(e.master, fixture.event.ID, events.InvitationInput{
+		RoleIDs: both.RoleIDs, ExcludedPersonIDs: manyIDs(events.MaxInvitationExclusions + 1),
+	})
+	expectCode(t, err, "validation_failed", "leaving out too many people")
+	if left, err := preview(e.master, both); err != nil || len(left.People) != 2 {
+		t.Fatalf("preview after leaving everybody out = %#v, err=%v", left, err)
+	}
+
 	result, err := invite(e.master, fixture.event.ID, events.InvitationInput{
-		PersonIDs: []uuid.UUID{alsoByName.PersonID}, RoleIDs: []uuid.UUID{helpers.ID, crew.ID}, Message: &message,
+		PersonIDs: both.PersonIDs, RoleIDs: both.RoleIDs, Message: &message,
 	})
 	if err != nil || result.Invited != 2 || result.AlreadyInvited != 0 || result.WithoutAccess != 1 {
 		t.Fatalf("result = %#v, err=%v", result, err)
@@ -731,8 +877,23 @@ func TestEventInvitations(t *testing.T) {
 		t.Fatalf("inbox: by role %d, by name %d, outsider %d, blind %d",
 			inbox(byRole), inbox(alsoByName), inbox(outsider), inbox(blind))
 	}
+	after, err := preview(e.master, both)
+	if err != nil || len(after.People) != 0 || after.AlreadyInvited != 2 || after.WithoutAccess != 1 {
+		t.Fatalf("preview after inviting = %#v, err=%v", after, err)
+	}
+	// The notification leads to the invitation, not just to the event.
+	var link string
+	if err := e.pool.QueryRow(ctx, `SELECT n.link FROM inbox_recipients r JOIN inbox_notifications n
+		ON n.id = r.notification_id WHERE r.account_id = $1 AND n.kind = 'rule'`, byRole.AccountID).Scan(&link); err != nil {
+		t.Fatal(err)
+	}
+	if want := "/events/" + fixture.event.ID.String() + "?invitation=" + target.String(); link != want {
+		t.Fatalf("link = %q, want %q", link, want)
+	}
 	// Staffing alone is enough to invite.
-	staffed, err := invite(staffer, fixture.event.ID, events.InvitationInput{PersonIDs: []uuid.UUID{guest.PersonID}})
+	staffed, err := invite(staffer, fixture.event.ID, events.InvitationInput{
+		PersonIDs: []uuid.UUID{guest.PersonID, outsider.PersonID}, ExcludedPersonIDs: []uuid.UUID{outsider.PersonID},
+	})
 	if err != nil || staffed.Invited != 1 || inbox(guest) != 1 {
 		t.Fatalf("staffer invite = %#v, guest inbox %d, err=%v", staffed, inbox(guest), err)
 	}
@@ -830,6 +991,8 @@ func TestEventInvitations(t *testing.T) {
 		t.Fatalf("after withdrawing: invited = %v, err=%v", participation.Invited, err)
 	}
 	e.transition(&fixture, events.EventStatusCompleted)
+	_, err = preview(e.master, both)
+	expectCode(t, err, "event_read_only", "previewing an invitation to a completed event")
 	for _, item := range list {
 		if item.PersonID == guest.PersonID {
 			if err := service.DeleteInvitation(ctx, e.master, fixture.event.ID, item.ID, nil); err == nil {

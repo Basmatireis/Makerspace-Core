@@ -7,14 +7,10 @@ import {
   Flag,
   InProgress,
   Misuse,
-  PauseFilled,
   WarningAltFilled,
-  WarningFilled,
 } from '@carbon/icons-react';
 import type {
   JobBillingState,
-  MachineAvailability,
-  MachineConnectorState,
   MachineCurrentItem,
   MachineJob,
   MachineJobOutcome,
@@ -28,7 +24,7 @@ import type {
   WorkItemStatus,
 } from '../../../api/generated/models';
 import { consumptionSummary, sumUsages } from '../processConfig';
-import { formatMoney, formatQuantity } from './format';
+import { formatDuration, formatMoney, formatQuantity } from './format';
 import { unitSymbol } from '../units';
 
 // ---------------------------------------------------------------------------
@@ -119,6 +115,22 @@ export function runStateNow(
 
 export const isRunLive = (run: Pick<MachineRun, 'source' | 'state' | 'estimatedEndAt'>, now: number) =>
   runStateNow(run, now) === 'running';
+
+/**
+ * Seconds a run has run. The API counts a running run up to its planned or estimated end, so while it runs the time
+ * since its start counts instead.
+ */
+export const runSeconds = (
+  run: Pick<MachineRun, 'source' | 'state' | 'startedAt' | 'estimatedEndAt' | 'durationSeconds'>,
+  now = Date.now(),
+) =>
+  isRunLive(run, now) ? Math.max(0, Math.round((now - new Date(run.startedAt).getTime()) / 1000)) : run.durationSeconds;
+
+/** Runtime of one or more runs added up; "so far" while one of them runs. */
+export function runtimeText(runs: Parameters<typeof runSeconds>[0][], now = Date.now()) {
+  const text = formatDuration(runs.reduce((sum, run) => sum + runSeconds(run, now), 0));
+  return runs.some((run) => isRunLive(run, now)) ? `${text} so far` : text;
+}
 
 /** 0-100 progress: the machine's figure, else the elapsed share of a planned runtime. */
 export function runProgress(
@@ -307,52 +319,6 @@ export function replaceChangesAnything(
 }
 
 // ---------------------------------------------------------------------------
-// Machine availability
-// ---------------------------------------------------------------------------
-
-const availabilityMeta: Record<
-  MachineAvailability,
-  { label: string; type: 'blue' | 'green' | 'warm-gray' | 'gray'; icon: typeof InProgress }
-> = {
-  in_use: { label: 'In use', type: 'blue', icon: InProgress },
-  available: { label: 'Available', type: 'green', icon: CheckmarkFilled },
-  maintenance: { label: 'Maintenance', type: 'warm-gray', icon: PauseFilled },
-  retired: { label: 'Retired', type: 'gray', icon: CircleDash },
-};
-
-export const availabilityLabel = (availability: MachineAvailability) => availabilityMeta[availability].label;
-
-export function AvailabilityTag({
-  availability,
-  size = 'md',
-}: {
-  availability: MachineAvailability;
-  size?: 'sm' | 'md';
-}) {
-  const meta = availabilityMeta[availability];
-  return (
-    <Tag type={meta.type} size={size} renderIcon={meta.icon}>
-      {meta.label}
-    </Tag>
-  );
-}
-
-/** Text of a connector problem ("Connector degraded · E42"), or null when the connector is fine or absent. */
-export function connectorIssue(connector: MachineConnectorState | undefined): string | null {
-  if (!connector?.runtimeState || !['disconnected', 'degraded'].includes(connector.runtimeState)) return null;
-  return `Connector ${connector.runtimeState}${connector.runtimeErrorCode ? ` · ${connector.runtimeErrorCode}` : ''}`;
-}
-
-export function ConnectorIssueTag({ issue }: { issue: string | null }) {
-  if (!issue) return null;
-  return (
-    <Tag type="red" size="sm" renderIcon={WarningFilled} title={issue}>
-      Connector issue
-    </Tag>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Job outcome
 // ---------------------------------------------------------------------------
 
@@ -438,29 +404,6 @@ export function JobRowStatusTag({ status, size = 'md' }: { status: JobRowStatus;
 // ---------------------------------------------------------------------------
 // Prices
 // ---------------------------------------------------------------------------
-
-export type PriceAdjustmentValue = { kind: PriceAdjustmentKind; value: number };
-
-/** Applies a manual adjustment to a calculated price (preview only; the backend computes the stored price). */
-export function adjustPrice(calculated: number | null, adjustment: PriceAdjustmentValue | null): number | null {
-  if (!adjustment) return calculated;
-  if (adjustment.kind === 'fixed') return adjustment.value;
-  if (calculated == null) return null;
-  const result =
-    adjustment.kind === 'discount_percent'
-      ? calculated * (1 - adjustment.value / 100)
-      : adjustment.kind === 'discount_amount'
-        ? calculated - adjustment.value
-        : calculated * adjustment.value;
-  return Math.max(0, Math.round(result * 100) / 100);
-}
-
-export const adjustmentKindLabels: Record<PriceAdjustmentKind, string> = {
-  fixed: 'Fixed price',
-  discount_percent: 'Discount (%)',
-  discount_amount: 'Discount (€)',
-  multiplier: 'Multiplier',
-};
 
 /** "Discount 20 %", "Multiplier ×0.67", "Fixed price €5.00". */
 export function adjustmentSummary(adjustment: { kind: PriceAdjustmentKind; value: string | number }) {

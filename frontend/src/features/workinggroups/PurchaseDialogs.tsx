@@ -1,17 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef } from 'react';
 import {
   Button,
   FormGroup,
   IconButton,
   InlineNotification,
-  Link,
-  Modal,
   RadioButton,
   RadioButtonGroup,
   Select,
   SelectItem,
   Stack,
-  TextArea,
   TextInput,
 } from '@carbon/react';
 import { Add, Attachment, TrashCan } from '@carbon/icons-react';
@@ -20,71 +17,18 @@ import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import type { WorkingGroupPurchase, WorkingGroupPurchaseHow, WorkingGroupSummary } from '../../api/generated/models';
 import {
   createWorkingGroupPurchases,
-  declineWorkingGroupPurchase,
   downloadWorkingGroupProjectOfferFile,
-  handInWorkingGroupPurchaseReceipt,
+  updateWorkingGroupPurchase,
   uploadWorkingGroupPurchaseAttachment,
 } from '../../api/generated/working-groups/working-groups';
 import { useNotify } from '../../app/toasts';
-import { formatCents, fromCents, moneyInputText, parseMoneyInput } from '../orders/money';
-import { ACCEPTED_FILES, fileHeaders, fileProblem, previewKind, shopLinkProblem } from './financeModel';
-import { workingGroupKeys } from './queries';
+import { formatCents, fromCents, moneyInputText, parseMoneyInput, toCents } from '../orders/money';
+import { Shell } from './DialogShell';
+import { ACCEPTED_FILES, fileHeaders, fileProblem, shopLinkProblem, withFileType } from './financeModel';
+import { financeRulesOptions } from './financeQueries';
+import { HTU_ADDRESS } from './formModel';
 import { createErrorText, taskErrorText, useWgMutation } from './useWgMutation';
-
-export function Shell({
-  heading,
-  label,
-  primary,
-  pending,
-  error,
-  size = 'sm',
-  onClose,
-  onSubmit,
-  children,
-}: {
-  heading: string;
-  /** Small text above the title: the working group the dialog is about. */
-  label?: string;
-  primary: string;
-  pending: boolean;
-  error?: string;
-  size?: 'sm' | 'md' | 'lg';
-  onClose: () => void;
-  onSubmit: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <Modal
-      open
-      size={size}
-      // A node, not a string: Carbon then names the dialog by `aria-label` (its heading) instead of by the label.
-      modalLabel={label ? <>{label}</> : undefined}
-      aria-label={heading}
-      modalHeading={heading}
-      primaryButtonText={pending ? 'Saving…' : primary}
-      secondaryButtonText="Cancel"
-      primaryButtonDisabled={pending}
-      preventCloseOnClickOutside
-      shouldSubmitOnEnter={false}
-      onRequestClose={() => {
-        if (!pending) onClose();
-      }}
-      onRequestSubmit={onSubmit}
-    >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          onSubmit();
-        }}
-      >
-        <Stack gap={6}>
-          {error && <InlineNotification kind="error" lowContrast hideCloseButton title="Not saved" subtitle={error} />}
-          {children}
-        </Stack>
-      </form>
-    </Modal>
-  );
-}
+import { Quote } from './Way';
 
 interface ItemValues {
   item: string;
@@ -108,9 +52,50 @@ export interface PurchasePrefill {
   projectItemId?: string;
   item?: string;
   link?: string;
+  quantity?: number;
   /** Price each, in cents. */
   priceCents?: number;
   offerId?: string;
+  /** What the running project has left, in cents. */
+  leftCents?: number;
+}
+
+const rowCents = (row: Pick<ItemValues, 'quantity' | 'price'>) => {
+  const quantity = Number(row.quantity);
+  return Number.isInteger(quantity) && quantity > 0 ? quantity * (parseMoneyInput(row.price) ?? 0) : 0;
+};
+
+const HOW_OPTIONS: { id: WorkingGroupPurchaseHow; label: string; hint: string }[] = [
+  {
+    id: 'self',
+    label: 'I pay and get the money back',
+    hint: 'Use your own name and address on the invoice. HTU must not appear on it.',
+  },
+  {
+    id: 'direct',
+    label: 'HTU pays the invoice',
+    hint: `Address on the invoice: ${HTU_ADDRESS}. Your name must not appear on it.`,
+  },
+  { id: 'central', label: 'Management orders it', hint: 'It is bought with the next collective order.' },
+];
+
+function HowField({ value, onChange }: { value: WorkingGroupPurchaseHow; onChange: (value: unknown) => void }) {
+  return (
+    <div>
+      <RadioButtonGroup
+        legendText="Who pays?"
+        name="wg-buy-how"
+        orientation="vertical"
+        valueSelected={value}
+        onChange={onChange}
+      >
+        {HOW_OPTIONS.map((option) => (
+          <RadioButton key={option.id} id={`wg-buy-${option.id}`} value={option.id} labelText={option.label} />
+        ))}
+      </RadioButtonGroup>
+      <p className="wg-helper wg-under">{HOW_OPTIONS.find((option) => option.id === value)?.hint}</p>
+    </div>
+  );
 }
 
 /** Several wanted items in one go, each with an optional offer or cart file that is attached after they exist. */
@@ -127,16 +112,17 @@ export function AddPurchasesDialog({
 }) {
   const notify = useNotify();
   const fileInputs = useRef(new Map<number, HTMLInputElement>());
-  const { control, handleSubmit, register, watch, setValue, formState } = useForm<AddValues>({
+  const { control, handleSubmit, register, watch, formState } = useForm<AddValues>({
     defaultValues: {
       groupId: initialGroupId || groups[0]?.id || '',
-      how: 'central',
+      how: 'self',
       items: [
         prefill
           ? {
               ...blankItem(),
               item: prefill.item ?? '',
               link: prefill.link ?? '',
+              quantity: String(prefill.quantity ?? 1),
               price: prefill.priceCents === undefined ? '' : moneyInputText(prefill.priceCents),
             }
           : blankItem(),
@@ -145,16 +131,16 @@ export function AddPurchasesDialog({
   });
   const { fields, append, remove } = useFieldArray({ control, name: 'items' });
   const items = watch('items');
-  const total = items.reduce((sum, row) => {
-    const quantity = Number(row.quantity);
-    const price = parseMoneyInput(row.price);
-    return Number.isInteger(quantity) && quantity > 0 && price !== null ? sum + quantity * price : sum;
-  }, 0);
+  const total = items.reduce((sum, row) => sum + rowCents(row), 0);
+  const rules = useQuery(financeRulesOptions);
+  const threshold = rules.data ? toCents(rules.data.projectThreshold) : undefined;
+  const over = threshold ? items.filter((row) => rowCents(row) >= threshold) : [];
 
   const notAttached = useRef<string[]>([]);
   const create = useWgMutation(async (values: AddValues) => {
     const created = await createWorkingGroupPurchases({
-      groupId: values.groupId,
+      // A project brings its group, or has none.
+      groupId: prefill ? undefined : values.groupId,
       how: values.how,
       projectId: prefill?.projectId,
       projectItemId: prefill?.projectItemId,
@@ -172,7 +158,9 @@ export function AddPurchasesDialog({
       try {
         let file = row.file;
         if (!file && prefill?.offerId && index === 0) {
-          const blob = await downloadWorkingGroupProjectOfferFile(prefill.projectId, prefill.offerId);
+          const blob = await withFileType(
+            await downloadWorkingGroupProjectOfferFile(prefill.projectId, prefill.offerId),
+          );
           file = new File([blob], 'offer', { type: blob.type });
         }
         if (!file) continue;
@@ -315,170 +303,128 @@ export function AddPurchasesDialog({
       <Controller
         control={control}
         name="how"
-        render={({ field }) => (
-          <div>
-            <RadioButtonGroup
-              legendText="Who buys it?"
-              name="wg-buy-how"
-              orientation="vertical"
-              valueSelected={field.value}
-              onChange={(value) => {
-                field.onChange(value);
-                setValue('how', value as WorkingGroupPurchaseHow);
-              }}
-            >
-              <RadioButton id="wg-buy-central" value="central" labelText="Management, with the next collective order" />
-              <RadioButton id="wg-buy-self" value="self" labelText="I buy it myself" />
-            </RadioButtonGroup>
-            <p className="wg-helper">
-              {field.value === 'self' ? 'You get the money back.' : 'It is bought with the next collective order.'}
-            </p>
-          </div>
-        )}
+        render={({ field }) => <HowField value={field.value} onChange={field.onChange} />}
       />
-    </Shell>
-  );
-}
-
-export function DeclineDialog({ purchase, onClose }: { purchase: WorkingGroupPurchase; onClose: () => void }) {
-  const [reason, setReason] = useState('');
-  const decline = useWgMutation(() =>
-    declineWorkingGroupPurchase(purchase.id, {
-      expectedVersion: purchase.version,
-      reason: reason.trim() || undefined,
-    }),
-  );
-  return (
-    <Shell
-      heading="Decline purchase"
-      primary="Decline"
-      pending={decline.isPending}
-      error={
-        decline.isError ? taskErrorText(decline.error, 'It could not be declined. Reload and try again.') : undefined
-      }
-      onClose={onClose}
-      onSubmit={() => decline.mutate(undefined, { onSuccess: onClose })}
-    >
-      <p>{purchase.item}</p>
-      <TextArea
-        id="wg-decline-reason"
-        labelText="Reason"
-        rows={3}
-        maxCount={500}
-        enableCounter={false}
-        value={reason}
-        onChange={(event) => setReason(event.target.value)}
-      />
-    </Shell>
-  );
-}
-
-export function ReceiptDialog({ purchase, onClose }: { purchase: WorkingGroupPurchase; onClose: () => void }) {
-  const [amount, setAmount] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [touched, setTouched] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const cents = parseMoneyInput(amount);
-  const amountError = cents === null || cents <= 0 ? 'Enter the amount on the receipt.' : undefined;
-  const fileError = !file ? 'Choose the receipt.' : fileProblem(file);
-  const handIn = useWgMutation(() =>
-    handInWorkingGroupPurchaseReceipt(purchase.id, file as File, {
-      headers: {
-        ...fileHeaders(file as File),
-        'X-Receipt-Amount': fromCents(cents ?? 0),
-        'X-Expected-Version': String(purchase.version),
-      },
-    }),
-  );
-  return (
-    <Shell
-      heading="Hand in the receipt"
-      primary="Hand in"
-      pending={handIn.isPending}
-      error={
-        handIn.isError ? taskErrorText(handIn.error, 'The receipt was not saved. Check it and try again.') : undefined
-      }
-      onClose={onClose}
-      onSubmit={() => {
-        setTouched(true);
-        if (!amountError && !fileError) handIn.mutate(undefined, { onSuccess: onClose });
-      }}
-    >
-      <p>{purchase.item}</p>
-      <TextInput
-        id="wg-receipt-amount"
-        labelText="Amount on the receipt"
-        inputMode="decimal"
-        value={amount}
-        invalid={touched && Boolean(amountError)}
-        invalidText={amountError}
-        onChange={(event) => setAmount(event.target.value)}
-      />
-      <div>
-        <input
-          ref={input}
-          type="file"
-          className="wg-visually-hidden"
-          tabIndex={-1}
-          accept={ACCEPTED_FILES}
-          aria-label="Receipt file"
-          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-        />
-        <Button kind="tertiary" size="md" renderIcon={Attachment} onClick={() => input.current?.click()}>
-          {file ? file.name : 'Choose the receipt'}
-        </Button>
-        {touched && fileError && <p className="wg-buyrow__error">{fileError}</p>}
-      </div>
-    </Shell>
-  );
-}
-
-/** A stored file in a dialog: a PDF in a frame, an image as such, anything else only as a download. */
-export function FilePreview({
-  title,
-  cacheKey,
-  load,
-  downloadUrl,
-  onClose,
-}: {
-  title: string;
-  cacheKey: string;
-  load: (signal: AbortSignal) => Promise<Blob>;
-  downloadUrl: string;
-  onClose: () => void;
-}) {
-  const query = useQuery({
-    queryKey: [...workingGroupKeys.all, 'file', cacheKey],
-    queryFn: ({ signal }) => load(signal),
-    staleTime: 60_000,
-  });
-  const blob = query.data;
-  const kind = blob ? previewKind(blob.type) : null;
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!blob || !kind || typeof URL.createObjectURL !== 'function') return;
-    const created = URL.createObjectURL(blob);
-    setUrl(created);
-    return () => URL.revokeObjectURL(created);
-  }, [blob, kind]);
-  return (
-    <Modal open passiveModal size="lg" modalHeading={title} onRequestClose={onClose}>
-      {query.isError ? (
-        <InlineNotification kind="error" lowContrast hideCloseButton title="The file could not be loaded" />
-      ) : !blob ? (
-        <p className="wg-muted">Loading…</p>
-      ) : kind === 'image' && url ? (
-        <img className="wg-preview" src={url} alt={title} />
-      ) : kind === 'pdf' && url ? (
-        <iframe className="wg-preview wg-preview--pdf" src={url} title={title} />
-      ) : (
-        <p>
-          This file cannot be shown here.{' '}
-          <Link href={downloadUrl} download>
-            Download it
-          </Link>
+      {prefill?.leftCents !== undefined && total > 0 && (
+        <p className="wg-helper">
+          {total <= prefill.leftCents
+            ? `Covered by the project, ${formatCents(prefill.leftCents - total)} left after it.`
+            : `${formatCents(total - prefill.leftCents)} more than the project has left. Management decides.`}
         </p>
       )}
-    </Modal>
+      {!prefill && over.length > 0 && (
+        <InlineNotification
+          kind="info"
+          lowContrast
+          hideCloseButton
+          title={over.length === 1 ? `“${over[0].item || 'This item'}” needs a project.` : 'Some items need a project.'}
+          subtitle={`HTU wants a project request from ${formatCents(threshold ?? 0)} on. After adding it, one click makes it a project.`}
+        />
+      )}
+    </Shell>
+  );
+}
+
+interface EditValues {
+  item: string;
+  link: string;
+  quantity: string;
+  price: string;
+  how: WorkingGroupPurchaseHow;
+}
+
+/** Changes a purchase nobody has bought yet. `again`: it was declined or sent back and is asked for once more. */
+export function EditPurchaseDialog({
+  purchase,
+  again,
+  onClose,
+}: {
+  purchase: WorkingGroupPurchase;
+  again: boolean;
+  onClose: () => void;
+}) {
+  const { control, handleSubmit, register, watch, formState } = useForm<EditValues>({
+    defaultValues: {
+      item: purchase.item,
+      link: purchase.link ?? '',
+      quantity: String(purchase.quantity),
+      price: moneyInputText(toCents(purchase.unitPrice)),
+      how: purchase.how,
+    },
+  });
+  const total = rowCents(watch());
+  const more = purchase.status === 'approved' && total > toCents(purchase.estimatedTotal);
+  const save = useWgMutation((values: EditValues) =>
+    updateWorkingGroupPurchase(purchase.id, {
+      expectedVersion: purchase.version,
+      item: values.item.trim(),
+      link: values.link.trim() || undefined,
+      quantity: Number(values.quantity),
+      unitPrice: fromCents(parseMoneyInput(values.price) ?? 0),
+      how: values.how,
+    }),
+  );
+  const submit = handleSubmit((values) => save.mutate(values, { onSuccess: onClose }));
+  return (
+    <Shell
+      heading={again ? 'Change and ask again' : 'Edit purchase'}
+      label={purchase.projectTitle || purchase.groupName}
+      size="md"
+      primary={again ? 'Ask again' : 'Save'}
+      pending={save.isPending}
+      error={save.isError ? taskErrorText(save.error, 'Check the fields and try again.') : undefined}
+      onClose={onClose}
+      onSubmit={() => void submit()}
+    >
+      {again && purchase.declineReason && <Quote text={purchase.declineReason} />}
+      <TextInput
+        id="wg-edit-item"
+        labelText="Item"
+        invalid={Boolean(formState.errors.item)}
+        invalidText={formState.errors.item?.message}
+        {...register('item', { validate: (value) => value.trim() !== '' || 'Enter the item.' })}
+      />
+      <TextInput
+        id="wg-edit-link"
+        labelText="Link to the shop"
+        invalid={Boolean(formState.errors.link)}
+        invalidText={formState.errors.link?.message}
+        {...register('link', { validate: shopLinkProblem })}
+      />
+      <div className="wg-grid2">
+        <TextInput
+          id="wg-edit-quantity"
+          labelText="Amount"
+          inputMode="numeric"
+          invalid={Boolean(formState.errors.quantity)}
+          invalidText={formState.errors.quantity?.message}
+          {...register('quantity', {
+            validate: (value) => (Number.isInteger(Number(value)) && Number(value) > 0) || 'Enter a whole number.',
+          })}
+        />
+        <TextInput
+          id="wg-edit-price"
+          labelText="Price each"
+          inputMode="decimal"
+          invalid={Boolean(formState.errors.price)}
+          invalidText={formState.errors.price?.message}
+          {...register('price', { validate: (value) => (parseMoneyInput(value) ?? 0) > 0 || 'Enter a price.' })}
+        />
+      </div>
+      <Controller
+        control={control}
+        name="how"
+        render={({ field }) => <HowField value={field.value} onChange={field.onChange} />}
+      />
+      {more && !purchase.projectId && (
+        <InlineNotification
+          kind="info"
+          lowContrast
+          hideCloseButton
+          title="More than approved."
+          subtitle="Management has to approve it again."
+        />
+      )}
+    </Shell>
   );
 }

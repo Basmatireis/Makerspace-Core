@@ -13,7 +13,7 @@ import { Edit } from '@carbon/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { clearMachineJobPriceAdjustment } from '../../api/generated/machine-jobs/machine-jobs';
-import { cancelMachineRun, detachMachineRun } from '../../api/generated/machine-runs/machine-runs';
+import { detachMachineRun } from '../../api/generated/machine-runs/machine-runs';
 import type { MachineJob, MachineRun } from '../../api/generated/models';
 import { ApiError } from '../../api/http-client';
 import { StackCard } from '../../app/components/CardList';
@@ -26,8 +26,9 @@ import { MaterialUsageTable } from './components/MaterialUsageTable';
 import { DeleteJobModal, DeleteRunModal } from './dialogs/DeleteDialogs';
 import { JobFormModal } from './dialogs/JobFormModal';
 import { jobOrderQuery } from './dialogs/jobFormHelpers';
-import { PriceAdjustmentModal } from './dialogs/PriceAdjustmentModal';
+import { JobPriceModal } from './dialogs/JobPriceModal';
 import { RepriceJobModal } from './dialogs/RepriceJobModal';
+import { CancelRunModal } from './dialogs/CancelRunModal';
 import { RunFormModal } from './dialogs/RunFormModal';
 import { ResolveReportedUsageModal } from './dialogs/ResolveReportedUsageModal';
 import { UsageFormModal } from './dialogs/UsageFormModal';
@@ -39,10 +40,12 @@ import { useUpdateJobFacts } from './jobs/jobsQueries';
 import { segmentAsLine } from './jobs/runLines';
 import { jobQuery, jobRecordingsQuery, machineLogbookKeys } from './queries';
 import { jobConsumption } from './processConfig';
-import { formatDateTime, formatDuration, formatMoney, formatTime } from './shared/format';
+import { addressLine } from '../users/personAddress';
+import { PersonPhoto } from '../users/PersonPhoto';
+import { formatDateTime, formatMoney, formatTime } from './shared/format';
 import { machineLogbookPaths } from './shared/paths';
 import { QueryBoundary } from './shared/QueryBoundary';
-import { activeRuns, adjustmentSummary, isRunLive, machineJobName, outcomeLabel } from './shared/status';
+import { activeRuns, adjustmentSummary, isRunLive, machineJobName, outcomeLabel, runtimeText } from './shared/status';
 import { useNotify } from './shared/toasts';
 import { useCan } from './shared/useCan';
 import { useNow } from './shared/useNow';
@@ -52,7 +55,7 @@ import { PriceBillingTile } from './jobDetail/PriceBillingTile';
 import { RunPropertiesCard } from './jobDetail/RunPropertiesCard';
 import './styles/jobs.scss';
 
-type Dialog = 'edit' | 'override' | 'clear' | 'add-run' | 'delete' | 'reprice' | 'notes' | 'order' | null;
+type Dialog = 'edit' | 'price' | 'clear' | 'add-run' | 'delete' | 'reprice' | 'notes' | 'order' | null;
 
 function JobDetail({ job }: { job: MachineJob }) {
   const can = useCan();
@@ -113,20 +116,8 @@ function JobDetail({ job }: { job: MachineJob }) {
       await refresh();
       notify({
         kind: 'success',
-        title: 'Price adjustment removed',
+        title: 'Calculated price',
         subtitle: `${job.displayId} uses the calculated price again.`,
-      });
-      close();
-    },
-  });
-  const cancelRun = useMutation({
-    mutationFn: (run: MachineRun) => cancelMachineRun(run.id, { expectedVersion: run.version }),
-    onSuccess: async (_saved, run) => {
-      await refresh();
-      notify({
-        kind: 'success',
-        title: 'Run cancelled',
-        subtitle: `${run.displayId} ended now and the price of ${job.displayId} was recalculated.`,
       });
       close();
     },
@@ -141,7 +132,6 @@ function JobDetail({ job }: { job: MachineJob }) {
   });
   const resetMutations = () => {
     clearAdjustment.reset();
-    cancelRun.reset();
     detachRun.reset();
   };
   const open = (next: NonNullable<Dialog>) => {
@@ -155,7 +145,7 @@ function JobDetail({ job }: { job: MachineJob }) {
 
   const menuItems = [
     canOverride && job.priceAdjustment && (
-      <OverflowMenuItem key="clear" itemText="Remove price adjustment" onClick={() => open('clear')} />
+      <OverflowMenuItem key="clear" itemText="Use calculated price" onClick={() => open('clear')} />
     ),
     canDelete && (
       <OverflowMenuItem key="delete" itemText="Delete job" isDelete hasDivider onClick={() => open('delete')} />
@@ -164,7 +154,6 @@ function JobDetail({ job }: { job: MachineJob }) {
 
   const name = machineJobName(job);
   const adjustmentDifference = price != null && calculated != null ? price - calculated : null;
-  const running = status === 'running';
   const finished = status !== 'planned' && status !== 'running';
   const live = runs.find((run) => isRunLive(run, now));
   const types = [...new Set(runs.flatMap((run) => run.usages.map((usage) => usage.materialTypeName)))];
@@ -187,10 +176,7 @@ function JobDetail({ job }: { job: MachineJob }) {
         </span>
       }
       width="wide"
-      breadcrumbs={[
-        { label: 'Workshop', to: machineLogbookPaths.home() },
-        { label: 'Jobs', to: machineLogbookPaths.jobs() },
-      ]}
+      breadcrumbs={[{ label: 'Jobs', to: machineLogbookPaths.jobs() }]}
       actions={
         <>
           {canEdit && (
@@ -250,7 +236,7 @@ function JobDetail({ job }: { job: MachineJob }) {
             inline
             role="status"
             title="Price incomplete"
-            subtitle={`No pricing rate for ${missingRules.map((rule) => rule.label).join(', ') || 'this job'}${canOverride ? '. You can set the price manually.' : '.'}`}
+            subtitle={`No pricing rate for ${missingRules.map((rule) => rule.label).join(', ') || 'this job'}${canOverride ? '. You can set the price by hand.' : '.'}`}
             actionButtonLabel={canEdit ? 'Recalculate price' : undefined}
             onActionButtonClick={() => open('reprice')}
           />
@@ -261,7 +247,7 @@ function JobDetail({ job }: { job: MachineJob }) {
             {
               label: 'Started',
               value: job.startedAt ? formatDateTime(job.startedAt) : '—',
-              helper: `${formatDuration(job.durationSeconds)}${running ? ' so far' : ''}${replacedCount > 0 ? ` · ${replacedCount} replaced` : ''}`,
+              helper: `${runtimeText(runs, now)}${replacedCount > 0 ? ` · ${replacedCount} replaced` : ''}`,
             },
             {
               label: 'Material',
@@ -281,10 +267,18 @@ function JobDetail({ job }: { job: MachineJob }) {
             },
             {
               label: 'Recipient',
+              media: job.customer?.kind === 'person' && (
+                <PersonPhoto person={job.customer} personId={job.customer.id} />
+              ),
               value: job.customer?.displayName ?? '—',
-              helper: job.customer?.pricingGroup?.name,
+              helper: addressLine(job.customer) ?? job.customer?.pricingGroup?.name,
             },
-            { label: 'Operator', value: job.operator?.displayName ?? '—' },
+            {
+              label: 'Operator',
+              media: job.operator && <PersonPhoto person={job.operator} personId={job.operator.personId} />,
+              value: job.operator?.displayName ?? '—',
+              helper: addressLine(job.operator),
+            },
             {
               label: 'Machine',
               value: can('machines.read') ? (
@@ -364,7 +358,11 @@ function JobDetail({ job }: { job: MachineJob }) {
               finished={finished}
               onReprice={canEdit ? () => open('reprice') : undefined}
               onAddToOrder={can('orders.write') && job.customer ? () => open('order') : undefined}
-              onAdjust={canOverride ? () => open('override') : undefined}
+              onSetPrice={
+                canOverride && !job.priceAdjustment && job.pricingStatus === 'incomplete'
+                  ? () => open('price')
+                  : undefined
+              }
             />
           </div>
         </div>
@@ -385,28 +383,7 @@ function JobDetail({ job }: { job: MachineJob }) {
             <ResolveReportedUsageModal open onClose={() => setMapping(null)} run={run} item={item} />
           ) : null;
         })()}
-      <DestructiveActionDialog
-        open={runDialog?.action === 'cancel' && !!targetRun}
-        title="Cancel this run?"
-        fate="none"
-        confirmLabel="Cancel run"
-        cancelLabel="Keep running"
-        pending={cancelRun.isPending}
-        onClose={close}
-        error={
-          cancelRun.isError
-            ? errorText(cancelRun.error, 'The run could not be cancelled. Reload the page and try again.')
-            : undefined
-        }
-        onConfirm={() => {
-          if (targetRun) cancelRun.mutate(targetRun);
-        }}
-      >
-        <p>
-          {targetRun?.displayId} ends now and is marked cancelled. Runtime and price of {job.displayId} are recalculated
-          for the shortened run.
-        </p>
-      </DestructiveActionDialog>
+      {targetRun && runDialog?.action === 'cancel' && <CancelRunModal run={targetRun} onClose={close} />}
       {targetRun && (
         <DeleteRunModal
           open={runDialog?.action === 'delete'}
@@ -449,12 +426,12 @@ function JobDetail({ job }: { job: MachineJob }) {
         </p>
       </DestructiveActionDialog>
       <RepriceJobModal open={dialog === 'reprice'} onClose={close} job={job} />
-      <PriceAdjustmentModal open={dialog === 'override'} onClose={close} job={job} />
+      <JobPriceModal open={dialog === 'price'} onClose={close} job={job} />
       <DestructiveActionDialog
         open={dialog === 'clear'}
-        title="Remove price adjustment?"
+        title="Use the calculated price again?"
         fate="none"
-        confirmLabel="Remove adjustment"
+        confirmLabel="Use calculated price"
         pending={clearAdjustment.isPending}
         onClose={close}
         error={
@@ -482,10 +459,7 @@ export function JobDetailPage() {
     <PageShell
       title={notFound ? 'Job not found' : 'Job'}
       width="wide"
-      breadcrumbs={[
-        { label: 'Workshop', to: machineLogbookPaths.home() },
-        { label: 'Jobs', to: machineLogbookPaths.jobs() },
-      ]}
+      breadcrumbs={[{ label: 'Jobs', to: machineLogbookPaths.jobs() }]}
     >
       {notFound ? (
         <EmptyState

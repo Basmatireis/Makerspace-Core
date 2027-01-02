@@ -37,12 +37,87 @@ func (s *Server) RequestEmailLoginCode(
 	if request.Body == nil {
 		return nil, invalidRequest("email is required")
 	}
-	if err := s.auth.RequestEmailCode(ctx, string(request.Body.Email), sourceAddress(ctx), requestIDPointer(ctx)); err != nil {
+	asked, err := s.auth.RequestEmailCode(
+		ctx, string(request.Body.Email), sourceAddress(ctx), requestDeviceName(ctx), requestIDPointer(ctx),
+	)
+	if err != nil {
 		return nil, err
 	}
+	cookie := applicationCookie(
+		s.config, emailLoginCookieName(s.config), asked.Token, true, asked.ExpiresAt, cookieMaxAge(asked.ExpiresAt),
+	)
 	return openapi.RequestEmailLoginCode202Response{
-		Headers: openapi.RequestEmailLoginCode202ResponseHeaders{CacheControl: "no-store"},
+		Headers: openapi.RequestEmailLoginCode202ResponseHeaders{CacheControl: "no-store", SetCookie: cookie.String()},
 	}, nil
+}
+
+func (s *Server) ReadEmailLoginLink(
+	ctx context.Context,
+	request openapi.ReadEmailLoginLinkRequestObject,
+) (openapi.ReadEmailLoginLinkResponseObject, error) {
+	if request.Body == nil || request.Body.Code == nil {
+		return nil, invalidRequest("email and code are required")
+	}
+	link, err := s.auth.ReadEmailLoginLink(
+		ctx, string(request.Body.Email), *request.Body.Code, sourceAddress(ctx), s.emailLoginToken(ctx), requestIDPointer(ctx),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.ReadEmailLoginLink200JSONResponse{
+		Headers: openapi.ReadEmailLoginLink200ResponseHeaders{CacheControl: "no-store"},
+		Body: openapi.EmailLoginLink{
+			Device: optionalNullable(link.Device), RequestedAt: link.RequestedAt, SameBrowser: link.SameBrowser,
+			Waiting: link.Waiting,
+		},
+	}, nil
+}
+
+func (s *Server) ApproveEmailLogin(
+	ctx context.Context,
+	request openapi.ApproveEmailLoginRequestObject,
+) (openapi.ApproveEmailLoginResponseObject, error) {
+	if request.Body == nil || request.Body.Code == nil {
+		return nil, invalidRequest("email and code are required")
+	}
+	if err := s.auth.ApproveEmailLogin(
+		ctx, string(request.Body.Email), *request.Body.Code, sourceAddress(ctx), requestIDPointer(ctx),
+	); err != nil {
+		return nil, err
+	}
+	return openapi.ApproveEmailLogin204Response{}, nil
+}
+
+func (s *Server) FinishEmailLogin(
+	ctx context.Context,
+	request openapi.FinishEmailLoginRequestObject,
+) (openapi.FinishEmailLoginResponseObject, error) {
+	notYet := func(waiting bool) openapi.FinishEmailLogin200JSONResponse {
+		return openapi.FinishEmailLogin200JSONResponse{
+			Headers: openapi.FinishEmailLogin200ResponseHeaders{CacheControl: "no-store"},
+			Body:    openapi.EmailLoginWaiting{Waiting: waiting},
+		}
+	}
+	token := s.emailLoginToken(ctx)
+	if token == nil {
+		return notYet(false), nil
+	}
+	var purpose auth.SessionRestriction
+	if request.Body != nil && request.Body.Purpose != nil {
+		purpose = auth.SessionRestriction(*request.Body.Purpose)
+	}
+	result, err := s.auth.FinishEmailLogin(ctx, *token, purpose, requestIDPointer(ctx))
+	if apperror.IsCode(err, apperror.InvalidCredentials.Code) {
+		// The same for a link that waits and an address without an account.
+		return notYet(true), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if result.Pending != nil {
+		return pendingLoginResponse{config: s.config, pending: *result.Pending}, nil
+	}
+	return cookieNoContentResponse{config: s.config, session: result.Session}, nil
 }
 
 func (s *Server) LoginWithEmailCode(
@@ -215,6 +290,7 @@ func (s *Server) GetCurrentUser(
 			ManagedDevice:           device, DelegablePermissionGrants: delegable,
 			LaborordnungStatus:          laborordnungStatusDTO(laborStatus),
 			NotificationConsentRequired: &consentRequired,
+			RoomAccessWithdrawn:         &principal.RoomAccessWithdrawn,
 			Session: openapi.SessionContext{
 				IdleExpiresAt:          authenticated.IdleExpiresAt,
 				AbsoluteExpiresAt:      authenticated.AbsoluteExpiresAt,

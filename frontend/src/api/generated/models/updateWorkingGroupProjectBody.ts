@@ -19,7 +19,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Money } from './money';
+import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
+import type { WorkingGroupBudgetSource } from './workingGroupBudgetSource';
 
 export interface UpdateWorkingGroupProjectBody {
   expectedVersion: Version;
@@ -28,10 +30,11 @@ export interface UpdateWorkingGroupProjectBody {
      * @maxLength 120
      */
   title: string;
-  /** @maxLength 1000 */
+  /** @maxLength 2000 */
   goal: string;
-  /** @maxLength 1000 */
-  benefit: string;
+  budgetSource: WorkingGroupBudgetSource;
+  /** The group whose budget pays; needed for `group`, otherwise empty. */
+  budgetGroupId?: UUIDv7 | null;
   /** @nullable */
   startsOn?: string | null;
   /** @nullable */
@@ -43,7 +46,6 @@ export interface UpdateWorkingGroupProjectBody {
   people: number;
   plannedIncome: Money;
   alcohol: boolean;
+  /** The project needs an advance. If HTU decides the project, the Vorschussantrag has to be filled in before the hand-in; false removes one that was not sent yet. */
   advanceRequested: boolean;
-  /** Null: the whole planned amount. */
-  advanceAmount?: Money | null;
 }

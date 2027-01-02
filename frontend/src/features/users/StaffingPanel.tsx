@@ -1,18 +1,26 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
-  Button,
   IconButton,
   InlineNotification,
-  InlineLoading,
-  OverflowMenu,
   OverflowMenuItem,
   Search,
+  Tab,
+  TabList,
+  TabPanel,
+  TabPanels,
+  Tabs,
   Tag,
 } from '@carbon/react';
-import { ArrowLeft, ArrowRight, Close } from '@carbon/icons-react';
+import { ArrowLeft, Close } from '@carbon/icons-react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import type { Membership, OpenDayPeriod, Semester, SupervisorRow } from '../../api/generated/models';
+import type {
+  Membership,
+  OpenDayPeriod,
+  Semester,
+  StaffingEarlierSemester,
+  SupervisorRow,
+} from '../../api/generated/models';
 import {
   assignOpenDayPerson,
   listOpenDayEligiblePeople,
@@ -20,14 +28,16 @@ import {
 } from '../../api/generated/open-days/open-days';
 import { removeStaffingExcusal } from '../../api/generated/supervisors/supervisors';
 import { ApiError } from '../../api/http-client';
-import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../app/components/DetailPanel';
-import { Fact, FactsGrid } from '../../app/components/Facts';
-import { formatTime } from '../../app/dateTime';
+import { DetailPanel } from '../../app/components/DetailPanel';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { formatDate, formatTime } from '../../app/dateTime';
 import { useNow } from '../../app/useNow';
 import { dayLabel, plural } from '../dashboard/format';
-import { StatusTag } from './StaffingTable';
-import { labRulesGroup, labRulesLabel, membershipLabel, minimumSourceText, nextOpenDayText } from './staffing';
-import { staffingKeys, staffingScheduleOptions } from './staffingQueries';
+import { PanelHero } from '../machinelogbook/inventory/PanelHero';
+import { AccessBlock, AccessForm, AccessTab, PanelActions } from './RoomAccessSection';
+import { StaffingPortrait } from './StaffingParts';
+import { daysText, labRulesGroup, labRulesLabel, membershipLabel, minimumSourceText } from './staffing';
+import { staffingKeys, staffingPersonOptions, staffingScheduleOptions } from './staffingQueries';
 import {
   assignmentsOf,
   assignmentsVisible,
@@ -35,12 +45,14 @@ import {
   periodTakesAssignments,
   type Place,
 } from './staffingPlaces';
+import { focusIfLost, useFocusOnOpen } from './useRoomAccess';
+import '../machinelogbook/inventory/panel.scss';
 
 /** What the signed-in person may do from the panel. The server enforces every one of them again. */
 export type PanelCan = {
   /** Assign and remove open-day assignments. */
   assign: boolean;
-  /** Excuse and remove an excusal. */
+  /** Excuse and remove an excusal, and record room access. */
   manage: boolean;
   /** Change the membership system role. */
   membership: boolean;
@@ -48,15 +60,28 @@ export type PanelCan = {
   openPerson: boolean;
   /** Read the period's schedule. */
   schedule: boolean;
+  /** Read working groups; without it the API leaves them out. */
+  groups: boolean;
 };
+
+export type PanelTab = 'access' | 'days' | 'details';
+
+const TABS: Array<{ id: PanelTab; label: string }> = [
+  { id: 'access', label: 'Access' },
+  { id: 'days', label: 'Open days' },
+  { id: 'details', label: 'Details' },
+];
 
 type PanelProps = {
   row: SupervisorRow;
   semester: Semester | null;
   period: OpenDayPeriod | undefined;
   warningWindowDays: number;
+  traineeReadyAfter: number;
   currentPersonId: string;
   can: PanelCan;
+  tab: PanelTab;
+  onTab: (tab: PanelTab) => void;
   onClose: () => void;
   onMembership: (target: Membership) => void;
   onExcuse: () => void;
@@ -78,33 +103,24 @@ function useRefreshAfterChange() {
     ]);
 }
 
-function CloseButton({ onClose }: { onClose: () => void }) {
-  return (
-    <IconButton label="Close details" kind="ghost" size="sm" align="left" onClick={onClose}>
-      <Close />
-    </IconButton>
-  );
-}
-
 /** Free places the person may take, from the period's schedule. */
 function AssignPlaces({
   row,
   periodId,
   warningWindowDays,
   onBack,
-  onClose,
-  onNotify,
+  onAssigned,
 }: {
   row: SupervisorRow;
   periodId: string;
   warningWindowDays: number;
   onBack: () => void;
-  onClose: () => void;
-  onNotify: (message: string) => void;
+  onAssigned: (message: string) => void;
 }) {
   const now = useNow();
   const refresh = useRefreshAfterChange();
   const [query, setQuery] = useState('');
+  const field = useFocusOnOpen();
   const schedule = useQuery(staffingScheduleOptions(periodId, true));
   const candidates = schedule.data ? candidatePlaces(schedule.data, row, now) : [];
   // Places that name extra roles are checked with the server's own eligibility search (bounded; it enforces again).
@@ -132,27 +148,23 @@ function AssignPlaces({
       assignOpenDayPerson(place.openDayId, { requirementId: place.requirementId, personId: row.personId }),
     onSuccess: async (_result, place) => {
       await refresh();
-      onNotify(`${row.name} is assigned to ${dayLabel(place.startsAt, now)}`);
-      onBack();
+      onAssigned(`${row.name} is assigned to ${dayLabel(place.startsAt, now)}`);
     },
   });
 
   return (
-    <DetailPanel>
-      <DetailPanelHead
-        title="Assign to an open day"
-        meta={`${row.name} · ${membershipLabel(row.membership)}`}
-        secondary={`Only places ${row.name.split(' ')[0]} may take are listed`}
-        actions={
-          <>
-            <IconButton label={`Back to ${row.name}`} kind="ghost" size="sm" align="left" onClick={onBack}>
-              <ArrowLeft />
-            </IconButton>
-            <CloseButton onClose={onClose} />
-          </>
-        }
-      />
+    <div className="inv-book" role="group" aria-label="Assign to an open day">
+      <div className="st-book-head">
+        <IconButton label={`Back to ${row.name}`} kind="ghost" size="sm" align="right" onClick={onBack}>
+          <ArrowLeft />
+        </IconButton>
+        <div>
+          <h3>Assign to an open day</h3>
+          <p className="st-secondary">Only places {row.name.split(' ')[0]} may take are listed</p>
+        </div>
+      </div>
       <Search
+        ref={field}
         size="md"
         labelText="Search by date or weekday"
         placeholder="e.g. Tue or 12 Nov"
@@ -168,7 +180,7 @@ function AssignPlaces({
           subtitle={errorText(assign.error)}
         />
       )}
-      {(schedule.isPending || checking) && <InlineLoading description="Loading places…" />}
+      {(schedule.isPending || checking) && <LoadingSkeleton kind="lines" label="Loading places" />}
       {schedule.isError && (
         <InlineNotification kind="error" lowContrast hideCloseButton title="Could not load the open days" />
       )}
@@ -209,86 +221,232 @@ function AssignPlaces({
           );
         })}
       </ul>
-    </DetailPanel>
+    </div>
   );
 }
 
+type Assignment = ReturnType<typeof assignmentsOf>[number];
+
+/** The person's open days of the semester, the next ones first, then those already staffed. */
 function AssignmentList({
-  items,
+  upcoming,
+  staffed,
   now,
   removable,
   pending,
   onRemove,
-  emptyText,
 }: {
-  items: ReturnType<typeof assignmentsOf>;
+  upcoming: Assignment[];
+  staffed: Assignment[];
   now: number;
   removable: boolean;
   pending: boolean;
-  onRemove: (item: ReturnType<typeof assignmentsOf>[number]) => void;
-  emptyText: string;
+  onRemove: (item: Assignment) => void;
 }) {
-  if (items.length === 0) return <p className="st-secondary">{emptyText}</p>;
+  if (upcoming.length + staffed.length === 0) return <p className="inv-quiet">None this semester.</p>;
+  const line = (item: Assignment, state: string, canRemove: boolean) => (
+    <li key={item.assignmentId}>
+      <span>
+        {dayLabel(item.startsAt, now)}
+        <small>
+          {timeRange(item.startsAt, item.endsAt)} · {membershipLabel(item.kind)}
+        </small>
+      </span>
+      <span>
+        {state}
+        {canRemove && (
+          <IconButton
+            label={`Remove from ${dayLabel(item.startsAt, now)}`}
+            kind="ghost"
+            size="sm"
+            align="left"
+            disabled={pending}
+            onClick={() => onRemove(item)}
+          >
+            <Close />
+          </IconButton>
+        )}
+      </span>
+    </li>
+  );
   return (
-    <ul className="st-days">
-      {items.map((item) => (
-        <li key={item.assignmentId}>
-          <span>
-            <strong>{dayLabel(item.startsAt, now)}</strong>
-            <small>
-              {timeRange(item.startsAt, item.endsAt)} · {membershipLabel(item.kind)}
-            </small>
-          </span>
-          {removable && (
-            <IconButton
-              label={`Remove from ${dayLabel(item.startsAt, now)}`}
-              kind="ghost"
-              size="sm"
-              align="left"
-              disabled={pending}
-              onClick={() => onRemove(item)}
-            >
-              <Close />
-            </IconButton>
-          )}
-        </li>
-      ))}
+    <ul className="st-lines">
+      {upcoming.map((item) => line(item, 'Signed up', removable))}
+      {staffed.map((item) => line(item, 'Staffed', false))}
     </ul>
   );
 }
 
-/** The selected person: facts against the minimum, their open days and the actions the viewer may take. */
+/** The open days of the shown semester and how many there were in earlier ones. */
+function DaysTab({
+  row,
+  semester,
+  traineeReadyAfter,
+  earlier,
+  canSchedule,
+  removable,
+  onNotify,
+}: {
+  row: SupervisorRow;
+  semester: Semester | null;
+  traineeReadyAfter: number;
+  earlier: StaffingEarlierSemester[];
+  canSchedule: boolean;
+  removable: boolean;
+  onNotify: (message: string) => void;
+}) {
+  const now = useNow();
+  const refresh = useRefreshAfterChange();
+  const schedule = useQuery(staffingScheduleOptions(semester?.periodId, canSchedule));
+  const mine = schedule.data ? assignmentsOf(schedule.data, row.personId) : [];
+  const upcoming = mine.filter((item) => new Date(item.endsAt).getTime() > now);
+  const staffed = mine.filter((item) => new Date(item.endsAt).getTime() <= now).reverse();
+  const remove = useMutation({
+    mutationFn: (item: Assignment) => removeOpenDayAssignment(item.openDayId, item.assignmentId),
+    onSuccess: async () => {
+      await refresh();
+      onNotify('Removed from the open day');
+    },
+  });
+  const list = () => {
+    if (!canSchedule) return null;
+    if (schedule.isPending) return <LoadingSkeleton kind="lines" label="Loading open days" />;
+    if (!schedule.data) return <p className="inv-quiet">The open days could not be loaded.</p>;
+    if (!assignmentsVisible(schedule.data))
+      return <p className="inv-quiet">Assignments are not visible with your permissions.</p>;
+    return (
+      <AssignmentList
+        upcoming={upcoming}
+        staffed={staffed}
+        now={now}
+        removable={removable}
+        pending={remove.isPending}
+        onRemove={(item) => remove.mutate(item)}
+      />
+    );
+  };
+  return (
+    <>
+      {row.membership === 'visitor' ? (
+        <p className="inv-quiet">Visitors do not staff open days.</p>
+      ) : semester === null ? (
+        <p className="inv-quiet">There is no open-day period.</p>
+      ) : (
+        <>
+          <div>
+            <h3>{semester.name}</h3>
+            <p className="st-secondary">
+              {daysText(row)}
+              {row.excused ? `: ${row.excusalReason || 'no reason given'}` : ` · ${minimumSourceText(row)}`}
+              {row.membership === 'trainee' && ` · ${row.staffedAsTrainee} of ${traineeReadyAfter} as trainee`}
+            </p>
+          </div>
+          {remove.isError && (
+            <InlineNotification
+              kind="error"
+              lowContrast
+              hideCloseButton
+              title="Not changed"
+              subtitle={errorText(remove.error)}
+            />
+          )}
+          {list()}
+        </>
+      )}
+      {earlier.length > 0 && (
+        <>
+          <h3>Earlier semesters</h3>
+          <ul className="st-lines">
+            {earlier.map((item) => (
+              <li key={item.periodId}>
+                <span>{item.name}</span>
+                <span>{item.excused ? 'Excused' : plural(item.staffed, 'open day')}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
+
+function DetailsTab({
+  row,
+  email,
+  isSelf,
+  showGroups,
+}: {
+  row: SupervisorRow;
+  email: string | null | undefined;
+  isSelf: boolean;
+  showGroups: boolean;
+}) {
+  const lines = [
+    { label: 'Email', value: email },
+    { label: 'Last open day', value: row.lastOpenDayAt ? formatDate(row.lastOpenDayAt) : 'Never' },
+    { label: 'With us since', value: formatDate(`${row.memberSince}T12:00:00Z`) },
+    { label: 'Working groups', value: showGroups && (row.workingGroups.join(', ') || 'None') },
+    { label: 'Lab rules', value: labRulesLabel(row) },
+  ].filter((line) => line.value);
+  return (
+    <>
+      <dl className="inv-lines st-facts">
+        {lines.map((line) => (
+          <div key={line.label} className="inv-line inv-line--fixed">
+            <dt>{line.label}</dt>
+            <dd>{line.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {labRulesGroup(row) === 'not_confirmed' && (
+        <p className="st-secondary">
+          {isSelf ? (
+            <Link to="/lab-rules/confirm">Confirm the lab rules now</Link>
+          ) : (
+            'They confirm the lab rules themselves in the app or at the tablet.'
+          )}
+        </p>
+      )}
+      <h3>Trainings</h3>
+      {row.competencies.length > 0 ? (
+        <span className="st-tags">
+          {row.competencies.map((item) => (
+            <Tag key={item.id} size="sm" type="cool-gray">
+              {item.label}
+            </Tag>
+          ))}
+        </span>
+      ) : (
+        <p className="inv-quiet">None</p>
+      )}
+    </>
+  );
+}
+
+/**
+ * The selected person, built like the panel of an inventory article: who it is, whether they have access and how far
+ * they are, the actions, and everything else in tabs. A form takes the place of the actions and tabs.
+ */
 export function StaffingPanel({
   row,
   semester,
   period,
   warningWindowDays,
+  traineeReadyAfter,
   currentPersonId,
   can,
+  tab,
+  onTab,
   onClose,
   onMembership,
   onExcuse,
   onNotify,
 }: PanelProps) {
-  const now = useNow();
   const navigate = useNavigate();
   const refresh = useRefreshAfterChange();
-  const [assigning, setAssigning] = useState(false);
-  const assignable = can.assign && semester !== null && periodTakesAssignments(period?.status);
-  const schedule = useQuery(staffingScheduleOptions(semester?.periodId, can.schedule));
-  const mine = schedule.data ? assignmentsOf(schedule.data, row.personId) : [];
-  const upcoming = mine.filter((item) => new Date(item.endsAt).getTime() > now);
-  const staffed = mine.filter((item) => new Date(item.endsAt).getTime() <= now).reverse();
-  const hidden = schedule.data !== undefined && !assignmentsVisible(schedule.data);
-
-  const remove = useMutation({
-    mutationFn: (item: ReturnType<typeof assignmentsOf>[number]) =>
-      removeOpenDayAssignment(item.openDayId, item.assignmentId),
-    onSuccess: async () => {
-      await refresh();
-      onNotify(`Removed from the open day`);
-    },
-  });
+  const [form, setForm] = useState<'assign' | 'given' | 'taken' | null>(null);
+  const block = useRef<HTMLElement>(null);
+  const details = useQuery(staffingPersonOptions(row.personId));
   const unexcuse = useMutation({
     mutationFn: () => removeStaffingExcusal(semester?.periodId ?? '', row.personId),
     onSuccess: async () => {
@@ -297,164 +455,131 @@ export function StaffingPanel({
     },
   });
 
-  if (assigning && semester)
-    return (
-      <AssignPlaces
-        row={row}
-        periodId={semester.periodId}
-        warningWindowDays={warningWindowDays}
-        onBack={() => setAssigning(false)}
-        onClose={onClose}
-        onNotify={onNotify}
-      />
-    );
-
-  const trainee = row.membership === 'trainee';
+  const staffs = row.membership !== 'visitor';
+  const assignable = can.assign && semester !== null && periodTakesAssignments(period?.status);
+  const canExcuse = can.manage && semester !== null && staffs;
   const targets = (['supervisor', 'trainee', 'visitor'] as const).filter((target) => target !== row.membership);
-  const canExcuse = can.manage && semester !== null;
-  const hasMenu = can.membership || canExcuse || can.openPerson;
-  const lab = labRulesGroup(row);
-  const next = nextOpenDayText(row);
-  const signedUp = row.staffed + row.booked;
+  const closeForm = () => {
+    setForm(null);
+    focusIfLost(block.current);
+  };
+
+  const body = () => {
+    if (form === 'assign' && semester)
+      return (
+        <AssignPlaces
+          row={row}
+          periodId={semester.periodId}
+          warningWindowDays={warningWindowDays}
+          onBack={closeForm}
+          onAssigned={(message) => {
+            onNotify(message);
+            onTab('days');
+            closeForm();
+          }}
+        />
+      );
+    if (form === 'given' || form === 'taken')
+      return <AccessForm row={row} hasAccess={form === 'given'} onClose={closeForm} />;
+    return (
+      <>
+        <PanelActions row={row} canRecord={can.manage} canAssign={assignable && staffs} onChoose={setForm} />
+        {unexcuse.isError && (
+          <InlineNotification
+            kind="error"
+            lowContrast
+            hideCloseButton
+            title="Not changed"
+            subtitle={errorText(unexcuse.error)}
+          />
+        )}
+        {details.isError && (
+          <InlineNotification
+            kind="error"
+            lowContrast
+            hideCloseButton
+            title="Could not load the access history and earlier semesters"
+          />
+        )}
+        <Tabs
+          selectedIndex={TABS.findIndex((item) => item.id === tab)}
+          onChange={({ selectedIndex }) => onTab(TABS[selectedIndex].id)}
+        >
+          <TabList aria-label="Person" fullWidth>
+            {TABS.map((item) => (
+              <Tab key={item.id}>{item.label}</Tab>
+            ))}
+          </TabList>
+          <TabPanels>
+            {TABS.map((item) => (
+              <TabPanel key={item.id} className="inv-tabbed">
+                {item.id === tab && item.id === 'access' && (
+                  <AccessTab row={row} history={details.data?.roomAccessHistory ?? []} />
+                )}
+                {item.id === tab && item.id === 'days' && (
+                  <DaysTab
+                    row={row}
+                    semester={semester}
+                    traineeReadyAfter={traineeReadyAfter}
+                    earlier={details.data?.earlierSemesters ?? []}
+                    canSchedule={can.schedule}
+                    removable={assignable}
+                    onNotify={onNotify}
+                  />
+                )}
+                {item.id === tab && item.id === 'details' && (
+                  <DetailsTab
+                    row={row}
+                    email={details.data?.email}
+                    isSelf={row.personId === currentPersonId}
+                    showGroups={can.groups}
+                  />
+                )}
+              </TabPanel>
+            ))}
+          </TabPanels>
+        </Tabs>
+      </>
+    );
+  };
 
   return (
-    <DetailPanel>
-      <DetailPanelHead
+    <DetailPanel className="inv-side st-side">
+      <PanelHero
+        art={<StaffingPortrait row={row} withPhoto={can.openPerson} />}
         title={row.name}
-        meta={[membershipLabel(row.membership), ...row.extraRoles].join(' · ')}
-        secondary={minimumSourceText(row)}
-        helper={
-          <>
-            <StatusTag row={row} />
-            {lab === 'not_confirmed' && (
-              <Tag type="red" size="sm">
-                Lab rules not confirmed
-              </Tag>
-            )}
-          </>
-        }
-        actions={
-          <>
-            {hasMenu && (
-              <OverflowMenu iconDescription={`Actions for ${row.name}`} size="sm" flipped>
-                {can.openPerson && (
-                  <OverflowMenuItem itemText="Open profile" onClick={() => void navigate(`/people/${row.personId}`)} />
-                )}
-                {can.membership &&
-                  targets.map((target) => (
-                    <OverflowMenuItem
-                      key={target}
-                      itemText={`Make ${target}`}
-                      isDelete={target === 'visitor'}
-                      onClick={() => onMembership(target)}
-                    />
-                  ))}
-                {canExcuse && !row.excused && (
-                  <OverflowMenuItem itemText="Excuse for this semester" onClick={onExcuse} />
-                )}
-                {canExcuse && row.excused && (
-                  <OverflowMenuItem itemText="Remove excuse" onClick={() => unexcuse.mutate()} />
-                )}
-              </OverflowMenu>
-            )}
-            <CloseButton onClose={onClose} />
-          </>
-        }
+        subtitle={[membershipLabel(row.membership), ...row.extraRoles].join(' · ')}
+        menuLabel={`Actions for ${row.name}`}
+        onClose={onClose}
+        menu={[
+          can.openPerson && (
+            <OverflowMenuItem
+              key="open"
+              itemText="Open profile"
+              onClick={() => void navigate(`/people/${row.personId}`)}
+            />
+          ),
+          ...targets.map(
+            (target) =>
+              can.membership && (
+                <OverflowMenuItem
+                  key={target}
+                  itemText={`Make ${target}`}
+                  isDelete={target === 'visitor'}
+                  onClick={() => onMembership(target)}
+                />
+              ),
+          ),
+          canExcuse && !row.excused && (
+            <OverflowMenuItem key="excuse" itemText="Excuse for this semester" onClick={onExcuse} />
+          ),
+          canExcuse && row.excused && (
+            <OverflowMenuItem key="unexcuse" itemText="Remove excuse" onClick={() => unexcuse.mutate()} />
+          ),
+        ]}
       />
-      {assignable && (
-        <div>
-          <Button kind="primary" size="md" renderIcon={ArrowRight} onClick={() => setAssigning(true)}>
-            Assign to an open day
-          </Button>
-        </div>
-      )}
-      {(remove.isError || unexcuse.isError) && (
-        <InlineNotification
-          kind="error"
-          lowContrast
-          hideCloseButton
-          title="Not changed"
-          subtitle={errorText(remove.error ?? unexcuse.error)}
-        />
-      )}
-      {row.excused && (
-        <InlineNotification
-          kind="warning"
-          lowContrast
-          hideCloseButton
-          title="Excused this semester"
-          subtitle={row.excusalReason || 'No reason given.'}
-        />
-      )}
-      {row.status === 'ready' && can.membership && (
-        <InlineNotification
-          kind="info"
-          lowContrast
-          hideCloseButton
-          title={`${row.name.split(' ')[0]} staffed ${plural(row.staffedAsTrainee, 'open day')} as trainee`}
-          subtitle="Making them a supervisor swaps the system role Trainee for Supervisor. Extra roles stay."
-        />
-      )}
-      <FactsGrid columns={2}>
-        <Fact label="This semester" helper={minimumSourceText(row)}>
-          {signedUp} of {row.minimum}
-        </Fact>
-        {trainee ? (
-          <Fact label="Staffed as trainee" helper="Then ready for supervisor">
-            {row.staffedAsTrainee}
-          </Fact>
-        ) : (
-          <Fact label="System role">{membershipLabel(row.membership)}</Fact>
-        )}
-        <Fact label="Next open day" helper={next ? undefined : 'Nothing coming up'}>
-          {next || '—'}
-        </Fact>
-        <Fact
-          label="Lab rules"
-          helper={
-            lab === 'not_confirmed' &&
-            (row.personId === currentPersonId ? (
-              <Link to="/lab-rules/confirm">Confirm now</Link>
-            ) : (
-              'They confirm it themselves in the app or at the tablet.'
-            ))
-          }
-        >
-          {labRulesLabel(row)}
-        </Fact>
-      </FactsGrid>
-      {can.schedule && (
-        <>
-          <DetailPanelSection title={`Coming up (${upcoming.length})`}>
-            {schedule.isPending ? (
-              <InlineLoading description="Loading open days…" />
-            ) : hidden ? (
-              <p className="st-secondary">Assignments are not visible with your permissions.</p>
-            ) : (
-              <AssignmentList
-                items={upcoming}
-                now={now}
-                removable={can.assign && semester !== null && periodTakesAssignments(period?.status)}
-                pending={remove.isPending}
-                onRemove={(item) => remove.mutate(item)}
-                emptyText="Not signed up for anything yet."
-              />
-            )}
-          </DetailPanelSection>
-          {!hidden && !schedule.isPending && (
-            <DetailPanelSection title={`Staffed (${staffed.length})`}>
-              <AssignmentList
-                items={staffed}
-                now={now}
-                removable={false}
-                pending={false}
-                onRemove={() => undefined}
-                emptyText="Nothing staffed this semester."
-              />
-            </DetailPanelSection>
-          )}
-        </>
-      )}
+      <AccessBlock row={row} ref={block} />
+      {body()}
     </DetailPanel>
   );
 }

@@ -20,10 +20,14 @@
  */
 import type { UUIDv7 } from './uUIDv7';
 import type { WorkingGroupTicketKind } from './workingGroupTicketKind';
+import type { WorkingGroupTicketUse } from './workingGroupTicketUse';
 
 export interface CreateWorkingGroupTicketRequest {
-  groupId: UUIDv7;
+  /** Required without a machine. A ticket about a machine goes to the group that looks after it, or to management when nobody does. */
+  groupId?: UUIDv7;
   machineId?: UUIDv7;
+  /** A place of the group. */
+  placeId?: UUIDv7;
   kind: WorkingGroupTicketKind;
   /**
      * @minLength 1
@@ -32,5 +36,6 @@ export interface CreateWorkingGroupTicketRequest {
   subject: string;
   /** @maxLength 2000 */
   body?: string;
-  blocksUse: boolean;
+  /** Only for a problem on a machine or place. The report also sets its status, with the subject as the note, unless the status is already as bad or worse. */
+  useStatus?: WorkingGroupTicketUse;
 }

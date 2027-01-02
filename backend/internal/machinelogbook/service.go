@@ -10,6 +10,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	machinelogbookdb "github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook/db"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -83,8 +84,13 @@ type Machine struct {
 	Version, JobCount, RuntimeSeconds int64
 	FailureRate                       string
 	// Attention is filled by the machine endpoints; it stays empty where a machine is embedded in a job.
-	Attention            []Attention
-	CreatedAt, UpdatedAt time.Time
+	Attention []Attention
+	// The working group that looks after the machine, if any.
+	WorkingGroupID                *uuid.UUID
+	WorkingGroupName              string
+	SerialNumber, InventoryNumber *string
+	BoughtOn, WarrantyUntil       *time.Time
+	CreatedAt, UpdatedAt          time.Time
 }
 
 type Organization struct {
@@ -121,6 +127,7 @@ type OrganizationFilters struct {
 }
 
 type OrganizationMember struct {
+	identity.Details
 	PersonID    uuid.UUID
 	DisplayName string
 	AddedAt     time.Time
@@ -144,11 +151,13 @@ type BillingParty struct {
 	PricingGroup                  *PricingGroupSummary
 	PricingGroupAssignmentVersion int64
 	MemberOrganizations           []OrganizationReference
+	identity.Details
 }
 
 type Operator struct {
 	PersonID    uuid.UUID
 	DisplayName string
+	identity.Details
 }
 
 type PricingRule struct {
@@ -205,6 +214,7 @@ type PricingGroup struct {
 	Name                 string
 	Description          *string
 	Active, IsDefault    bool
+	Position             int32
 	Rules                []PricingRule
 	Version              int64
 	CreatedAt, UpdatedAt time.Time
@@ -233,9 +243,17 @@ type Material struct {
 	FilamentDiameterMM                                 *string
 	Quantity, AssignedQuantity, UnassignedQuantity     string
 	InventoryValue, AverageUnitCost, RecentConsumption string
-	StockState                                         StockState
-	Version, InventoryVersion                          int64
-	CreatedAt, UpdatedAt                               time.Time
+	// LastPurchase is what the article cost when it was bought last; nil without a purchase with a price.
+	LastPurchase              *LastPurchase
+	StockState                StockState
+	Version, InventoryVersion int64
+	CreatedAt, UpdatedAt      time.Time
+}
+
+// LastPurchase is the unit cost of the latest purchase of an article, in EUR per unit of the article.
+type LastPurchase struct {
+	UnitCost   string
+	OccurredAt time.Time
 }
 
 type InventoryTransaction struct {
@@ -388,8 +406,11 @@ type FilamentSpool struct {
 	MountedOn                                    *SpoolMount
 	Identifiers                                  []FilamentSpoolIdentifier
 	Attention                                    []Attention
-	Version                                      int64
-	CreatedAt, UpdatedAt                         time.Time
+	// AcceptedReading is what a printer reads from the spool although its article says otherwise, once staff
+	// said that this is fine.
+	AcceptedReading      *string
+	Version              int64
+	CreatedAt, UpdatedAt time.Time
 	// materialDeleted: the article is in the recycle bin, so the spool is hidden.
 	materialDeleted bool
 }

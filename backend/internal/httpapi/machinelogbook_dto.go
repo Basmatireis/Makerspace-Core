@@ -67,7 +67,7 @@ func mlMachineConditionDTO(item machinelogbook.MachineCondition) openapi.Machine
 	return out
 }
 func mlMachineDTO(item machinelogbook.Machine) openapi.Machine {
-	return openapi.Machine{
+	result := openapi.Machine{
 		Id:                         item.ID,
 		Process:                    mlProcessDTO(item.Process),
 		Name:                       item.Name,
@@ -83,7 +83,18 @@ func mlMachineDTO(item machinelogbook.Machine) openapi.Machine {
 		Attention:                  mlMachineAttentionDTO(item.Attention),
 		CreatedAt:                  item.CreatedAt,
 		UpdatedAt:                  item.UpdatedAt,
+		SerialNumber:               item.SerialNumber,
+		InventoryNumber:            item.InventoryNumber,
+		BoughtOn:                   dateDTO(item.BoughtOn),
+		WarrantyUntil:              dateDTO(item.WarrantyUntil),
 	}
+	if item.WorkingGroupID != nil {
+		result.WorkingGroup = &struct {
+			Id   openapi.UUIDv7 `json:"id"`
+			Name string         `json:"name"`
+		}{Id: *item.WorkingGroupID, Name: item.WorkingGroupName}
+	}
+	return result
 }
 func mlPricingSummaryDTO(item *machinelogbook.PricingGroupSummary) nullable.Nullable[openapi.PricingGroupSummary] {
 	if item == nil {
@@ -117,6 +128,7 @@ func mlBillingPartyDTO(item machinelogbook.BillingParty) openapi.BillingParty {
 		v := openapi.OrganizationKind(*item.OrganizationKind)
 		kind = &v
 	}
+	picker := personIdentityDTO(item.ID, item.Details)
 	return openapi.BillingParty{
 		Id:                            item.ID,
 		Kind:                          openapi.BillingPartyKind(item.Kind),
@@ -125,10 +137,23 @@ func mlBillingPartyDTO(item machinelogbook.BillingParty) openapi.BillingParty {
 		PricingGroup:                  mlPricingSummaryDTO(item.PricingGroup),
 		PricingGroupAssignmentVersion: item.PricingGroupAssignmentVersion,
 		MemberOrganizations:           mlMemberOrganizationsDTO(item.MemberOrganizations),
+		CheckedInAt:                   item.CheckedInAt,
+		SharesName:                    picker.sharesName,
+		Email:                         item.Email,
+		ProfileImageUrl:               picker.profileImageURL,
 	}
 }
+
 func mlOperatorDTO(item machinelogbook.Operator) openapi.Operator {
-	return openapi.Operator{PersonId: item.PersonID, DisplayName: item.DisplayName}
+	picker := personIdentityDTO(item.PersonID, item.Details)
+	return openapi.Operator{
+		PersonId:        item.PersonID,
+		DisplayName:     item.DisplayName,
+		CheckedInAt:     item.CheckedInAt,
+		SharesName:      picker.sharesName,
+		Email:           item.Email,
+		ProfileImageUrl: picker.profileImageURL,
+	}
 }
 func mlPricingRuleDTO(item machinelogbook.PricingRule) openapi.PricingRule {
 	var unit nullable.Nullable[openapi.MaterialUnit]
@@ -253,6 +278,7 @@ func mlPricingGroupDTO(item machinelogbook.PricingGroup) openapi.PricingGroup {
 		Description: nullableString(item.Description),
 		Active:      item.Active,
 		IsDefault:   item.IsDefault,
+		Position:    int(item.Position),
 		Rules:       rules,
 		Version:     item.Version,
 		CreatedAt:   item.CreatedAt,
@@ -271,6 +297,13 @@ func mlMaterialPricesDTO(items []machinelogbook.MaterialPrice) []openapi.Materia
 		})
 	}
 	return out
+}
+
+func lastPurchaseDTO(item *machinelogbook.LastPurchase) nullable.Nullable[openapi.LastPurchase] {
+	if item == nil {
+		return nullable.NewNullNullable[openapi.LastPurchase]()
+	}
+	return nullable.NewNullableWithValue(openapi.LastPurchase{UnitCost: item.UnitCost, OccurredAt: item.OccurredAt})
 }
 
 func mlMaterialDTO(item machinelogbook.Material) openapi.Material {
@@ -304,6 +337,7 @@ func mlMaterialDTO(item machinelogbook.Material) openapi.Material {
 		UnassignedQuantity: item.UnassignedQuantity,
 		InventoryValue:     item.InventoryValue,
 		AverageUnitCost:    item.AverageUnitCost,
+		LastPurchase:       lastPurchaseDTO(item.LastPurchase),
 		RecentConsumption:  item.RecentConsumption,
 		StockState:         openapi.StockState(item.StockState),
 		Version:            item.Version,
@@ -835,6 +869,7 @@ func mlMachineActivityDTO(item machinelogbook.MachineActivity) openapi.MachineAc
 				FileName:  nullableString(item.Current.FileName),
 				StartedAt: item.Current.StartedAt,
 				EndsAt:    nullableValue(item.Current.EndsAt),
+				Silent:    item.Current.Silent,
 			},
 		)
 	}

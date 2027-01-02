@@ -22,6 +22,6 @@ import type { Version } from './version';
 
 export interface DeclineWorkingGroupPurchaseRequest {
   expectedVersion: Version;
-  /** @maxLength 200 */
+  /** @maxLength 500 */
   reason?: string;
 }

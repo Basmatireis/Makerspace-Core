@@ -30,6 +30,16 @@ export interface UpdateNotificationCategoryRequest {
   /** @maxLength 600 */
   description?: string;
   /**
+     * German name for the website. Left out: unchanged.
+     * @maxLength 80
+     */
+  nameDe?: string;
+  /**
+     * German description for the website. Left out: unchanged.
+     * @maxLength 600
+     */
+  descriptionDe?: string;
+  /**
      * @minimum 0
      * @maximum 1000
      */

@@ -1,7 +1,7 @@
 import { InlineNotification } from '@carbon/react';
 import type { KioskNotice } from '../../../api/generated/models';
 
-/** Notices a notification rule put on this tablet, drawn with Carbon's inline notification. */
+/** Announcements and notices a notification rule put on this tablet, drawn with Carbon's inline notification. */
 export function KioskNotices({ notices }: { notices: KioskNotice[] }) {
   if (notices.length === 0) return null;
   return (

@@ -58,26 +58,6 @@ textarea.sg-code {
   }
 }
 
-// Media: fonts ------------------------------------------------------------------------------------------------------------------------
-.sg-media-tile__image--font {
-  display: grid;
-  place-items: center;
-  color: theme.$text-primary;
-  font-size: 2.5rem;
-  line-height: 1;
-}
-.sg-font-detail {
-  display: grid;
-  gap: $spacing-03;
-  padding: $spacing-05;
-  background: theme.$layer-accent-01;
-  overflow-wrap: anywhere;
-}
-.sg-font-detail__sample {
-  font-size: 1.75rem;
-  line-height: 1.3;
-}
-
 .sg-panel {
   padding: $spacing-05;
   background: theme.$layer-01;

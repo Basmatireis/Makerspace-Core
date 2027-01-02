@@ -38,7 +38,9 @@ type OrderItemInput struct {
 	MachineJobID       uuid.UUID     `json:"machineJobId,omitempty"`
 	MaterialID         uuid.UUID     `json:"materialId,omitempty"`
 	ExpectedJobVersion int64         `json:"expectedJobVersion,omitempty"`
-	ExpectedVersion    int64         `json:"expectedVersion"`
+	// change is the price change an item keeps when it is refreshed, edited or copied to a replacement.
+	change          storedChange
+	ExpectedVersion int64 `json:"expectedVersion"`
 }
 
 type PaymentInput struct {
@@ -111,6 +113,8 @@ type OrderItem struct {
 	Quantity           string             `json:"quantity"`
 	Unit               string             `json:"unit"`
 	UnitPrice          string             `json:"unitPrice"`
+	BaseAmount         string             `json:"baseAmount"`
+	Change             *PriceChange       `json:"change"`
 	Amount             string             `json:"amount"`
 	SourceMachineJobID *uuid.UUID         `json:"sourceMachineJobId,omitempty"`
 	SourceJobVersion   *int64             `json:"sourceJobVersion,omitempty"`
@@ -158,6 +162,13 @@ type Order struct {
 	CustomerKind                     CustomerKind      `json:"customerKind"`
 	Customer                         *OrderCustomer    `json:"customer"`
 	CustomerName                     *string           `json:"customerName"`
+	CustomerSharesName               bool              `json:"customerSharesName,omitempty"`
+	CustomerEmail                    *string           `json:"customerEmail,omitempty"`
+	ShowCustomerImage                bool              `json:"-"`
+	PricingGroupID                   *uuid.UUID        `json:"pricingGroupId"`
+	AutomaticPricingGroupName        *string           `json:"automaticPricingGroupName"`
+	ItemsAmount                      string            `json:"itemsAmount"`
+	Change                           *PriceChange      `json:"change"`
 	TotalAmount                      string            `json:"totalAmount"`
 	NetCharge                        string            `json:"netCharge"`
 	SettledAmount                    string            `json:"settledAmount"`
@@ -316,6 +327,9 @@ type JobOrderAssociation struct {
 	OrderItemID    *uuid.UUID `json:"orderItemId"`
 	OrderReference *string    `json:"orderReference"`
 	SourceChanged  bool       `json:"sourceChanged"`
+	// Amount is what the order charges for the job, after the change of its item.
+	Amount *string      `json:"amount"`
+	Change *PriceChange `json:"change"`
 }
 
 type JobUsage struct {
@@ -424,8 +438,6 @@ type CashRegister struct {
 	Expected              string     `json:"expected"`
 	To                    *time.Time `json:"to"`
 	LastCount             *CashCount `json:"lastCount"`
-	// BookedAhead is for finance managers: cash in the register that is booked ahead to the working-group budget.
-	BookedAhead *string `json:"bookedAhead,omitempty"`
 }
 
 type CashCountInput struct {

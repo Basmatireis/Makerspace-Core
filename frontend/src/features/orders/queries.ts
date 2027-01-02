@@ -12,8 +12,7 @@ import {
   listCashMovements,
   listOrderPayments,
 } from '../../api/generated/payments/payments';
-import { getPriceQuote, listRolePricingGroups } from '../../api/generated/pricing/pricing';
-import type { GetCashJournalParams, GetPriceQuoteParams, WorkItem } from '../../api/generated/models';
+import type { GetCashJournalParams, WorkItem } from '../../api/generated/models';
 import { machineLogbookKeys } from '../machinelogbook/queries';
 import { financeKeys } from './operations';
 
@@ -77,9 +76,6 @@ export const cashJournalQuery = (params: GetCashJournalParams) =>
     queryFn: ({ signal }) => getCashJournal(params, { signal }),
   });
 
-export const rolePricingQuery = () =>
-  queryOptions({ queryKey: [...machineLogbookKeys.pricing(), 'role-groups'], queryFn: () => listRolePricingGroups() });
-
 /** Finished jobs that are on no order (billing state "not on order"). Jobs only; runs are not billable on their own. */
 export const readyToBillQuery = () =>
   queryOptions({
@@ -119,9 +115,3 @@ export function useFinanceMutation<TVariables, TResult>(
     },
   });
 }
-
-export const priceQuoteQuery = (params: GetPriceQuoteParams) =>
-  queryOptions({
-    queryKey: ['pricing', 'quote', params] as const,
-    queryFn: ({ signal }) => getPriceQuote(params, { signal }),
-  });

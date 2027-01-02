@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/media"
 )
 
 // hideBlock marks a block built by sceneBlock as hidden.
@@ -71,7 +71,7 @@ func TestSignageHiddenBlocksDoNotReachPlayers(t *testing.T) {
 		}
 	}
 	path := func(id string, sha string) string { return "/signage/player/assets/" + id + "/" + sha }
-	served := func(a signage.Asset) int {
+	served := func(a media.Item) int {
 		response, _ := e.rawGet(player, path(a.ID.String(), a.SHA256))
 		return response.StatusCode
 	}
@@ -116,8 +116,8 @@ func TestSignageAssetDeleteSeesStyleBackgroundsAndHiddenBlocks(t *testing.T) {
 	if _, err := f.service.CreateScene(ctx, f.admin, input, nil); err != nil {
 		t.Fatal(err)
 	}
-	expectInUse(t, f.service.DeleteAsset(ctx, f.admin, styled.ID, nil), "scene")
-	expectInUse(t, f.service.DeleteAsset(ctx, f.admin, hidden.ID, nil), "scene")
+	expectInUse(t, f.media.Delete(ctx, f.admin, styled.ID, nil), "scene")
+	expectInUse(t, f.media.Delete(ctx, f.admin, hidden.ID, nil), "scene")
 }
 
 // A camera block that is hidden offers no stream; showing it again does.

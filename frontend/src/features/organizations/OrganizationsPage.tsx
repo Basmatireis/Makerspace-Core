@@ -1,3 +1,4 @@
+import { Add } from '@carbon/icons-react';
 import { useState } from 'react';
 import { Button, Link as CarbonLink, Tag } from '@carbon/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -39,9 +40,9 @@ const columns: Column<Organization>[] = [
   },
   {
     key: 'pricingGroup',
-    header: 'Pricing group',
+    header: 'Price group',
     narrow: true,
-    render: (organization) => organization.pricingGroup?.name ?? <span className="mj-secondary">Default</span>,
+    render: (organization) => organization.pricingGroup?.name ?? <span className="mj-secondary">By kind</span>,
   },
   { key: 'members', header: 'People', narrow: true, render: (organization) => organization.memberCount },
 ];
@@ -90,7 +91,7 @@ export function OrganizationsPage() {
       ? [
           {
             key: 'pricingGroup',
-            label: 'Pricing group',
+            label: 'Price group',
             single: true,
             options: groups.map((group) => ({ id: group.id, label: group.name })),
           },
@@ -99,7 +100,7 @@ export function OrganizationsPage() {
   ];
 
   return (
-    <PageShell title="Organizations" width="wide" breadcrumbs={[{ label: 'Directory' }, { label: 'Organizations' }]}>
+    <PageShell title="Organizations" width="wide">
       <QueryBoundary query={query} errorMessage="Organizations could not be loaded.">
         {(page) => (
           <DirectoryTable
@@ -115,7 +116,7 @@ export function OrganizationsPage() {
             filterCategories={filterCategories}
             toolbarAction={
               canManage ? (
-                <Button kind="primary" size="lg" onClick={() => setCreateOpen(true)}>
+                <Button kind="primary" size="lg" renderIcon={Add} onClick={() => setCreateOpen(true)}>
                   New organization
                 </Button>
               ) : undefined

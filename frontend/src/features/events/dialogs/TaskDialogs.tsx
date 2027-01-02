@@ -14,7 +14,8 @@ import { UnsavedChangesDialog } from '../../../app/UnsavedChangesDialog';
 import { useLatestCallback } from '../../../app/useLatestCallback';
 import { useUnsavedChanges } from '../../../app/useUnsavedChanges';
 import { FieldRow, FormSection, FormSections } from '../components/FormSection';
-import { PersonCombo, type PersonChoice } from '../components/PersonCombo';
+import type { PersonChoice } from '../../users/personAddress';
+import { PersonCombo } from '../components/PersonCombo';
 import { eventMutationMessage } from '../errors';
 import { toInstant } from '../format';
 import { invalidateEvents } from '../queries';
@@ -50,7 +51,7 @@ export function TaskDialog({
       description: task?.description ?? '',
       listId: task?.taskListId ?? listId ?? '',
       assignee: task?.assigneePersonId
-        ? { id: task.assigneePersonId, label: task.assigneeName ?? 'Deleted person' }
+        ? { id: task.assigneePersonId, displayName: task.assigneeName ?? 'Deleted person' }
         : null,
       due: task?.dueAt ? dateInAppTimeZone(task.dueAt) : '',
       important: task?.important ?? false,
@@ -135,6 +136,7 @@ export function TaskDialog({
                 control={form.control}
                 render={({ field }) => (
                   <PersonCombo
+                    teamOnly
                     id="ev-task-assignee"
                     titleText="Assignee"
                     value={field.value}

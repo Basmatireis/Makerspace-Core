@@ -20,12 +20,13 @@
  */
 
 /**
- * @nullable
+ * `returned`: the rest went back and the advance is settled.
  */
-export type WorkingGroupProjectAdvanceStatus = typeof WorkingGroupProjectAdvanceStatus[keyof typeof WorkingGroupProjectAdvanceStatus] | null;
+export type WorkingGroupProjectAdvanceStatus = typeof WorkingGroupProjectAdvanceStatus[keyof typeof WorkingGroupProjectAdvanceStatus];
 
 
 export const WorkingGroupProjectAdvanceStatus = {
   asked: 'asked',
   received: 'received',
+  returned: 'returned',
 } as const;

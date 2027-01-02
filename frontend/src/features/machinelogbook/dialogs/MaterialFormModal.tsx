@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
-import { Controller, FormProvider, useForm } from 'react-hook-form';
+import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 import { InlineNotification, Modal, Stack, Toggle } from '@carbon/react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createMaterial, updateMaterial } from '../../../api/generated/inventory/inventory';
 import type { Material, MaterialKind } from '../../../api/generated/models';
 import { ApiError } from '../../../api/http-client';
 import { useLatestCallback } from '../../../app/useLatestCallback';
+import { useArticleOnWebsite } from '../../website/inventory';
 import {
   ArticleFields,
   articleBody,
@@ -45,9 +46,13 @@ export function MaterialFormModal({
   });
   const form = useForm<Values>({ defaultValues: defaults() });
   const { control, handleSubmit, reset, setError } = form;
+  const [typeId, colorName] = useWatch({ control, name: ['article.materialTypeId', 'article.colorName'] });
+  const website = useArticleOnWebsite(open ? material : undefined, typeId, colorName);
 
   const save = useMutation({
-    mutationFn: (values: Values) => {
+    mutationFn: async (values: Values) => {
+      // First, because it can be repeated when saving the article fails.
+      await website.save();
       const input = articleBody(values.article, kind);
       return material
         ? updateMaterial(material.id, { ...input, active: values.active, expectedVersion: material.version })
@@ -117,6 +122,7 @@ export function MaterialFormModal({
                 showPricingNote
               />
             )}
+            {website.field}
             {material && (
               <Controller
                 control={control}

@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PublicWebsiteImage } from './publicWebsiteImage';
+import type { WebsitePostPattern } from './websitePostPattern';
 import type { WebsiteSlug } from './websiteSlug';
 import type { WebsiteText } from './websiteText';
 
@@ -42,6 +43,8 @@ export interface PublicWebsitePost {
   /** Shown in place of the colour. */
   bannerImage: PublicWebsiteImage | null;
   coverImage: PublicWebsiteImage | null;
+  /** To show in place of a picture when there is none. Null when the website picks one by the title. */
+  pattern: WebsitePostPattern | null;
   publishedAt: string;
   updatedAt: string;
 }

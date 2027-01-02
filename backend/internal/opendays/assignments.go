@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
@@ -17,6 +18,7 @@ import (
 )
 
 type MinimalPerson struct {
+	identity.Details
 	PersonID    uuid.UUID
 	DisplayName string
 }
@@ -292,7 +294,7 @@ func (s *Service) removeAssignment(
 	}
 	if assignment.PersonID != p.PersonID {
 		if err := s.notifyAssignmentChange(
-			ctx, tx, notifyrules.OpenDayUnassignedByOther, assignment.PersonID, period.ID, openDayID, slot,
+			ctx, tx, notifyrules.OpenDayUnassignedByOther, p.PersonID, assignment.PersonID, period.ID, openDayID, slot,
 		); err != nil {
 			return err
 		}
@@ -346,7 +348,7 @@ func (s *Service) notifyAssigned(
 	if personID == p.PersonID {
 		return nil
 	}
-	return s.notifyAssignmentChange(ctx, tx, notifyrules.OpenDayAssignedByOther, personID, periodID, openDayID, slot)
+	return s.notifyAssignmentChange(ctx, tx, notifyrules.OpenDayAssignedByOther, p.PersonID, personID, periodID, openDayID, slot)
 }
 
 func (s *Service) EligiblePeople(
@@ -364,23 +366,32 @@ func (s *Service) EligiblePeople(
 	} else if err != nil {
 		return nil, err
 	}
+	search = strings.TrimSpace(search)
 	rows, err := q.ListEligiblePeople(
 		ctx,
 		opendaysdb.ListEligiblePeopleParams{
-			RequirementID: requirementID,
-			Search:        strings.TrimSpace(search),
-			PageLimit:     50,
+			RequirementID:  requirementID,
+			Search:         search,
+			MatchEmailPart: p.Has(authorization.PeopleReadAll),
+			PageLimit:      50,
 		},
 	)
 	if err != nil {
 		return nil, err
 	}
+	personIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		personIDs = append(personIDs, row.ID)
+	}
+	details, err := identity.Search(ctx, s.pool, p, search, personIDs)
+	if err != nil {
+		return nil, err
+	}
 	items := make([]MinimalPerson, 0, len(rows))
 	for _, row := range rows {
-		items = append(
-			items,
-			MinimalPerson{PersonID: row.ID, DisplayName: strings.TrimSpace(row.FirstName + " " + row.LastName)},
-		)
+		items = append(items, MinimalPerson{
+			PersonID: row.ID, DisplayName: strings.TrimSpace(row.FirstName + " " + row.LastName), Details: details[row.ID],
+		})
 	}
 	return items, nil
 }

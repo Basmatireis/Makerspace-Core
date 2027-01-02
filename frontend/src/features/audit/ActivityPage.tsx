@@ -6,7 +6,6 @@ import {
   Select,
   SelectItem,
   Stack,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -18,12 +17,14 @@ import {
   TableToolbarSearch,
   Tile,
 } from '@carbon/react';
+import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { AuditActorType } from '../../api/generated/models';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { BatchFilter, type FilterCategory } from '../../app/BatchFilter';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { formatDateTime } from '../../app/dateTime';
 import { actionLabels, presentAction, presentActor, presentTarget, resourceLabels } from './presentation';
 import { activityQuery, type ActivityFilters } from './queries';
@@ -123,7 +124,7 @@ export function ActivityPage() {
 
   return (
     <PageShell title="Audit Log" width="wide" className="activity-page table-page">
-      <TableContainer>
+      <TableContainer className="list-table">
         <TableToolbar aria-label="Audit Log table toolbar">
           <TableToolbarContent>
             <TableToolbarSearch
@@ -147,7 +148,7 @@ export function ActivityPage() {
             />
           </TableToolbarContent>
         </TableToolbar>
-        {query.isPending && <InlineLoadingState label="Loading activity" />}
+        {query.isPending && <LoadingSkeleton kind="table" label="Loading activity" />}
         {query.isError && (
           <ErrorState
             title="Unable to load activity"
@@ -165,7 +166,7 @@ export function ActivityPage() {
           <Stack gap={4}>
             <DataTable rows={rows} headers={headers}>
               {({ rows: tableRows, headers: tableHeaders, getHeaderProps, getRowProps, getTableProps }) => (
-                <Table {...getTableProps()} tabIndex={0} aria-label="Audit Log">
+                <StickyHeadTable {...getTableProps()} tabIndex={0} aria-label="Audit Log">
                   <TableHead>
                     <TableRow>
                       {tableHeaders.map((header) => (
@@ -184,7 +185,7 @@ export function ActivityPage() {
                       </TableRow>
                     ))}
                   </TableBody>
-                </Table>
+                </StickyHeadTable>
               )}
             </DataTable>
             {query.hasNextPage && (

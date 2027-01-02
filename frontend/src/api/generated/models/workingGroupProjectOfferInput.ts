@@ -28,5 +28,6 @@ export interface WorkingGroupProjectOfferInput {
      * @maxLength 80
      */
   shop: string;
+  /** Per piece. */
   price: Money;
 }

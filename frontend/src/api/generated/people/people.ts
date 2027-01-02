@@ -30,6 +30,7 @@ import type {
   Person,
   PersonMakerspaceStatus,
   PersonPage,
+  PersonalBalance,
   ProfileImage,
   PutPersonProfileImageParams,
   UpdatePersonRequest,
@@ -399,12 +400,40 @@ export const getGetPersonMakerspaceStatusUrl = (personId: string,) => {
  * Requires the applicable `people.read.self` or `people.read.all`
  * permission. Upcoming Open Day assignments are omitted without
  * `open_days.read.assignments`; Lab Rules status is omitted without
- * `laborordnung.confirmations.read`.
+ * `laborordnung.confirmations.read`. The other fields are always present for the caller's own person; for
+ * somebody else `lastVisitOn` needs `attendance.read`, `staffing` needs `supervisor_dashboard.read`,
+ * `workingGroups` needs `working_groups.read` and `organizations` needs `organizations.read`.
  * @summary Get permission-filtered Makerspace status for one person
  */
 export const getPersonMakerspaceStatus = async (personId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PersonMakerspaceStatus> => {
 
   return apiFetch<PersonMakerspaceStatus>(getGetPersonMakerspaceStatusUrl(personId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getGetPersonBalanceUrl = (personId: string,) => {
+
+
+
+
+  return `/api/v1/people/${personId}/balance`
+}
+
+/**
+ * Requires `orders.read` and the applicable `people.read.self` or `people.read.all` permission. The same
+ * figures as the open balance on the person's own dashboard. For somebody else, `unbilledJobs` stays empty without
+ * `machine_jobs.read`; the totals still include those jobs.
+ * @summary Read what one person still has to pay
+ */
+export const getPersonBalance = async (personId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PersonalBalance> => {
+
+  return apiFetch<PersonalBalance>(getGetPersonBalanceUrl(personId),
   {
     ...options,
     method: 'GET'

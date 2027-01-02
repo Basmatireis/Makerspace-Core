@@ -19,12 +19,13 @@ import type {
   PricingGroup,
   Process,
   Role,
-  RolePricingGroup,
+  PricingMembers,
+  RoomAccessEntry,
   StaffingRules,
 } from '../../../api/generated/models';
 import { createdDemoId } from './ids';
 
-export type DemoPerson = { id: string; firstName: string; lastName: string };
+export type DemoPerson = { id: string; firstName: string; lastName: string; email?: string; checkedInAt?: string };
 
 /** All mutable state of one demo session; discarded when demo mode ends. */
 export type DemoStore = {
@@ -48,11 +49,13 @@ export type DemoStore = {
   orders: Order[];
   payments: OrderPayment[];
   pricingGroups: PricingGroup[];
-  rolePricingGroups: RolePricingGroup[];
+  pricingMembers: PricingMembers;
   period: OpenDayPeriod;
   openDays: OpenDay[];
   series: OpenDaySeries[];
   staffingRules: StaffingRules;
+  /** Room access recorded by hand, newest first. */
+  roomAccess: Array<RoomAccessEntry & { personId: string }>;
   guideProgress: GuideProgress[];
   /** Stored interface preferences of the demo account, so demo mode never writes to the real one. */
   accountPreferences: AccountPreference[];
@@ -105,6 +108,8 @@ export const personParty = (person: DemoPerson): BillingParty => ({
   displayName: personName(person),
   pricingGroup: null,
   pricingGroupAssignmentVersion: 0,
+  ...(person.email && { email: person.email }),
+  ...(person.checkedInAt && { checkedInAt: person.checkedInAt }),
 });
 
 export const organizationParty = (organization: Organization): BillingParty => ({

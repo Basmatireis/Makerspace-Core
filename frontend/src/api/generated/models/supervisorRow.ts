@@ -18,10 +18,11 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { Membership } from './membership';
 import type { OpenDayCompetency } from './openDayCompetency';
-import type { StaffingKind } from './staffingKind';
 import type { StaffingMinimumSource } from './staffingMinimumSource';
 import type { StaffingNextAssignment } from './staffingNextAssignment';
+import type { StaffingRoomAccess } from './staffingRoomAccess';
 import type { StaffingStatus } from './staffingStatus';
 import type { SupervisorRowLaborordnungState } from './supervisorRowLaborordnungState';
 import type { UUIDv7 } from './uUIDv7';
@@ -31,7 +32,7 @@ export interface SupervisorRow {
   personId: UUIDv7;
   personVersion: Version;
   name: string;
-  membership: StaffingKind;
+  membership: Membership;
   /** Names of the person's roles besides the system roles. */
   extraRoles: string[];
   /** Active competency categories the person's training records cover (trained or trainer), in category order. */
@@ -82,4 +83,7 @@ export interface SupervisorRow {
   /** The next open day the person is assigned to, in any semester. */
   nextAssignment: StaffingNextAssignment | null;
   memberSince: string;
+  /** Names of the person's working groups; empty without `working_groups.read`. */
+  workingGroups: string[];
+  roomAccess: StaffingRoomAccess;
 }

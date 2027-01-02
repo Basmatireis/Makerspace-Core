@@ -112,6 +112,39 @@ func IssueSignagePlayerTokenTx(ctx context.Context, tx pgx.Tx, deviceID uuid.UUI
 	return token, nil
 }
 
+// RenameSignagePlayerDeviceTx gives the device the new name of its display, which frees the old name for other
+// devices, and writes the audit event. A name that another device has answers 409 managed_device_name_taken.
+func RenameSignagePlayerDeviceTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	actor authorization.Principal,
+	deviceID uuid.UUID,
+	name string,
+	requestID *uuid.UUID,
+) error {
+	if _, err := manageddevicesdb.New(tx).RenameManagedDevice(
+		ctx,
+		manageddevicesdb.RenameManagedDeviceParams{ID: deviceID, Name: name},
+	); errors.Is(err, pgx.ErrNoRows) {
+		return apperror.NotFound
+	} else if err != nil {
+		return databaseError(err)
+	}
+	accountID := actor.AccountID
+	return audit.Write(
+		ctx,
+		tx,
+		audit.Event{
+			ActorAccountID: &accountID,
+			Action:         "managed_device.updated",
+			ResourceType:   "managed_device",
+			ResourceID:     &deviceID,
+			RequestID:      requestID,
+			ChangedFields:  []string{"name"},
+		},
+	)
+}
+
 // RevokeSignagePlayerDeviceTx revokes the device (idempotent) and writes the revocation audit event.
 func RevokeSignagePlayerDeviceTx(
 	ctx context.Context,

@@ -19,11 +19,16 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PublicWebsiteImage } from './publicWebsiteImage';
+import type { PublicWebsiteNoticeDescription } from './publicWebsiteNoticeDescription';
 import type { WebsiteText } from './websiteText';
 
+/**
+ * The one announcement the website shows now: a warning or critical one first, then the others, the events and the breaks. A break or an event announces itself a week before.
+ */
 export interface PublicWebsiteNotice {
   title: WebsiteText;
-  description: WebsiteText;
+  /** Empty when the title says it all. */
+  description: PublicWebsiteNoticeDescription;
   linkLabel: WebsiteText | null;
   /**
      * https URL, mailto address or a path of the website starting with a slash.
@@ -36,5 +41,9 @@ export interface PublicWebsiteNotice {
   /** Shown in place of the colour. */
   bannerImage: PublicWebsiteImage | null;
   startsAt: string;
-  endsAt: string;
+  /**
+     * Null while nobody has set an end.
+     * @nullable
+     */
+  endsAt: string | null;
 }

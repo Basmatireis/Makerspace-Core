@@ -327,8 +327,11 @@ func (s *Service) jobFromRow(
 		return MachineJob{}, err
 	}
 	machine := machineFromGet(machineRow)
-	// A job carries only whether its machine can be used; the free-text note stays with the machine endpoints.
+	// A job carries only whether its machine can be used; the free-text note, who looks after the machine and its papers
+	// stay with the machine endpoints, which need machines.read.
 	machine.Condition = MachineCondition{Status: machine.Condition.Status}
+	machine.WorkingGroupID, machine.WorkingGroupName = nil, ""
+	machine.SerialNumber, machine.InventoryNumber, machine.BoughtOn, machine.WarrantyUntil = nil, nil, nil, nil
 	if err = attachProcessMeasures(ctx, q, &machine); err != nil {
 		return MachineJob{}, err
 	}
@@ -463,7 +466,11 @@ func (s *Service) GetJob(ctx context.Context, p authorization.Principal, id uuid
 	if err := require(p, authorization.MachineJobsRead); err != nil {
 		return MachineJob{}, err
 	}
-	return s.loadJob(ctx, id)
+	job, err := s.loadJob(ctx, id)
+	if err != nil {
+		return MachineJob{}, err
+	}
+	return job, s.identifyParties(ctx, p, []*BillingParty{job.Customer}, []*Operator{job.Operator})
 }
 
 func (s *Service) loadJob(ctx context.Context, id uuid.UUID) (MachineJob, error) {

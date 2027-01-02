@@ -294,15 +294,28 @@
   padding: calc(var(--u) * 6);
   gap: calc(var(--u) * 2);
 }
-/* Notices of notification rules lie over the scene on the stage (grid pixels, --u of the stage). */
-.sg-rule-notices {
+/* Notices of notification rules and announcements the scene has no place for lie over it (grid pixels, --u of the stage). */
+.sg-over {
   position: absolute;
-  inset-block-start: 0;
   inset-inline: 0;
   z-index: 5;
   display: flex;
   flex-direction: column;
   line-height: 1.15;
+}
+.sg-over--full {
+  inset-block: 0;
+  z-index: 4;
+  text-align: center;
+}
+.sg-over--top {
+  inset-block-start: 0;
+}
+.sg-over--cards {
+  inset-block-end: calc(var(--u) * 4);
+  gap: calc(var(--u) * 1);
+  inline-size: 70%;
+  margin-inline: auto;
 }
 .sg-block__in > .sg-ann-list--card,
 .sg-block--announcement .sg-block__in > .sg-text {

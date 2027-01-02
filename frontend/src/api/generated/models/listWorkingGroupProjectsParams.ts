@@ -23,5 +23,6 @@ import type { WorkingGroupProjectStatus } from './workingGroupProjectStatus';
 
 export type ListWorkingGroupProjectsParams = {
   groupId?: UUIDv7;
+  eventId?: UUIDv7;
   status?: WorkingGroupProjectStatus;
 };

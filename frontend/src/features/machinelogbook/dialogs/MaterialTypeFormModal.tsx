@@ -19,11 +19,11 @@ import { typeNounLower } from '../components/inventoryShared';
 import { dimensionNames, dimensionOrder, unitNames, unitsOfDimension } from '../units';
 import { materialTypesQuery } from '../inventoryQueries';
 import { machineLogbookKeys, processesQuery } from '../queries';
-import { VariantRatesEditor } from './VariantRatesEditor';
 import { VariantsEditor } from './VariantsEditor';
 import { useCan } from '../shared/useCan';
 import { useNotify } from '../shared/toasts';
 import { useLatestCallback } from '../../../app/useLatestCallback';
+import { useTypeOnWebsite } from '../../website/inventory';
 
 type Values = {
   name: string;
@@ -97,9 +97,12 @@ export function MaterialTypeFormModal({
   // A type in use keeps its dimension; an unused one may take any unit.
   const unitChoices = inUse && materialType ? [materialType.dimension] : dimensionOrder;
 
+  const website = useTypeOnWebsite(open ? materialType?.id : undefined);
   const save = useMutation({
-    mutationFn: (values: Values) =>
-      materialType
+    mutationFn: async (values: Values) => {
+      // First, because it can be repeated when saving the type fails.
+      await website.save();
+      return materialType
         ? updateMaterialType(materialType.id, {
             name: values.name.trim(),
             ...(values.code.trim() ? { code: values.code.trim().toUpperCase() } : {}),
@@ -117,7 +120,8 @@ export function MaterialTypeFormModal({
             machineUse: values.kind === 'filament' || values.machineUse,
             unit: values.kind === 'filament' ? 'g' : values.unit,
             ...(kind === 'consumable' && processesList.isSuccess ? { processIds: values.processIds } : {}),
-          }),
+          });
+    },
     onSuccess: async (saved) => {
       await client.invalidateQueries({ queryKey: machineLogbookKeys.all });
       notify({
@@ -160,7 +164,7 @@ export function MaterialTypeFormModal({
   return (
     <Modal
       open={open}
-      size={liveType && liveType.kind !== 'part' && liveType.machineUse && can('pricing.read') ? 'lg' : 'md'}
+      size={liveType && can('pricing.read') ? 'lg' : 'md'}
       modalHeading={materialType ? `Edit ${noun}` : `Add ${noun}`}
       primaryButtonText={pending ? 'Saving…' : materialType ? `Save ${noun}` : `Add ${noun}`}
       secondaryButtonText={materialType && onDelete ? 'Delete' : 'Cancel'}
@@ -193,7 +197,7 @@ export function MaterialTypeFormModal({
             autoComplete="off"
             helperText={
               kind === 'part'
-                ? 'For example Fasteners, Bike or Electronics.'
+                ? 'For example Fasteners, Bike or Electronics. A category can have a price that its articles share.'
                 : kind === 'filament'
                   ? 'For example PLA, PETG or TPU 95A. Prices are set per material type.'
                   : 'For example Acrylic, Vinyl foil or Embroidery thread. Prices are set per material type.'
@@ -317,7 +321,7 @@ export function MaterialTypeFormModal({
           {!materialType && kind !== 'part' && (
             <p className="mj-secondary">Variants such as Basic or Matte can be added after the type is saved.</p>
           )}
-          {liveType && liveType.kind !== 'part' && liveType.machineUse && <VariantRatesEditor type={liveType} />}
+          {website.fields}
           {failure && (
             <InlineNotification
               kind="error"

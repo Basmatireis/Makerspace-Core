@@ -192,7 +192,7 @@ WITH candidates AS (
     delivery_attempts = delivery_attempts + 1
   FROM candidates c WHERE si.id = c.id RETURNING si.*
 )
-SELECT claimed.*, sv.title, s.name AS survey_name
+SELECT claimed.*, sv.title, s.name AS survey_name, s.anonymous
 FROM claimed
 JOIN survey_versions sv ON sv.id = claimed.survey_version_id
 JOIN surveys s ON s.id = sv.survey_id

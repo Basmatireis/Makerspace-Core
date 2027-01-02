@@ -21,7 +21,5 @@
 import type { WebsiteText } from './websiteText';
 
 export interface WebsiteMaterialArticleRequest {
-  /** @nullable */
-  shown: boolean | null;
   publicName: WebsiteText | null;
 }

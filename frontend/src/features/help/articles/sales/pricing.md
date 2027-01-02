@@ -1,26 +1,29 @@
-Prices are not the same for everyone. They depend on who the customer is, and **Pricing** is where you see and set the rules.
+Everything has one **normal price**. Some people pay another one, for example members. You set both in **Inventory**, next to the thing they belong to.
 
-## Pricing groups
+## Where prices are set
 
-A **pricing group** is a set of rates, for example for members or for external customers. A rate says what a machine process costs per hour, or what a material costs per unit. When a job is priced, Core takes the rates of the customer's group.
+- **Articles and materials**: select an article in Inventory and open the tab **Price**. An article shares the price of its category, such as PLA. It can also have a price of its own.
+- **Categories**: a category, or a variant such as PLA Silk, has a price for all its articles.
+- **Machine time**: under **Machine setup**, tab **Processes**. A process costs a price per hour, and some also per block.
 
-One group is the **default**. It applies when nothing else decides.
+A warning sign in the list shows articles without a price and articles that cost less than you paid for them.
 
-## Who gets which group
+## Price groups
 
-- **Role mapping** decides which group each role gets. A person pays the rates of their role.
-- An **Organization** can have its own group. It wins over the roles of its members. You change it on the organization's page; the Organizations tab shows the current state.
+A **price group** is for people who pay something else than the normal price. It only stores what differs. Where a group has no price, its members pay the normal one.
 
-If a job has no price, the group probably has no rate for that machine process or material. The **Groups & rates** tab shows a red number for gaps like this, so you can fill them in.
+The tab **Price groups** in Inventory shows who belongs to which group:
 
-You need the pricing permission to see this page and the permission to manage pricing to change rates.
+- **Roles**: a person pays as their role does. With several roles the first matching group in the list counts, so its order matters.
+- **Kinds of organization**: all organizations of a kind pay the same.
+- **Exceptions**: a single organization can have another group than its kind.
 
-## Price lookup
+You need the permission to view prices to see this and the permission to manage them to change anything.
 
-**Price lookup** answers "what would this cost?". Choose a machine or a material and enter hours or a quantity. Core shows the price in every group side by side. Nothing is saved.
+## Discounts and other changes
 
-## Where prices show up
+A job shows what it costs by the price list. What the customer pays is decided on the **order**: change the price of one item or of the whole order there, as a percentage, an amount or a fixed price. Every change needs a reason. You can also choose there which price group the customer pays as.
 
-A finished job is priced from the customer's group. The price becomes part of an order when you add the job to it. After the order is finalized the price is frozen. Changing a rate later never changes an order that is already final.
+On a job you can only enter a price when the price list has none.
 
-Take the _Sales & payments tour_ to see the Pricing page in the app.
+After the order is finalized, its prices are frozen. Changing a price later never changes an order that is already final.

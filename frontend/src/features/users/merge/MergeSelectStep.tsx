@@ -1,13 +1,14 @@
-import { useState } from 'react';
-import { Button, ComboBox, InlineLoading, RadioButton, Stack, Tag } from '@carbon/react';
+import { Button, RadioButton, Stack, Tag } from '@carbon/react';
 import { Close } from '@carbon/icons-react';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import type { Person } from '../../../api/generated/models';
-import { listPeople } from '../../../api/generated/people/people';
-import { useDebouncedValue } from '../../events/useDebouncedValue';
-import { peopleKeys } from '../queries';
+import { PersonPicker } from '../PersonPicker';
+import { peopleKeys, peopleSource } from '../queries';
 import { MAX_MERGE_PEOPLE } from './mergeFields';
 import { PersonAvatar } from '../PersonAvatar';
+
+// Two records of one person are merged; whether they are here says nothing about that.
+const mergeSource = { ...peopleSource, withoutPresent: true };
 
 const personName = (person: Person) => `${person.firstName} ${person.lastName}`;
 
@@ -26,16 +27,7 @@ export function MergeSelectStep({
   onTarget: (personId: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState('');
-  const debounced = useDebouncedValue(search.trim());
-  const found = useQuery({
-    queryKey: [...peopleKeys.lists(), 'merge-search', debounced],
-    queryFn: ({ signal }) => listPeople({ search: debounced, pageSize: 10 }, { signal }),
-    enabled: debounced.length >= 2,
-    placeholderData: keepPreviousData,
-  });
   const selected = new Set(people.map((person) => person.id));
-  const candidates = (found.data?.items ?? []).filter((person) => !selected.has(person.id));
   const full = people.length >= MAX_MERGE_PEOPLE;
 
   return (
@@ -52,8 +44,8 @@ export function MergeSelectStep({
               onChange={() => onTarget(person.id)}
             />
             <PersonAvatar
-              firstName={person.firstName}
-              lastName={person.lastName}
+              personId={person.id}
+              name={personName(person)}
               profileImage={person.profileImage}
               size="sm"
               decorative
@@ -71,26 +63,23 @@ export function MergeSelectStep({
         ))}
       </fieldset>
       <div className="people-merge__search">
-        <ComboBox<Person>
+        <PersonPicker
           id="merge-add-person"
           titleText="Add a person"
-          helperText={full ? `At most ${MAX_MERGE_PEOPLE} people can be merged at once.` : 'Search by name or email.'}
-          placeholder="Search people"
+          helperText={full ? `At most ${MAX_MERGE_PEOPLE} people can be merged at once.` : undefined}
+          placeholder="Search by name or e-mail"
           disabled={full}
-          items={candidates}
-          itemToString={(person) => (person ? `${personName(person)}${person.email ? ` (${person.email})` : ''}` : '')}
-          selectedItem={null}
-          // The server filters, so the list is not narrowed again here.
-          shouldFilterItem={() => true}
-          onInputChange={setSearch}
-          onChange={({ selectedItem }) => {
-            if (!selectedItem) return;
-            queryClient.setQueryData(peopleKeys.detail(selectedItem.id), selectedItem);
-            onAdd(selectedItem);
-            setSearch('');
+          source={mergeSource}
+          accepts={(person) => !selected.has(person.id)}
+          clearOnPick
+          value={null}
+          onChange={(picked) => {
+            if (!picked) return;
+            const { person } = picked;
+            queryClient.setQueryData(peopleKeys.detail(person.id), person);
+            onAdd(person);
           }}
         />
-        {found.isFetching && <InlineLoading description="Searching" />}
       </div>
     </Stack>
   );

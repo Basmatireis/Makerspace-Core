@@ -4,6 +4,7 @@ import { WithPublicFooter } from '../features/branding/PublicFooter';
 import { PermissionRoute, ProtectedRoute, useCurrentUser } from '../features/auth/auth';
 import { canAccessSettings } from '../features/auth/permissions';
 import { AppShell } from './AppShell';
+import { AppStart } from './AppStart';
 import { ColorSchemeRoot } from './colorScheme';
 import { NotFoundPage } from './NotFoundPage';
 import { FullPageLoading } from './PageState';
@@ -37,8 +38,9 @@ import {
   LegalPage,
   LocalServicesPage,
   ConfigurationTransferPage,
-  MachineDetailPage,
   MachineLogbookLayout,
+  MachinePage,
+  MachineSetupPage,
   MachinesPage,
   MailSettingsPage,
   CategoryRetentionPage,
@@ -53,20 +55,20 @@ import {
   OrdersPage,
   OrganizationDetailPage,
   OrganizationsPage,
+  OpenNotificationPage,
   PrintPage,
   PaymentDetailPage,
   PaymentsPage,
-  PricingPage,
   ProfilePage,
   PublicEventPage,
   NotificationCenterPage,
   NotificationSettingsPage,
-  MyNotificationsPage,
   SubscriptionPage,
   PublicSurveyPage,
   PhoneUploadPage,
   ReceiptPage,
   ResetPasswordPage,
+  SignInLinkPage,
   RolesPage,
   RecycleBinPage,
   RunDetailPage,
@@ -74,26 +76,18 @@ import {
   WorkingGroupsPage,
   WorkingGroupTasksPage,
   ProjectPage,
-  ProjectsPage,
-  PurchasesPage,
+  SpendingPage,
   BudgetPage,
   WorkingGroupsSettingsPage,
   SettingsPage,
   SingleSignOnPage,
   DevicesSessionsPage,
-  SignageAnnouncementsPage,
-  SignageContentPage,
   SignageDisplayDetailPage,
   SignageGroupDetailPage,
-  SignageDisplaysPage,
-  SignageMediaPage,
+  SignagePage,
+  MediaPage,
   SignageSceneEditorPage,
   WebsiteConnectionPage,
-  WebsiteDeviceEditorPage,
-  WebsiteDevicesPage,
-  WebsiteImagesPage,
-  WebsiteMaterialPage,
-  WebsiteNoticesPage,
   WebsitePostEditorPage,
   WebsitePostsPage,
   StatisticsPage,
@@ -103,15 +97,16 @@ import {
   UserDetailPage,
   UsersPage,
   VisitorKioskPage,
-  MessagesPage,
+  AnnouncementsPage,
   PeopleMergePage,
 } from './routes';
+import { ANNOUNCEMENT_PERMISSIONS } from '../features/announcements/permissions';
 import { IdRedirect, LegacyRedirect, OpenDayScheduleRedirect } from './routeRedirects';
 
 function ProtectedApp() {
   return (
     <ColorSchemeRoot>
-      <ProtectedRoute>
+      <ProtectedRoute starting={<AppStart step="Checking your session" />}>
         <AppShell />
       </ProtectedRoute>
     </ColorSchemeRoot>
@@ -141,6 +136,14 @@ export function App() {
             element={
               <ColorSchemeRoot>
                 <ResetPasswordPage />
+              </ColorSchemeRoot>
+            }
+          />
+          <Route
+            path="/sign-in-link"
+            element={
+              <ColorSchemeRoot>
+                <SignInLinkPage />
               </ColorSchemeRoot>
             }
           />
@@ -226,6 +229,17 @@ export function App() {
               </ColorSchemeRoot>
             }
           />
+          {/* Where a tapped push notification arrives. */}
+          <Route
+            path="/open-notification"
+            element={
+              <ColorSchemeRoot>
+                <ProtectedRoute>
+                  <OpenNotificationPage />
+                </ProtectedRoute>
+              </ColorSchemeRoot>
+            }
+          />
           {/* Linked from every mail. The only page a restricted session (a visitor with a mailed code) may open. */}
           <Route
             path="/notification-settings"
@@ -243,7 +257,7 @@ export function App() {
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="profile" element={<ProfilePage />} />
-            <Route path="profile/notifications" element={<MyNotificationsPage />} />
+            <Route path="profile/notifications" element={<Navigate to="/profile?tab=notifications" replace />} />
             <Route path="profile/notifications/subscriptions/new" element={<SubscriptionPage />} />
             <Route path="profile/notifications/subscriptions/:subscriptionId" element={<SubscriptionPage />} />
             <Route
@@ -335,14 +349,14 @@ export function App() {
                 path="machines/:machineId"
                 element={
                   <PermissionRoute allOf={['machines.read']}>
-                    <MachineDetailPage />
+                    <MachinePage />
                   </PermissionRoute>
                 }
               />
               <Route
                 path="inventory"
                 element={
-                  <PermissionRoute allOf={['inventory.read']}>
+                  <PermissionRoute anyOf={['inventory.read', 'pricing.read']}>
                     <InventoryPage />
                   </PermissionRoute>
                 }
@@ -388,11 +402,7 @@ export function App() {
               <Route path="spools/:spoolId" element={<IdRedirect param="spoolId" to={machineLogbookPaths.spool} />} />
               <Route
                 path="machines/:machineId/printer"
-                element={
-                  <PermissionRoute allOf={['machines.read']}>
-                    <MachineDetailPage section="printer" />
-                  </PermissionRoute>
-                }
+                element={<IdRedirect param="machineId" to={machineLogbookPaths.machine} />}
               />
             </Route>
             <Route path="supervisors" element={<LegacyRedirect from="/supervisors" to="/people/staffing" />} />
@@ -461,56 +471,10 @@ export function App() {
                 </PermissionRoute>
               }
             />
+            <Route path="website/notices" element={<Navigate to="/announcements" replace />} />
+            <Route path="website/connection" element={<Navigate to="/settings/website" replace />} />
             <Route
-              path="website/notices"
-              element={
-                <PermissionRoute allOf={['website.read']}>
-                  <WebsiteNoticesPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="website/material"
-              element={
-                <PermissionRoute allOf={['website.read']}>
-                  <WebsiteMaterialPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="website/devices"
-              element={
-                <PermissionRoute allOf={['website.read']}>
-                  <WebsiteDevicesPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="website/devices/new"
-              element={
-                <PermissionRoute allOf={['website.manage']}>
-                  <WebsiteDeviceEditorPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="website/devices/:deviceId"
-              element={
-                <PermissionRoute allOf={['website.read']}>
-                  <WebsiteDeviceEditorPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="website/images"
-              element={
-                <PermissionRoute allOf={['website.read']}>
-                  <WebsiteImagesPage />
-                </PermissionRoute>
-              }
-            />
-            <Route
-              path="website/connection"
+              path="settings/website"
               element={
                 <PermissionRoute allOf={['website.connection.manage']}>
                   <WebsiteConnectionPage />
@@ -521,7 +485,7 @@ export function App() {
               path="signage"
               element={
                 <PermissionRoute allOf={['signage.read']}>
-                  <SignageDisplaysPage />
+                  <SignagePage tab="displays" />
                 </PermissionRoute>
               }
             />
@@ -541,19 +505,12 @@ export function App() {
                 </PermissionRoute>
               }
             />
-            <Route
-              path="signage/announcements"
-              element={
-                <PermissionRoute anyOf={['signage.read', 'signage.override']}>
-                  <SignageAnnouncementsPage />
-                </PermissionRoute>
-              }
-            />
+            <Route path="signage/announcements" element={<Navigate to="/announcements" replace />} />
             <Route
               path="signage/content"
               element={
                 <PermissionRoute allOf={['signage.read']}>
-                  <SignageContentPage />
+                  <SignagePage tab="screens" />
                 </PermissionRoute>
               }
             />
@@ -568,8 +525,8 @@ export function App() {
             <Route
               path="signage/media"
               element={
-                <PermissionRoute allOf={['signage.read']}>
-                  <SignageMediaPage />
+                <PermissionRoute anyOf={['signage.read', 'website.read']}>
+                  <MediaPage />
                 </PermissionRoute>
               }
             />
@@ -604,6 +561,14 @@ export function App() {
             />
             <Route path="settings/open-days" element={<Navigate to="/people/staffing?tab=rules" replace />} />
             <Route
+              path="settings/machines"
+              element={
+                <PermissionRoute allOf={['machines.read', 'machines.manage']}>
+                  <MachineSetupPage />
+                </PermissionRoute>
+              }
+            />
+            <Route
               path="settings/trainings"
               element={
                 <PermissionRoute allOf={['trainings.manage']}>
@@ -628,21 +593,21 @@ export function App() {
               }
             />
             <Route
-              path="working-groups/purchases"
+              path="working-groups/spending"
               element={
                 <PermissionRoute allOf={['working_groups.read']}>
-                  <PurchasesPage />
+                  <SpendingPage />
                 </PermissionRoute>
               }
             />
-            <Route
-              path="working-groups/projects"
-              element={
-                <PermissionRoute allOf={['working_groups.read']}>
-                  <ProjectsPage />
-                </PermissionRoute>
-              }
-            />
+            {/* Projects and purchases were two pages; links in notifications and bookmarks still open them. */}
+            {['purchases', 'projects'].map((page) => (
+              <Route
+                key={page}
+                path={`working-groups/${page}`}
+                element={<LegacyRedirect from={`/working-groups/${page}`} to="/working-groups/spending" />}
+              />
+            ))}
             <Route
               path="working-groups/projects/:projectId"
               element={
@@ -773,7 +738,10 @@ export function App() {
                 </PermissionRoute>
               }
             />
-            <Route path="settings/machine-logbook" element={<Navigate to="/pricing" replace />} />
+            <Route
+              path="settings/machine-logbook"
+              element={<Navigate to={machineLogbookPaths.inventory('groups')} replace />}
+            />
             <Route
               path="people"
               element={
@@ -832,14 +800,7 @@ export function App() {
                   </PermissionRoute>
                 }
               />
-              <Route
-                path="pricing"
-                element={
-                  <PermissionRoute allOf={['pricing.read']}>
-                    <PricingPage />
-                  </PermissionRoute>
-                }
-              />
+              <Route path="pricing" element={<Navigate to={machineLogbookPaths.inventory('groups')} replace />} />
               <Route
                 path="organizations"
                 element={
@@ -866,13 +827,14 @@ export function App() {
               }
             />
             <Route
-              path="notifications/messages"
+              path="announcements"
               element={
-                <PermissionRoute allOf={['notifications.send']}>
-                  <MessagesPage />
+                <PermissionRoute anyOf={ANNOUNCEMENT_PERMISSIONS}>
+                  <AnnouncementsPage />
                 </PermissionRoute>
               }
             />
+            <Route path="notifications/messages" element={<Navigate to="/announcements" replace />} />
             <Route
               path="people/new"
               element={

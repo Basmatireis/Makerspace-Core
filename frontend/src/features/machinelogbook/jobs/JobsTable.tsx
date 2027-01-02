@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { TableRowsSkeleton } from '../../../app/LoadingSkeleton';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import {
   Button,
   DataTable,
   IconButton,
   Link as CarbonLink,
-  Pagination,
-  Table,
   TableBody,
   TableCell,
   TableContainer,
@@ -16,6 +15,8 @@ import {
   TableToolbarContent,
   TableToolbarSearch,
 } from '@carbon/react';
+import { ListPagination } from '../../../app/components/ListPagination';
+import { StickyHeadTable } from '../../../app/components/StickyHeadTable';
 import { Add, Filter } from '@carbon/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
@@ -29,20 +30,15 @@ import type {
   WorkItemSource,
 } from '../../../api/generated/models';
 import { AttentionFlag, attentionColumnClassName } from '../../../app/components/AttentionFlag';
-import { FuzzyComboBox, FuzzySelectField } from '../../../app/components/FuzzyComboBox';
+import { FuzzySelectField } from '../../../app/components/FuzzyComboBox';
 import { useListPanelLayout } from '../../../app/components/ListWithPanel';
 import { formatDate, formatTime } from '../../../app/dateTime';
 import { EmptyState } from '../../../app/PageState';
 import { useCurrentUser } from '../../auth/auth';
 import { canLookupJobParties } from '../../auth/permissions';
+import { PersonPicker } from '../../users/PersonPicker';
 import { JobFormModal } from '../dialogs/JobFormModal';
-import {
-  billingPartySearchQuery,
-  machinesQuery,
-  operatorSearchQuery,
-  processesQuery,
-  workItemsQuery,
-} from '../queries';
+import { billingPartySource, machinesQuery, operatorSource, processesQuery, workItemsQuery } from '../queries';
 import { useServerTableState } from '../shared/DirectoryTable';
 import { machineLogbookPaths } from '../shared/paths';
 import { workItemName } from '../shared/status';
@@ -85,7 +81,12 @@ const SORT_KEYS: Record<string, ListMachineLogbookWorkItemsSort> = {
   recipient: 'customer',
   started: 'startedAt',
 };
-const PAGE_SIZES = [10, 25, 50];
+const columnClassName = (key: string) => {
+  if (key === 'attention') return attentionColumnClassName;
+  if (key === 'job') return 'list-main';
+  return ['machine', 'recipient', 'billing'].includes(key) ? 'mj-hide-narrow list-side' : undefined;
+};
+const NO_JOBS: WorkItem[] = [];
 const WORK_REFRESH_MS = 10_000;
 const FILTER_KEYS = ['status', 'outcome', 'machine', 'process', 'source', 'billing', 'customer', 'operator'] as const;
 
@@ -94,10 +95,10 @@ function StartedCell({ item }: { item: WorkItem }) {
   if (phase === 'planned') return <span className="mj-secondary">Planned</span>;
   return (
     <div className="mj-cell-stack">
-      <span>
-        {formatDate(item.startedAt)} {formatTime(item.startedAt)}
+      <span>{formatDate(item.startedAt)}</span>
+      <span className="mj-secondary">
+        {formatTime(item.startedAt)} · {spanText(item.startedAt, item.endsAt, phase === 'running')}
       </span>
-      <span className="mj-secondary">{spanText(item.startedAt, item.endsAt, phase === 'running')}</span>
     </div>
   );
 }
@@ -108,11 +109,14 @@ function JobsFilterRow({
   value,
   set,
   machineColumn,
+  listed,
 }: {
   prefix: string;
   value: (key: string) => string;
   set: (key: string, id: string | null) => void;
   machineColumn: boolean;
+  /** The jobs in the table, which name the people of a filter opened by its link. */
+  listed: readonly WorkItem[];
 }) {
   const can = useCan();
   const currentUser = useCurrentUser();
@@ -122,18 +126,6 @@ function JobsFilterRow({
     enabled: machineColumn && can('machines.read'),
   });
   const processes = useQuery({ ...processesQuery(), enabled: machineColumn && can('machines.read') });
-  const [customerSearch, setCustomerSearch] = useState('');
-  const [operatorSearch, setOperatorSearch] = useState('');
-  const parties = useQuery({
-    ...billingPartySearchQuery(customerSearch),
-    enabled: canLookup,
-    placeholderData: keepPreviousData,
-  });
-  const operators = useQuery({
-    ...operatorSearchQuery(operatorSearch),
-    enabled: canLookup,
-    placeholderData: keepPreviousData,
-  });
   const id = (key: string) => `${prefix || 'jobs'}-filter-${key}`;
   const select = (key: string, label: string, options: { id: string; label: string }[], placeholder: string) => (
     <FuzzySelectField
@@ -149,8 +141,28 @@ function JobsFilterRow({
   );
   const customerId = value('customer');
   const operatorId = value('operator');
-  const partyItems = parties.data?.items ?? [];
-  const operatorItems = operators.data?.items ?? [];
+  const chosenCustomer = useMemo(
+    () =>
+      customerId
+        ? (listed.map((item) => item.customer).find((item) => item?.id === customerId) ?? {
+            kind: 'person' as const,
+            id: customerId,
+            displayName: 'Selected recipient',
+            pricingGroupAssignmentVersion: 0,
+          })
+        : null,
+    [customerId, listed],
+  );
+  const chosenOperator = useMemo(
+    () =>
+      operatorId
+        ? (listed.map((item) => item.operator).find((item) => item?.personId === operatorId) ?? {
+            personId: operatorId,
+            displayName: 'Selected operator',
+          })
+        : null,
+    [operatorId, listed],
+  );
   return (
     <div className="jobs-filters" role="group" aria-label="Filters">
       {select('status', 'Status', statusFilterOptions, 'Any status')}
@@ -176,45 +188,25 @@ function JobsFilterRow({
       {select('source', 'Runs', sourceFilterOptions, 'Any runs')}
       {select('billing', 'Billing', billingFilterOptions, 'Any billing')}
       {canLookup && (
-        <FuzzyComboBox<BillingParty>
+        <PersonPicker<BillingParty>
           id={id('customer')}
           titleText="Recipient"
           placeholder="Any recipient"
           size="md"
-          items={partyItems}
-          itemToString={(item) => item?.displayName ?? ''}
-          selectedItem={
-            customerId
-              ? (partyItems.find((party) => party.id === customerId) ?? {
-                  kind: 'person',
-                  id: customerId,
-                  displayName: 'Selected recipient',
-                  pricingGroupAssignmentVersion: 0,
-                })
-              : null
-          }
-          onInputChange={setCustomerSearch}
-          onChange={({ selectedItem }) => set('customer', selectedItem?.id ?? null)}
+          source={billingPartySource}
+          value={chosenCustomer}
+          onChange={(item) => set('customer', item?.id ?? null)}
         />
       )}
       {canLookup && (
-        <FuzzyComboBox<Operator>
+        <PersonPicker<Operator>
           id={id('operator')}
           titleText="Operator"
           placeholder="Any operator"
           size="md"
-          items={operatorItems}
-          itemToString={(item) => item?.displayName ?? ''}
-          selectedItem={
-            operatorId
-              ? (operatorItems.find((item) => item.personId === operatorId) ?? {
-                  personId: operatorId,
-                  displayName: 'Selected operator',
-                })
-              : null
-          }
-          onInputChange={setOperatorSearch}
-          onChange={({ selectedItem }) => set('operator', selectedItem?.personId ?? null)}
+          source={operatorSource}
+          value={chosenOperator}
+          onChange={(item) => set('operator', item?.personId ?? null)}
         />
       )}
     </div>
@@ -237,7 +229,7 @@ export function JobsTable({
   const can = useCan();
   const navigate = useNavigate();
   const panelFits = useListPanelLayout();
-  const table = useServerTableState(urlPrefix, { key: 'started', direction: 'DESC' }, PAGE_SIZES, 25);
+  const table = useServerTableState(urlPrefix, { key: 'started', direction: 'DESC' });
   const { url } = table;
   const [filtersOpen, setFiltersOpen] = useState(() => FILTER_KEYS.some((key) => url.get(key)));
   const [jobOpen, setJobOpen] = useState(false);
@@ -283,6 +275,7 @@ export function JobsTable({
     // Runs reported by connectors appear without a reload.
     refetchInterval: WORK_REFRESH_MS,
   });
+  const loading = query.isPending && !impossible;
   const rows = impossible ? [] : (query.data?.items ?? []);
   const total = impossible ? 0 : (query.data?.total ?? 0);
   const activeFilters = FILTER_KEYS.filter((key) => url.get(key)).length;
@@ -296,8 +289,8 @@ export function JobsTable({
       );
   };
   const headers = [
-    ...(machineColumn ? [{ key: 'machine', header: 'Machine' }] : []),
     { key: 'job', header: 'Job' },
+    ...(machineColumn ? [{ key: 'machine', header: 'Machine' }] : []),
     { key: 'recipient', header: 'Recipient' },
     { key: 'started', header: 'Started' },
     { key: 'billing', header: 'Billing' },
@@ -320,7 +313,7 @@ export function JobsTable({
       <UnassignedRunsStrip machineId={machineId} selected={selected} onOpen={open} canDelete={canDelete} />
       <DataTable rows={rows.map((row) => ({ id: row.id }))} headers={headers} size="lg">
         {({ rows: tableRows, headers: tableHeaders, getTableProps, getRowProps }) => (
-          <TableContainer className="mj-table-container jobs-table">
+          <TableContainer className="mj-table-container list-table jobs-table">
             <TableToolbar aria-label="Jobs table toolbar" data-guide="workshop-jobs-toolbar">
               <TableToolbarContent>
                 <TableToolbarSearch
@@ -374,6 +367,7 @@ export function JobsTable({
                   machineColumn={machineColumn && !machineId}
                   value={(key) => url.get(key)}
                   set={(key, id) => url.set({ [key]: id })}
+                  listed={query.data?.items ?? NO_JOBS}
                 />
                 {activeFilters > 0 && (
                   <Button kind="ghost" size="md" onClick={() => url.clear([...FILTER_KEYS])}>
@@ -382,16 +376,11 @@ export function JobsTable({
                 )}
               </div>
             )}
-            <Table {...getTableProps()} aria-label="Jobs">
+            <StickyHeadTable {...getTableProps()} aria-label="Jobs">
               <TableHead>
                 <TableRow>
                   {tableHeaders.map((header) => {
-                    const className =
-                      header.key === 'attention'
-                        ? attentionColumnClassName
-                        : header.key === 'machine' || header.key === 'recipient' || header.key === 'billing'
-                          ? 'mj-hide-narrow'
-                          : undefined;
+                    const className = columnClassName(header.key);
                     if (header.key === 'attention')
                       return (
                         <TableHeader key={header.key} className={className}>
@@ -418,6 +407,7 @@ export function JobsTable({
                 </TableRow>
               </TableHead>
               <TableBody>
+                {loading && <TableRowsSkeleton columns={headers.map((header) => columnClassName(header.key))} />}
                 {tableRows.map((tableRow) => {
                   const item = rows.find((row) => row.id === tableRow.id);
                   if (!item) return null;
@@ -436,19 +426,19 @@ export function JobsTable({
                           open({ kind: 'job', id: item.id });
                       }}
                     >
-                      {machineColumn && <TableCell className="mj-hide-narrow">{item.machineName}</TableCell>}
-                      <TableCell>
+                      <TableCell className="list-main list-name">
                         <div className="mj-cell-stack">
                           <CarbonLink as={Link} to={machineLogbookPaths.job(item.id)}>
                             {workItemName(item)}
                           </CarbonLink>
                           <span className="mj-secondary">
-                            {item.displayId}
+                            {workItemName(item) !== item.displayId && item.displayId}
                             {machineColumn && <span className="mj-show-narrow"> · {item.machineName}</span>}
                           </span>
                         </div>
                       </TableCell>
-                      <TableCell className="mj-hide-narrow">
+                      {machineColumn && <TableCell className="mj-hide-narrow list-side">{item.machineName}</TableCell>}
+                      <TableCell className="mj-hide-narrow list-side">
                         <div className="mj-cell-stack">
                           <span>{item.customer?.displayName ?? '—'}</span>
                           {item.operator && <span className="mj-secondary">{item.operator.displayName}</span>}
@@ -467,7 +457,7 @@ export function JobsTable({
                   );
                 })}
               </TableBody>
-            </Table>
+            </StickyHeadTable>
             {query.isError && (
               <EmptyState title="Jobs could not be loaded" description="Reload the page to try again." />
             )}
@@ -497,11 +487,12 @@ export function JobsTable({
                   }
                 />
               ))}
-            <Pagination
+            <ListPagination
               page={table.page}
               pageSize={table.pageSize}
-              pageSizes={PAGE_SIZES}
               totalItems={total}
+              // Nothing is counted yet, which is not the same as no jobs.
+              itemRangeText={(min, max, all) => (loading ? '' : `${min}–${max} of ${all} items`)}
               onChange={({ page, pageSize }) => url.set({ page: String(page), pageSize: String(pageSize) })}
             />
           </TableContainer>

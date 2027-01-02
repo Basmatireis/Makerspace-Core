@@ -15,9 +15,10 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Pricing: groups by name; their active rules by kind and target (process or material type by name, and the
-// measure); the role mapping by role name, pointing at a group by name. Groups and rules have no delete path: an
-// overwrite deactivates groups and rules missing from the file.
+// Pricing: groups by name, listed in the order they are checked; their active rules by kind and target (process or
+// material type by name, and the measure); the roles and kinds of organization in them. An overwrite deactivates groups
+// and rules missing from the file instead of deleting them. Files of releases before the normal prices (migration
+// 00199) list the groups by name and give each role a priority, from which the order is derived.
 
 type pricingRuleEntry struct {
 	Kind         string  `json:"kind"`
@@ -41,12 +42,20 @@ type pricingGroupEntry struct {
 type rolePricingEntry struct {
 	Role         string `json:"role"`
 	PricingGroup string `json:"pricingGroup"`
-	Priority     int32  `json:"priority"`
+	// Priority is read from older files only.
+	Priority *int32 `json:"priority,omitempty"`
+}
+
+type kindPricingEntry struct {
+	OrganizationKind string `json:"organizationKind"`
+	PricingGroup     string `json:"pricingGroup"`
 }
 
 type pricingData struct {
 	Groups            []pricingGroupEntry `json:"groups"`
 	RolePricingGroups []rolePricingEntry  `json:"rolePricingGroups"`
+	// OrganizationKinds is absent in older files.
+	OrganizationKinds []kindPricingEntry `json:"organizationKinds,omitempty"`
 }
 
 func pricingSection() section {
@@ -142,10 +151,28 @@ func validatePricing(data *pricingData) error {
 	for i := range data.RolePricingGroups {
 		entry := &data.RolePricingGroups[i]
 		entry.Role, entry.PricingGroup = strings.TrimSpace(entry.Role), strings.TrimSpace(entry.PricingGroup)
-		if roles[nameKey(entry.Role)] || priorities[entry.Priority] {
-			return errors.New("each role and each priority can appear once in the role pricing groups")
+		if roles[nameKey(entry.Role)] {
+			return errors.New("each role can appear once in the role pricing groups")
 		}
-		roles[nameKey(entry.Role)], priorities[entry.Priority] = true, true
+		roles[nameKey(entry.Role)] = true
+		if entry.Priority != nil {
+			if priorities[*entry.Priority] {
+				return errors.New("each priority can appear once in the role pricing groups")
+			}
+			priorities[*entry.Priority] = true
+		}
+	}
+	kinds := map[string]bool{}
+	for i := range data.OrganizationKinds {
+		entry := &data.OrganizationKinds[i]
+		entry.PricingGroup = strings.TrimSpace(entry.PricingGroup)
+		if kinds[entry.OrganizationKind] {
+			return errors.New("each organization kind can appear once in the pricing section")
+		}
+		if !slices.Contains([]string{"company", "institute", "association", "other"}, entry.OrganizationKind) {
+			return fmt.Errorf("%q is not an organization kind", entry.OrganizationKind)
+		}
+		kinds[entry.OrganizationKind] = true
 	}
 	return nil
 }
@@ -217,7 +244,16 @@ func exportPricing(ctx context.Context, q *configtransferdb.Queries) (pricingDat
 		data.RolePricingGroups = append(data.RolePricingGroups, rolePricingEntry{
 			Role:         row.RoleName,
 			PricingGroup: row.PricingGroupName,
-			Priority:     row.Priority,
+		})
+	}
+	kinds, err := q.ListOrganizationKindPricingGroups(ctx)
+	if err != nil {
+		return pricingData{}, err
+	}
+	for _, row := range kinds {
+		data.OrganizationKinds = append(data.OrganizationKinds, kindPricingEntry{
+			OrganizationKind: row.OrganizationKind,
+			PricingGroup:     row.PricingGroupName,
 		})
 	}
 	return data, nil
@@ -473,7 +509,12 @@ func applyPricing(r *run, data *pricingData) (func() error, error) {
 			return nil, err
 		}
 	}
-	if err := applyRolePricingGroups(r, data.RolePricingGroups); err != nil {
+	if r.mode == ModeOverwrite {
+		if err := applyGroupOrder(r, data); err != nil {
+			return nil, err
+		}
+	}
+	if err := applyPricingMembers(r, data); err != nil {
 		return nil, err
 	}
 	return func() error {
@@ -502,101 +543,164 @@ func applyPricing(r *run, data *pricingData) (func() error, error) {
 	}, nil
 }
 
-const rolePricingItem = "Role pricing groups"
+const groupOrderItem = "Order of the pricing groups"
 
-func applyRolePricingGroups(r *run, entries []rolePricingEntry) error {
-	current, err := r.q.ListRolePricingGroups(r.ctx)
+// fileGroupOrder is the order in which the file wants its groups checked.
+func fileGroupOrder(data *pricingData) []string {
+	priority := map[string]int32{}
+	for _, entry := range data.RolePricingGroups {
+		if entry.Priority != nil {
+			key := nameKey(entry.PricingGroup)
+			priority[key] = max(priority[key], *entry.Priority)
+		}
+	}
+	order := make([]string, 0, len(data.Groups))
+	for _, group := range data.Groups {
+		order = append(order, nameKey(group.Name))
+	}
+	slices.SortStableFunc(order, func(a, b string) int { return int(priority[b]) - int(priority[a]) })
+	return order
+}
+
+// applyGroupOrder checks the groups in the order of the file; groups the file does not name come after them.
+func applyGroupOrder(r *run, data *pricingData) error {
+	rows, err := r.q.ListPricingGroups(r.ctx)
 	if err != nil {
 		return err
+	}
+	current := make([]uuid.UUID, 0, len(rows))
+	byName := map[string]uuid.UUID{}
+	for _, row := range rows {
+		if !row.IsDefault {
+			current = append(current, row.ID)
+			byName[nameKey(row.Name)] = row.ID
+		}
+	}
+	desired := make([]uuid.UUID, 0, len(current))
+	for _, name := range fileGroupOrder(data) {
+		if id, ok := byName[name]; ok {
+			desired = append(desired, id)
+		}
+	}
+	for _, id := range current {
+		if !slices.Contains(desired, id) {
+			desired = append(desired, id)
+		}
+	}
+	if slices.Equal(current, desired) {
+		return nil
+	}
+	_, err = r.attempt(groupOrderItem, ActionUpdate, "", func(tx pgx.Tx) error {
+		return r.svc.MachineLogbook.OrderPricingGroupsTx(r.ctx, tx, r.p, desired, r.requestID)
+	})
+	return err
+}
+
+// pricingMember is a role or a kind of organization together with the group it is in and the one the file wants.
+type pricingMember struct {
+	name             string
+	input            machinelogbook.PricingMemberInput
+	current, desired *uuid.UUID
+	inFile, resolved bool
+}
+
+func applyPricingMembers(r *run, data *pricingData) error {
+	groupRows, err := r.q.ListPricingGroups(r.ctx)
+	if err != nil {
+		return err
+	}
+	groups := map[string]configtransferdb.ListPricingGroupsRow{}
+	for _, row := range groupRows {
+		groups[nameKey(row.Name)] = row
+	}
+	want := func(member *pricingMember, name string) {
+		group, found := groups[nameKey(name)]
+		member.name, member.inFile, member.resolved = member.name+" → "+name, true, found
+		// Members of the default group are not stored: whoever is in no other group pays the normal prices.
+		if found && !group.IsDefault {
+			member.desired = &group.ID
+		}
 	}
 	roleRows, err := r.q.ListRoles(r.ctx)
 	if err != nil {
 		return err
 	}
-	roleIDs := map[string]uuid.UUID{}
-	for _, row := range roleRows {
-		roleIDs[nameKey(row.Name)] = row.ID
-	}
-	groupRows, err := r.q.ListPricingGroups(r.ctx)
+	mapped, err := r.q.ListRolePricingGroups(r.ctx)
 	if err != nil {
 		return err
 	}
-	groupIDs := map[string]uuid.UUID{}
-	for _, row := range groupRows {
-		groupIDs[nameKey(row.Name)] = row.ID
-	}
-	currentByRole := map[uuid.UUID]configtransferdb.ListRolePricingGroupsRow{}
-	usedPriorities := map[int32]bool{}
-	desired := make([]machinelogbook.RolePricingGroupInput, 0, len(current)+len(entries))
-	if r.mode == ModeInsert {
-		for _, row := range current {
-			currentByRole[row.RoleID] = row
-			usedPriorities[row.Priority] = true
-			desired = append(desired, machinelogbook.RolePricingGroupInput{
-				RoleID: row.RoleID, PricingGroupID: row.PricingGroupID, Priority: row.Priority,
-			})
-		}
-	} else {
-		for _, row := range current {
-			currentByRole[row.RoleID] = row
-		}
-	}
-	items := []Item{}
-	inFile := map[uuid.UUID]bool{}
-	conflicts := false
-	for _, entry := range entries {
-		name := entry.Role + " → " + entry.PricingGroup
-		roleID, roleFound := roleIDs[nameKey(entry.Role)]
-		groupID, groupFound := groupIDs[nameKey(entry.PricingGroup)]
-		if !roleFound || !groupFound {
-			r.conflict(name, "pricing_mapping_unresolved", "The role or the pricing group does not exist.")
-			conflicts = true
-			continue
-		}
-		inFile[roleID] = true
-		existing, mapped := currentByRole[roleID]
-		switch {
-		case r.mode == ModeInsert && mapped:
-			items = append(items, Item{Name: name, Action: ActionSkip, Reason: reasonExists})
-			continue
-		case r.mode == ModeInsert && usedPriorities[entry.Priority]:
-			r.conflict(name, "pricing_priority_taken", "Another role already uses this priority.")
-			conflicts = true
-			continue
-		case !mapped:
-			items = append(items, Item{Name: name, Action: ActionCreate})
-		case existing.PricingGroupID != groupID || existing.Priority != entry.Priority:
-			items = append(items, Item{Name: name, Action: ActionUpdate})
-		default:
-			items = append(items, Item{Name: name, Action: ActionSkip, Reason: reasonUnchanged})
-		}
-		desired = append(desired, machinelogbook.RolePricingGroupInput{
-			RoleID: roleID, PricingGroupID: groupID, Priority: entry.Priority,
-		})
-	}
-	if r.mode == ModeOverwrite {
-		for _, row := range current {
-			if !inFile[row.RoleID] {
-				items = append(items, Item{Name: row.RoleName + " → " + row.PricingGroupName, Action: ActionDelete})
+	members := []*pricingMember{}
+	roles := map[string]*pricingMember{}
+	for _, row := range roleRows {
+		member := &pricingMember{name: row.Name, input: machinelogbook.PricingMemberInput{RoleID: &row.ID}}
+		for _, m := range mapped {
+			if m.RoleID == row.ID {
+				member.current = &m.PricingGroupID
 			}
 		}
+		members = append(members, member)
+		roles[nameKey(row.Name)] = member
 	}
-	changed := slices.ContainsFunc(items, func(item Item) bool { return item.Action != ActionSkip })
-	if conflicts || !changed {
-		for _, item := range items {
-			r.report.add(item)
+	for _, entry := range data.RolePricingGroups {
+		member, found := roles[nameKey(entry.Role)]
+		if !found {
+			member = &pricingMember{name: entry.Role}
+			members = append(members, member)
 		}
-		return nil
+		want(member, entry.PricingGroup)
+		member.resolved = member.resolved && found
 	}
-	ok, err := r.try(rolePricingItem, func(tx pgx.Tx) error {
-		_, err := r.svc.MachineLogbook.SetRolePricingGroupsTx(r.ctx, tx, r.p, desired, r.requestID)
-		return err
-	})
-	if err != nil || !ok {
+	kindRows, err := r.q.ListOrganizationKindPricingGroups(r.ctx)
+	if err != nil {
 		return err
 	}
-	for _, item := range items {
-		r.report.add(item)
+	kinds := map[string]*pricingMember{}
+	kindMember := func(name string) *pricingMember {
+		if kinds[name] == nil {
+			kind := machinelogbook.OrganizationKind(name)
+			kinds[name] = &pricingMember{name: name, input: machinelogbook.PricingMemberInput{Kind: &kind}}
+			members = append(members, kinds[name])
+		}
+		return kinds[name]
+	}
+	for _, row := range kindRows {
+		kindMember(row.OrganizationKind).current = &row.PricingGroupID
+	}
+	for _, entry := range data.OrganizationKinds {
+		want(kindMember(entry.OrganizationKind), entry.PricingGroup)
+	}
+	for _, member := range members {
+		if err := applyPricingMember(r, member); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+func applyPricingMember(r *run, member *pricingMember) error {
+	action := ActionUpdate
+	switch {
+	case !member.inFile && (r.mode == ModeInsert || member.current == nil):
+		return nil
+	case member.inFile && !member.resolved:
+		r.conflict(member.name, "pricing_mapping_unresolved", "The role or the pricing group does not exist.")
+		return nil
+	case member.inFile && r.mode == ModeInsert && member.current != nil:
+		r.skip(member.name, reasonExists)
+		return nil
+	case member.current == nil && member.desired == nil,
+		member.current != nil && member.desired != nil && *member.current == *member.desired:
+		r.skip(member.name, reasonUnchanged)
+		return nil
+	case member.current == nil:
+		action = ActionCreate
+	case member.desired == nil:
+		action = ActionDelete
+	}
+	input := member.input
+	input.PricingGroupID = member.desired
+	_, err := r.attempt(member.name, action, "", func(tx pgx.Tx) error {
+		return r.svc.MachineLogbook.SetPricingMemberTx(r.ctx, tx, r.p, input, r.requestID)
+	})
+	return err
 }

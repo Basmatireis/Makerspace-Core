@@ -121,6 +121,12 @@ func (s *Service) Reconcile(
 	); err != nil {
 		return report, err
 	}
+	if err := queries.TransferRoomAccessEntries(
+		ctx,
+		scimdb.TransferRoomAccessEntriesParams{TargetPersonID: target.PersonID, SourcePersonID: source.PersonID},
+	); err != nil {
+		return report, err
+	}
 	if err := queries.BumpReconciledPersonVersion(ctx, target.PersonID); err != nil {
 		return report, err
 	}

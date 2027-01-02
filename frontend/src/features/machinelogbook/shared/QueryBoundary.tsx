@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
-import { DataTableSkeleton } from '@carbon/react';
 import type { UseQueryResult } from '@tanstack/react-query';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { ErrorState } from '../../../app/PageState';
 import './shared.scss';
 
 type Props<T> = {
-  query: Pick<UseQueryResult<T>, 'status' | 'data' | 'refetch'>;
+  query: Pick<UseQueryResult<T>, 'status' | 'data'> & { refetch: () => unknown };
   loading?: ReactNode;
   errorMessage?: string;
   /** Rendered once the query has data; a function receives the loaded data. */
@@ -19,8 +19,7 @@ export function QueryBoundary<T>({
   errorMessage = 'The data could not be loaded.',
   children,
 }: Props<T>) {
-  if (query.status === 'pending')
-    return <>{loading ?? <DataTableSkeleton columnCount={5} rowCount={6} showHeader={false} showToolbar={false} />}</>;
+  if (query.status === 'pending') return <>{loading ?? <LoadingSkeleton kind="list" label="Loading" />}</>;
   if (query.status === 'error')
     return (
       <ErrorState

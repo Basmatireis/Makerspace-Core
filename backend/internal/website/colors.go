@@ -81,7 +81,11 @@ func (s *Service) CreateColor(
 	id := ids.New()
 	var result Color
 	err := s.change(ctx, principal, requestID, func(tx pgx.Tx) (audit.Event, error) {
-		row, err := websitedb.New(tx).CreateWebsiteColor(ctx, websitedb.CreateWebsiteColorParams{
+		q := websitedb.New(tx)
+		if err := requireImages(ctx, q, input.DefaultImageID); err != nil {
+			return audit.Event{}, err
+		}
+		row, err := q.CreateWebsiteColor(ctx, websitedb.CreateWebsiteColorParams{
 			ID: id, Name: input.Name, Hex: input.Hex, DefaultImageID: input.DefaultImageID,
 		})
 		result = colorFrom(row)
@@ -108,6 +112,9 @@ func (s *Service) UpdateColor(
 	var result Color
 	err := s.change(ctx, principal, requestID, func(tx pgx.Tx) (audit.Event, error) {
 		q := websitedb.New(tx)
+		if err := requireImages(ctx, q, input.DefaultImageID); err != nil {
+			return audit.Event{}, err
+		}
 		row, err := q.UpdateWebsiteColor(ctx, websitedb.UpdateWebsiteColorParams{
 			ID: id, ExpectedVersion: expected, Name: input.Name, Hex: input.Hex, DefaultImageID: input.DefaultImageID,
 		})
@@ -154,7 +161,7 @@ func (s *Service) DeleteColor(ctx context.Context, principal authorization.Princ
 	})
 }
 
-// pickColor chooses a random colour other than the newest post's or notice's, so that neighbours differ.
+// pickColor chooses a random colour other than the newest post's, so that neighbours differ.
 func pickColor(ctx context.Context, q *websitedb.Queries) (uuid.UUID, error) {
 	rows, err := q.ListWebsiteColors(ctx)
 	if err != nil {

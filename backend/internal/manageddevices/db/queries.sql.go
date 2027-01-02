@@ -277,9 +277,10 @@ func (q *Queries) CreateManagedDevicePairingRequest(ctx context.Context, arg Cre
 }
 
 const createSessionPolicy = `-- name: CreateSessionPolicy :one
-INSERT INTO session_policies (id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default)
+INSERT INTO session_policies (id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default,
+  remembered_days)
 VALUES ($1, $2, $3, $4,
-  $5, $6) RETURNING id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version, created_at, updated_at
+  $5, $6, $7) RETURNING id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version, created_at, updated_at, remembered_days
 `
 
 type CreateSessionPolicyParams struct {
@@ -289,6 +290,7 @@ type CreateSessionPolicyParams struct {
 	AbsoluteLifetimeSeconds int32
 	PostSessionDestination  string
 	IsDefault               bool
+	RememberedDays          *int32
 }
 
 func (q *Queries) CreateSessionPolicy(ctx context.Context, arg CreateSessionPolicyParams) (SessionPolicy, error) {
@@ -299,6 +301,7 @@ func (q *Queries) CreateSessionPolicy(ctx context.Context, arg CreateSessionPoli
 		arg.AbsoluteLifetimeSeconds,
 		arg.PostSessionDestination,
 		arg.IsDefault,
+		arg.RememberedDays,
 	)
 	var i SessionPolicy
 	err := row.Scan(
@@ -311,6 +314,7 @@ func (q *Queries) CreateSessionPolicy(ctx context.Context, arg CreateSessionPoli
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RememberedDays,
 	)
 	return i, err
 }
@@ -453,7 +457,7 @@ func (q *Queries) EnsureManagedDeviceTypeByName(ctx context.Context, arg EnsureM
 }
 
 const getDefaultSessionPolicy = `-- name: GetDefaultSessionPolicy :one
-SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version, created_at, updated_at FROM session_policies WHERE is_default LIMIT 1
+SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version, created_at, updated_at, remembered_days FROM session_policies WHERE is_default LIMIT 1
 `
 
 func (q *Queries) GetDefaultSessionPolicy(ctx context.Context) (SessionPolicy, error) {
@@ -469,6 +473,7 @@ func (q *Queries) GetDefaultSessionPolicy(ctx context.Context) (SessionPolicy, e
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RememberedDays,
 	)
 	return i, err
 }
@@ -757,7 +762,7 @@ func (q *Queries) GetOpenManagedDevicePairingRequestByCode(ctx context.Context, 
 }
 
 const getSessionPolicy = `-- name: GetSessionPolicy :one
-SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version, created_at, updated_at FROM session_policies WHERE id = $1
+SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version, created_at, updated_at, remembered_days FROM session_policies WHERE id = $1
 `
 
 func (q *Queries) GetSessionPolicy(ctx context.Context, id uuid.UUID) (SessionPolicy, error) {
@@ -773,6 +778,7 @@ func (q *Queries) GetSessionPolicy(ctx context.Context, id uuid.UUID) (SessionPo
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RememberedDays,
 	)
 	return i, err
 }
@@ -1053,7 +1059,7 @@ func (q *Queries) ListReportedDeviceCapabilities(ctx context.Context, managedDev
 }
 
 const listSessionPolicies = `-- name: ListSessionPolicies :many
-SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version, created_at, updated_at FROM session_policies ORDER BY is_default DESC, lower(name), id
+SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version, created_at, updated_at, remembered_days FROM session_policies ORDER BY is_default DESC, lower(name), id
 `
 
 func (q *Queries) ListSessionPolicies(ctx context.Context) ([]SessionPolicy, error) {
@@ -1075,6 +1081,7 @@ func (q *Queries) ListSessionPolicies(ctx context.Context) ([]SessionPolicy, err
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.RememberedDays,
 		); err != nil {
 			return nil, err
 		}
@@ -1106,6 +1113,23 @@ ON CONFLICT (dimension, key_digest) DO UPDATE SET
 func (q *Queries) RecordKioskStaffPINFailure(ctx context.Context, keyDigest []byte) error {
 	_, err := q.db.Exec(ctx, recordKioskStaffPINFailure, keyDigest)
 	return err
+}
+
+const renameManagedDevice = `-- name: RenameManagedDevice :one
+UPDATE managed_devices SET name = $1, version = version + 1, updated_at = now()
+WHERE id = $2 RETURNING id
+`
+
+type RenameManagedDeviceParams struct {
+	Name string
+	ID   uuid.UUID
+}
+
+func (q *Queries) RenameManagedDevice(ctx context.Context, arg RenameManagedDeviceParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, renameManagedDevice, arg.Name, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const revokeManagedDevice = `-- name: RevokeManagedDevice :one
@@ -1432,8 +1456,8 @@ const updateSessionPolicy = `-- name: UpdateSessionPolicy :one
 UPDATE session_policies SET name = $1, idle_timeout_seconds = $2,
   absolute_lifetime_seconds = $3,
   post_session_destination = $4, is_default = $5,
-  version = version + 1, updated_at = now()
-WHERE id = $6 AND version = $7 RETURNING id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version, created_at, updated_at
+  remembered_days = $6, version = version + 1, updated_at = now()
+WHERE id = $7 AND version = $8 RETURNING id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version, created_at, updated_at, remembered_days
 `
 
 type UpdateSessionPolicyParams struct {
@@ -1442,6 +1466,7 @@ type UpdateSessionPolicyParams struct {
 	AbsoluteLifetimeSeconds int32
 	PostSessionDestination  string
 	IsDefault               bool
+	RememberedDays          *int32
 	ID                      uuid.UUID
 	ExpectedVersion         int64
 }
@@ -1453,6 +1478,7 @@ func (q *Queries) UpdateSessionPolicy(ctx context.Context, arg UpdateSessionPoli
 		arg.AbsoluteLifetimeSeconds,
 		arg.PostSessionDestination,
 		arg.IsDefault,
+		arg.RememberedDays,
 		arg.ID,
 		arg.ExpectedVersion,
 	)
@@ -1467,6 +1493,7 @@ func (q *Queries) UpdateSessionPolicy(ctx context.Context, arg UpdateSessionPoli
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RememberedDays,
 	)
 	return i, err
 }

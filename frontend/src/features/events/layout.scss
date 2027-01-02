@@ -439,6 +439,8 @@
   max-inline-size: none;
 }
 .evl-form-row .cds--date-picker.cds--date-picker--single .cds--date-picker__input,
+.evf-grid .cds--date-picker.cds--date-picker--single .cds--date-picker-container,
+.evf-grid .cds--date-picker.cds--date-picker--single .cds--date-picker__input,
 .evl-form-row .cds--date-picker.cds--date-picker--single .cds--date-picker-container {
   inline-size: 100%;
   min-inline-size: 0;
@@ -862,4 +864,31 @@
 }
 .wg-track.evl-track--no .wg-track__bar i {
   background: theme.$support-error;
+}
+
+// Invitations waiting for the viewer's answer, on top of the event
+.evl-invites {
+  display: grid;
+  gap: $spacing-03;
+}
+.evl-invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+  padding: $spacing-05;
+  border-inline-start: 3px solid theme.$interactive;
+  background: theme.$layer-01;
+}
+.evl-invite__text {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.evl-invite__text h2 {
+  @include type-style('heading-03');
+}
+.evl-invite__text p {
+  @include type-style('body-01');
+  color: theme.$text-secondary;
 }

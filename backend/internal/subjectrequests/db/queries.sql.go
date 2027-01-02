@@ -233,6 +233,28 @@ func (q *Queries) CountPrivacyRecords(ctx context.Context, subjectPerson uuid.UU
 	return total, err
 }
 
+const countPushDevices = `-- name: CountPushDevices :one
+SELECT count(*)::bigint FROM push_subscriptions WHERE account_id = $1::uuid
+`
+
+func (q *Queries) CountPushDevices(ctx context.Context, subjectAccount uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPushDevices, subjectAccount)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countRoomAccess = `-- name: CountRoomAccess :one
+SELECT count(*)::bigint FROM room_access_entries WHERE person_id = $1::uuid
+`
+
+func (q *Queries) CountRoomAccess(ctx context.Context, subjectPerson uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countRoomAccess, subjectPerson)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countScimMappings = `-- name: CountScimMappings :one
 SELECT count(*)::bigint FROM scim_users WHERE person_id = $1::uuid
 `
@@ -319,8 +341,8 @@ const countWorkingGroupFinances = `-- name: CountWorkingGroupFinances :one
 SELECT ((SELECT count(*) FROM working_group_purchases WHERE requester_person_id = $1::uuid)
      + (SELECT count(*) FROM working_group_projects WHERE requester_person_id = $1::uuid)
      + (SELECT count(*) FROM working_group_income WHERE created_by_person_id = $1::uuid)
-     + (SELECT count(*) FROM working_group_projects WHERE request_signed_by = $1::uuid)
-     + (SELECT count(*) FROM working_group_finance_signatures WHERE person_id = $1::uuid))::bigint
+     + (SELECT count(*) FROM working_group_forms
+        WHERE $1::uuid IN (created_by_person_id, sent_by_person_id, payee_person_id)))::bigint
 `
 
 func (q *Queries) CountWorkingGroupFinances(ctx context.Context, subjectPerson uuid.UUID) (int64, error) {
@@ -350,7 +372,13 @@ SELECT ((SELECT count(*) FROM working_group_tickets
     + (SELECT count(*) FROM working_group_comments WHERE author_person_id = $1::uuid)
     + (SELECT count(*) FROM working_group_notes WHERE author_person_id = $1::uuid)
     + (SELECT count(*) FROM machines WHERE condition_changed_by = $1::uuid AND condition_note IS NOT NULL)
-    + (SELECT count(*) FROM working_group_places WHERE status_changed_by = $1::uuid AND status_note IS NOT NULL))::bigint AS total
+    + (SELECT count(*) FROM working_group_places WHERE status_changed_by = $1::uuid AND status_note IS NOT NULL)
+    + (SELECT count(*) FROM working_group_status_changes WHERE changed_by_person_id = $1::uuid)
+    + (SELECT count(*) FROM machine_maintenance_plans
+          WHERE assignee_person_id = $1::uuid OR created_by_person_id = $1::uuid
+             OR working_by_person_id = $1::uuid)
+    + (SELECT count(*) FROM machine_maintenance_records WHERE done_by_person_id = $1::uuid)
+    + (SELECT count(*) FROM machine_hour_readings WHERE read_by_person_id = $1::uuid))::bigint AS total
 `
 
 func (q *Queries) CountWorkingGroupTasks(ctx context.Context, subjectPerson uuid.UUID) (int64, error) {
@@ -547,7 +575,10 @@ const exportFinancialRecords = `-- name: ExportFinancialRecords :one
 SELECT jsonb_build_object(
     'orders', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
         'reference', o.reference, 'status', o.status, 'currency', o.currency, 'totalAmount', o.total_amount, 'createdAt', o.created_at,
-        'finalizedAt', o.finalized_at, 'cancelledAt', o.cancelled_at, 'reversedAt', o.reversed_at) ORDER BY o.created_at), '[]'::jsonb)
+        'finalizedAt', o.finalized_at, 'cancelledAt', o.cancelled_at, 'reversedAt', o.reversed_at,
+        'priceChangeReasons', (SELECT COALESCE(jsonb_agg(c.reason ORDER BY c.position), '[]'::jsonb) FROM (
+            SELECT i.position, i.change_reason AS reason FROM order_items i WHERE i.order_id = o.id AND i.removed_at IS NULL AND i.change_reason IS NOT NULL
+            UNION ALL SELECT 2147483647, o.change_reason WHERE o.change_reason IS NOT NULL) c)) ORDER BY o.created_at), '[]'::jsonb)
         FROM orders o WHERE o.customer_person_id = $1::uuid),
     'invoiceRequests', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
         'reference', r.reference, 'state', r.state, 'role', CASE WHEN d.recipient_person_id = $1::uuid THEN 'recipient' ELSE 'contact' END,
@@ -653,7 +684,7 @@ SELECT jsonb_build_object(
         'createdAt', r.created_at, 'definition', r.definition) ORDER BY r.created_at, r.id)
         FROM notification_rules r WHERE r.owner_account_id = $1::uuid), '[]'::jsonb),
     'channelChoices', COALESCE((SELECT jsonb_agg(jsonb_build_object('rule', r.name, 'inApp', p.in_app,
-        'email', p.email) ORDER BY r.name, r.id)
+        'email', p.email, 'push', p.push) ORDER BY r.name, r.id)
         FROM notification_rule_preferences p JOIN notification_rules r ON r.id = p.rule_id
         WHERE p.account_id = $1::uuid), '[]'::jsonb)
 )::jsonb AS document
@@ -762,6 +793,30 @@ func (q *Queries) ExportPrivacyRecords(ctx context.Context, subjectPerson uuid.U
 	return document, err
 }
 
+const exportPushDevices = `-- name: ExportPushDevices :one
+SELECT COALESCE(jsonb_agg(jsonb_build_object('device', device_label, 'createdAt', created_at, 'lastSeenAt', last_seen_at) ORDER BY created_at), '[]'::jsonb)::jsonb AS document
+FROM push_subscriptions WHERE account_id = $1::uuid
+`
+
+func (q *Queries) ExportPushDevices(ctx context.Context, subjectAccount uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, exportPushDevices, subjectAccount)
+	var document []byte
+	err := row.Scan(&document)
+	return document, err
+}
+
+const exportRoomAccess = `-- name: ExportRoomAccess :one
+SELECT COALESCE(jsonb_agg(jsonb_build_object('hasAccess', e.has_access, 'note', e.note, 'recordedAt', e.recorded_at) ORDER BY e.recorded_at), '[]'::jsonb)::jsonb AS document
+FROM room_access_entries e WHERE e.person_id = $1::uuid
+`
+
+func (q *Queries) ExportRoomAccess(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, exportRoomAccess, subjectPerson)
+	var document []byte
+	err := row.Scan(&document)
+	return document, err
+}
+
 const exportScimMappings = `-- name: ExportScimMappings :one
 SELECT COALESCE(jsonb_agg(jsonb_build_object(
     'connector', c.name, 'externalId', u.external_id, 'userName', u.user_name, 'createdAt', u.created_at, 'updatedAt', u.updated_at)
@@ -778,7 +833,7 @@ func (q *Queries) ExportScimMappings(ctx context.Context, subjectPerson uuid.UUI
 
 const exportSessions = `-- name: ExportSessions :one
 SELECT COALESCE(jsonb_agg(jsonb_build_object(
-    'authMethod', s.auth_method, 'createdAt', s.created_at, 'lastSeenAt', s.last_seen_at, 'authenticatedAt', s.authenticated_at,
+    'authMethod', s.auth_method, 'device', s.device_label, 'createdAt', s.created_at, 'lastSeenAt', s.last_seen_at, 'authenticatedAt', s.authenticated_at,
     'revokedAt', s.revoked_at, 'revocationReason', s.revocation_reason, 'restriction', s.restriction) ORDER BY s.created_at), '[]'::jsonb)::jsonb AS document
 FROM sessions s WHERE s.account_id = $1::uuid
 `
@@ -883,24 +938,28 @@ SELECT jsonb_build_object(
     'purchases', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'group', g.name, 'item', p.item, 'link', p.link, 'quantity', p.quantity, 'unitPrice', p.unit_price,
             'how', p.how, 'status', p.status, 'receiptAmount', p.receipt_amount,
-            'hasAttachment', p.attachment_file_id IS NOT NULL, 'hasReceipt', p.receipt_file_id IS NOT NULL,
+            'hasAttachment', p.attachment_file_id IS NOT NULL,
+            'hasReceipt', p.receipt_file_id IS NOT NULL OR p.invoice_id IS NOT NULL,
             'createdAt', p.created_at) ORDER BY p.created_at), '[]'::jsonb)
-        FROM working_group_purchases p JOIN working_groups g ON g.id = p.group_id
+        FROM working_group_purchases p LEFT JOIN working_groups g ON g.id = p.group_id
         WHERE p.requester_person_id = $1::uuid),
     'projects', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
-            'group', g.name, 'title', pr.title, 'goal', pr.goal, 'benefit', pr.benefit, 'status', pr.status,
+            'group', g.name, 'title', pr.title, 'goal', pr.goal, 'status', pr.status,
             'plannedIncome', pr.planned_income, 'createdAt', pr.created_at) ORDER BY pr.created_at), '[]'::jsonb)
-        FROM working_group_projects pr JOIN working_groups g ON g.id = pr.group_id
+        FROM working_group_projects pr LEFT JOIN working_groups g ON g.id = pr.group_id
         WHERE pr.requester_person_id = $1::uuid),
     'income', (SELECT COALESCE(jsonb_agg(jsonb_build_object('note', i.note, 'amount', i.amount, 'date', i.occurred_on,
             'createdAt', i.created_at) ORDER BY i.created_at), '[]'::jsonb)
         FROM working_group_income i WHERE i.created_by_person_id = $1::uuid),
-    'signatures', (SELECT COALESCE(jsonb_agg(jsonb_build_object('savedAt', s.updated_at)), '[]'::jsonb)
-        FROM working_group_finance_signatures s WHERE s.person_id = $1::uuid),
-    'signedProjects', (SELECT COALESCE(jsonb_agg(jsonb_build_object('group', g.name, 'title', pr.title, 'status', pr.status)
-            ORDER BY pr.created_at), '[]'::jsonb)
-        FROM working_group_projects pr JOIN working_groups g ON g.id = pr.group_id
-        WHERE pr.request_signed_by = $1::uuid)
+    'forms', (SELECT COALESCE(jsonb_agg(jsonb_build_object('kind', f.kind, 'title', f.title, 'status', f.status,
+            'filledIn', COALESCE(f.created_by_person_id = $1::uuid, false),
+            'sent', COALESCE(f.sent_by_person_id = $1::uuid, false),
+            'paidTo', COALESCE(f.payee_person_id = $1::uuid, false),
+            -- The account the money goes to, as long as the form needs it.
+            'iban', CASE WHEN f.payee_person_id = $1::uuid THEN f.iban END,
+            'createdAt', f.created_at) ORDER BY f.created_at), '[]'::jsonb)
+        FROM working_group_forms f
+        WHERE $1::uuid IN (f.created_by_person_id, f.sent_by_person_id, f.payee_person_id))
 )::jsonb AS document
 `
 
@@ -933,20 +992,20 @@ SELECT jsonb_build_object(
             'assigned', t.assignee_person_id = $1::uuid,
             'dueOn', t.due_on, 'createdAt', t.created_at, 'updatedAt', t.updated_at, 'closedAt', t.closed_at)
             || CASE WHEN t.author_person_id = $1::uuid
-                    THEN jsonb_build_object('subject', t.subject, 'body', t.body, 'blocksUse', t.blocks_use)
+                    THEN jsonb_build_object('subject', t.subject, 'body', t.body, 'useStatus', t.use_status)
                     ELSE '{}'::jsonb END
             ORDER BY t.created_at), '[]'::jsonb)
-        FROM working_group_tickets t JOIN working_groups g ON g.id = t.group_id
+        FROM working_group_tickets t LEFT JOIN working_groups g ON g.id = t.group_id
         WHERE t.author_person_id = $1::uuid OR t.assignee_person_id = $1::uuid),
     'follows', (SELECT COALESCE(jsonb_agg(jsonb_build_object('group', g.name, 'since', f.created_at) ORDER BY f.created_at), '[]'::jsonb)
         FROM working_group_ticket_followers f
-        JOIN working_group_tickets t ON t.id = f.ticket_id JOIN working_groups g ON g.id = t.group_id
+        JOIN working_group_tickets t ON t.id = f.ticket_id LEFT JOIN working_groups g ON g.id = t.group_id
         WHERE f.person_id = $1::uuid),
     'todos', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'group', g.name, 'title', d.title, 'dueOn', d.due_on, 'doneAt', d.done_at,
             'assigned', d.assignee_person_id = $1::uuid,
             'created', d.created_by_person_id = $1::uuid, 'createdAt', d.created_at) ORDER BY d.created_at), '[]'::jsonb)
-        FROM working_group_todos d JOIN working_groups g ON g.id = d.group_id
+        FROM working_group_todos d LEFT JOIN working_groups g ON g.id = d.group_id
         WHERE d.assignee_person_id = $1::uuid OR d.created_by_person_id = $1::uuid),
     'comments', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'group', g.name, 'text', c.text, 'internal', c.internal, 'on', CASE WHEN c.ticket_id IS NOT NULL THEN 'ticket' ELSE 'todo' END,
@@ -954,7 +1013,7 @@ SELECT jsonb_build_object(
         FROM working_group_comments c
         LEFT JOIN working_group_tickets ct ON ct.id = c.ticket_id
         LEFT JOIN working_group_todos cd ON cd.id = c.todo_id
-        JOIN working_groups g ON g.id = COALESCE(ct.group_id, cd.group_id)
+        LEFT JOIN working_groups g ON g.id = COALESCE(ct.group_id, cd.group_id)
         WHERE c.author_person_id = $1::uuid),
     'notes', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'group', g.name, 'public', n.is_public, 'text', n.text, 'createdAt', n.created_at) ORDER BY n.created_at), '[]'::jsonb)
@@ -972,11 +1031,33 @@ SELECT jsonb_build_object(
               UNION ALL
               SELECT g.name, pl.name, pl.status, pl.status_note, pl.status_until, pl.status_changed_at
               FROM working_group_places pl JOIN working_groups g ON g.id = pl.group_id
-              WHERE pl.status_changed_by = $1::uuid AND pl.status_note IS NOT NULL) s)
+              WHERE pl.status_changed_by = $1::uuid AND pl.status_note IS NOT NULL) s),
+    'statusChanges', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'item', COALESCE(m.name, pl.name), 'status', sc.status, 'note', sc.note, 'changedAt', sc.changed_at) ORDER BY sc.changed_at), '[]'::jsonb)
+        FROM working_group_status_changes sc
+        LEFT JOIN machines m ON m.id = sc.machine_id
+        LEFT JOIN working_group_places pl ON pl.id = sc.place_id
+        WHERE sc.changed_by_person_id = $1::uuid),
+    'maintenancePlans', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'machine', m.name, 'task', mp.task, 'assigned', mp.assignee_person_id = $1::uuid,
+            'created', mp.created_by_person_id = $1::uuid,
+            'workingSince', CASE WHEN mp.working_by_person_id = $1::uuid THEN mp.working_since END,
+            'createdAt', mp.created_at) ORDER BY mp.created_at), '[]'::jsonb)
+        FROM machine_maintenance_plans mp JOIN machines m ON m.id = mp.machine_id
+        WHERE mp.assignee_person_id = $1::uuid OR mp.created_by_person_id = $1::uuid
+           OR mp.working_by_person_id = $1::uuid),
+    'maintenanceDone', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'machine', m.name, 'kind', mr.kind, 'task', mr.task, 'note', mr.note, 'at', mr.done_at) ORDER BY mr.done_at), '[]'::jsonb)
+        FROM machine_maintenance_records mr JOIN machines m ON m.id = mr.machine_id
+        WHERE mr.done_by_person_id = $1::uuid),
+    'hourReadings', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
+            'machine', m.name, 'hours', hr.hours, 'at', hr.read_at) ORDER BY hr.read_at), '[]'::jsonb)
+        FROM machine_hour_readings hr JOIN machines m ON m.id = hr.machine_id
+        WHERE hr.read_by_person_id = $1::uuid)
 )::jsonb AS document
 `
 
-// The subject's own tickets (text only when they wrote them), assignments, to-dos, comments, pinboard notes and status notes. Follows name only the group and the time: the ticket text
+// The subject's own tickets (text only when they wrote them), assignments, to-dos, comments, pinboard notes, status notes and machine maintenance. Follows name only the group and the time: the ticket text
 // belongs to its author.
 func (q *Queries) ExportWorkingGroupTasks(ctx context.Context, subjectPerson uuid.UUID) ([]byte, error) {
 	row := q.db.QueryRow(ctx, exportWorkingGroupTasks, subjectPerson)
@@ -1036,7 +1117,7 @@ func (q *Queries) GetSubjectPerson(ctx context.Context, subjectPerson uuid.UUID)
 }
 
 const getSubjectRequest = `-- name: GetSubjectRequest :one
-SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at FROM privacy_subject_requests WHERE id = $1
+SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at FROM privacy_subject_requests WHERE id = $1
 `
 
 func (q *Queries) GetSubjectRequest(ctx context.Context, id uuid.UUID) (PrivacySubjectRequest, error) {
@@ -1068,6 +1149,7 @@ func (q *Queries) GetSubjectRequest(ctx context.Context, id uuid.UUID) (PrivacyS
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1120,7 +1202,7 @@ func (q *Queries) InsertProcessingActivity(ctx context.Context, arg InsertProces
 const insertSubjectRequest = `-- name: InsertSubjectRequest :one
 INSERT INTO privacy_subject_requests (id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, created_by_account_id)
 VALUES ($1, $2, 'received', $3, $4, $5, $6, $7, $8, $9)
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type InsertSubjectRequestParams struct {
@@ -1174,6 +1256,7 @@ func (q *Queries) InsertSubjectRequest(ctx context.Context, arg InsertSubjectReq
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1337,7 +1420,7 @@ func (q *Queries) ListSubjectRequestSteps(ctx context.Context, requestID uuid.UU
 
 const listSubjectRequests = `-- name: ListSubjectRequests :many
 
-SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at FROM privacy_subject_requests ORDER BY received_at DESC, id DESC LIMIT $1
+SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at FROM privacy_subject_requests ORDER BY received_at DESC, id DESC LIMIT $1
 `
 
 // Subject requests -------------------------------------------------------------
@@ -1376,6 +1459,7 @@ func (q *Queries) ListSubjectRequests(ctx context.Context, rowLimit int32) ([]Pr
 			&i.CreatedAt,
 			&i.CreatedByAccountID,
 			&i.UpdatedAt,
+			&i.DueReminderAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1424,7 +1508,7 @@ func (q *Queries) ListSubjectRequestsClosedBefore(ctx context.Context, arg ListS
 }
 
 const lockSubjectRequest = `-- name: LockSubjectRequest :one
-SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at FROM privacy_subject_requests WHERE id = $1 FOR UPDATE
+SELECT id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at FROM privacy_subject_requests WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockSubjectRequest(ctx context.Context, id uuid.UUID) (PrivacySubjectRequest, error) {
@@ -1456,6 +1540,7 @@ func (q *Queries) LockSubjectRequest(ctx context.Context, id uuid.UUID) (Privacy
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1464,7 +1549,7 @@ const markSubjectRequestApproved = `-- name: MarkSubjectRequestApproved :one
 UPDATE privacy_subject_requests
 SET status = 'approved', approved_at = now(), approved_by_account_id = $1, version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type MarkSubjectRequestApprovedParams struct {
@@ -1502,6 +1587,7 @@ func (q *Queries) MarkSubjectRequestApproved(ctx context.Context, arg MarkSubjec
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1510,7 +1596,7 @@ const markSubjectRequestAssessed = `-- name: MarkSubjectRequestAssessed :one
 UPDATE privacy_subject_requests
 SET status = 'assessed', assessed_at = now(), assessment = ($1::text)::jsonb, version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type MarkSubjectRequestAssessedParams struct {
@@ -1548,6 +1634,7 @@ func (q *Queries) MarkSubjectRequestAssessed(ctx context.Context, arg MarkSubjec
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1558,7 +1645,7 @@ SET status = $1, executed_at = now(), executed_by_account_id = $2,
     result = ($3::text)::jsonb, export_file_id = $4, completed_at = now(),
     version = version + 1, updated_at = now()
 WHERE id = $5 AND version = $6
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type MarkSubjectRequestExecutedParams struct {
@@ -1606,6 +1693,7 @@ func (q *Queries) MarkSubjectRequestExecuted(ctx context.Context, arg MarkSubjec
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1615,7 +1703,7 @@ UPDATE privacy_subject_requests
 SET status = 'identity_verified', identity_verified_at = now(), identity_verified_by_account_id = $1,
     version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type MarkSubjectRequestIdentityVerifiedParams struct {
@@ -1653,6 +1741,7 @@ func (q *Queries) MarkSubjectRequestIdentityVerified(ctx context.Context, arg Ma
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }
@@ -1661,7 +1750,7 @@ const markSubjectRequestRejected = `-- name: MarkSubjectRequestRejected :one
 UPDATE privacy_subject_requests
 SET status = 'rejected', rejection_reason = $1, completed_at = now(), version = version + 1, updated_at = now()
 WHERE id = $2 AND version = $3
-RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at
+RETURNING id, kind, status, subject_person_id, reference, channel, received_at, due_at, notes, identity_verified_at, identity_verified_by_account_id, assessed_at, assessment, approved_at, approved_by_account_id, executed_at, executed_by_account_id, export_file_id, result, completed_at, rejection_reason, version, created_at, created_by_account_id, updated_at, due_reminder_at
 `
 
 type MarkSubjectRequestRejectedParams struct {
@@ -1699,6 +1788,7 @@ func (q *Queries) MarkSubjectRequestRejected(ctx context.Context, arg MarkSubjec
 		&i.CreatedAt,
 		&i.CreatedByAccountID,
 		&i.UpdatedAt,
+		&i.DueReminderAt,
 	)
 	return i, err
 }

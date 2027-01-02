@@ -15,8 +15,8 @@ import { useQuery } from '@tanstack/react-query';
 import type { SignageBlock, SignageBlockStyle } from '../../../api/generated/models';
 import { ColorFieldRow, ColorPicker } from '../../../app/ColorPicker';
 import { AssetPicker } from '../components';
-import { MediaPicker } from '../MediaPicker';
-import { assetsQuery } from '../queries';
+import { MediaPicker } from '../../media/MediaPicker';
+import { mediaQuery } from '../../media/library';
 import { isMediaWidget } from '../render/style';
 import { sharedValue } from './blockOps';
 
@@ -348,7 +348,7 @@ export function BlockStyleFields({
   const single = blocks.length === 1;
   const hasMedia = blocks.some((b) => isMediaWidget(b.widget.type));
   const showText = !blocks.every((b) => NO_TEXT.includes(b.widget.type));
-  const fonts = (useQuery(assetsQuery()).data?.items ?? []).filter((asset) => asset.kind === 'font');
+  const fonts = (useQuery(mediaQuery()).data?.items ?? []).filter((asset) => asset.kind === 'font');
   const get = <K extends keyof SignageBlockStyle>(k: K) => sharedValue(blocks, ids, (b) => b.style[k]);
   const num = (
     k: 'textSize' | 'letterSpacing' | 'lineHeight' | 'borderWidth' | 'radius' | 'padding',

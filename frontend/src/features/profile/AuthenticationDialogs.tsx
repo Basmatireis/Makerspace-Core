@@ -112,14 +112,14 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
       </ComposedModal>
 
       <ComposedModal
-        aria-label="Remove password method"
+        aria-label="Remove password"
         open={removePasswordModalOpen}
         danger
         selectorPrimaryFocus=".cds--btn--secondary"
         preventCloseOnClickOutside
         onClose={requestCloseRemovePassword}
       >
-        <ModalHeader title="Remove password method?" />
+        <ModalHeader title="Remove your password?" />
         <ModalBody>
           <Form id="remove-own-password-form" onSubmit={(event) => void submitRemovePassword(event)}>
             <Stack gap={5}>
@@ -133,7 +133,7 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
                   kind="error"
                   lowContrast
                   hideCloseButton
-                  title="Password method not removed"
+                  title="Password not removed"
                   subtitle="Check your current password and try again."
                 />
               )}
@@ -264,12 +264,12 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
 
       <DestructiveActionDialog
         open={Boolean(oidcIdentityToUnlink)}
-        title="Unlink external identity?"
+        title={`Disconnect ${oidcIdentityToUnlink?.displayIdentifier ?? 'this account'}?`}
         launcherButtonRef={oidcUnlinkLauncher}
         fate="none"
-        confirmLabel="Unlink identity"
+        confirmLabel="Disconnect"
         pending={unlinkOIDCMutation.isPending}
-        error={unlinkOIDCMutation.isError ? 'Try again after reauthenticating.' : undefined}
+        error={unlinkOIDCMutation.isError ? 'Sign in again, then try once more.' : undefined}
         onClose={() => {
           setOIDCIdentityToUnlink(null);
           unlinkOIDCMutation.reset();
@@ -283,11 +283,11 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
       </DestructiveActionDialog>
 
       <ComposedModal
-        aria-label={oidcProviderToLink ? `Link ${oidcProviderToLink.displayName}` : 'Link OIDC provider'}
+        aria-label={oidcProviderToLink ? `Connect ${oidcProviderToLink.displayName}` : 'Connect an account'}
         open={Boolean(oidcProviderToLink)}
         onClose={closeOIDCLinkModal}
       >
-        <ModalHeader title={oidcProviderToLink ? `Link ${oidcProviderToLink.displayName}` : 'Link OIDC provider'} />
+        <ModalHeader title={oidcProviderToLink ? `Connect ${oidcProviderToLink.displayName}` : 'Connect an account'} />
         <ModalBody>
           <Form id="link-oidc-provider-form" onSubmit={(event) => void submitOIDCLink(event)}>
             <Stack gap={5}>
@@ -295,7 +295,7 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
               {passwordIdentity && (
                 <PasswordInput
                   id="oidc-link-password"
-                  labelText="Current local password (optional)"
+                  labelText="Current password (optional)"
                   helperText="Leave blank after recent authentication."
                   autoComplete="current-password"
                   {...oidcLinkForm.register('currentPassword')}
@@ -306,8 +306,8 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
                   kind="error"
                   lowContrast
                   hideCloseButton
-                  title="External identity not linked"
-                  subtitle={linkOIDCMutation.error?.message ?? 'Reauthenticate and try again.'}
+                  title="Not connected"
+                  subtitle={linkOIDCMutation.error?.message ?? 'Sign in again, then try once more.'}
                 />
               )}
             </Stack>
@@ -318,7 +318,7 @@ export function AuthenticationDialogs({ authentication }: { authentication: Prof
             Cancel
           </Button>
           <Button type="submit" form="link-oidc-provider-form" disabled={linkOIDCMutation.isPending}>
-            Link provider
+            Connect
           </Button>
         </ModalFooter>
       </ComposedModal>

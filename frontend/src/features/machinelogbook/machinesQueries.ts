@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { listMaterials, listMaterialTypes } from '../../api/generated/inventory/inventory';
+import { listMaterials } from '../../api/generated/inventory/inventory';
 import { listPrinterErrorCodes } from '../../api/generated/printing/printing';
 import type { ListPrinterErrorCodesParams, PrinterErrorCode } from '../../api/generated/models';
 import { machineLogbookKeys } from './queries';
@@ -23,7 +23,6 @@ async function allPages<T>(load: (page: number) => Promise<{ items: T[]; total: 
 export const machinesQueryKeys = {
   allErrorCodes: (params: Omit<ListPrinterErrorCodesParams, 'page' | 'pageSize'>) =>
     [...machineLogbookKeys.all, 'printer-error-codes', 'all', params] as const,
-  materialTypes: () => [...machineLogbookKeys.all, 'machines', 'material-types'] as const,
   filamentArticles: () => [...machineLogbookKeys.all, 'machines', 'filament-articles'] as const,
 };
 
@@ -36,13 +35,6 @@ export const allPrinterErrorCodesQuery = (params: Omit<ListPrinterErrorCodesPara
     queryKey: machinesQueryKeys.allErrorCodes(params),
     queryFn: ({ signal }): Promise<PrinterErrorCode[]> =>
       allPages((page) => listPrinterErrorCodes({ ...params, page, pageSize: PAGE_SIZE }, { signal })),
-  });
-
-/** Material types, for the material categories a machine's process can consume. */
-export const machineMaterialTypesQuery = () =>
-  queryOptions({
-    queryKey: machinesQueryKeys.materialTypes(),
-    queryFn: ({ signal }) => listMaterialTypes({ signal }),
   });
 
 /** Active filament articles, for registering a spool the printer reports. */

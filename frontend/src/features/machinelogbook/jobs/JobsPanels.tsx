@@ -10,11 +10,13 @@ import { ListWithPanel } from '../../../app/components/ListWithPanel';
 import { AttentionFlag } from '../../../app/components/AttentionFlag';
 import { formatDate, formatTime } from '../../../app/dateTime';
 import { EmptyState } from '../../../app/PageState';
+import { addressLine } from '../../users/personAddress';
+import { PersonPhoto } from '../../users/PersonPhoto';
 import { DeleteRunModal } from '../dialogs/DeleteDialogs';
 import { jobOrderQuery } from '../dialogs/jobFormHelpers';
 import { jobConsumption } from '../processConfig';
 import { jobQuery, jobRecordingsQuery, recordingQuery, runQuery } from '../queries';
-import { formatDuration, formatMoney } from '../shared/format';
+import { formatMoney } from '../shared/format';
 import { machineLogbookPaths } from '../shared/paths';
 import {
   activeRuns,
@@ -24,6 +26,7 @@ import {
   runConsumptionText,
   runName,
   runProgress,
+  runtimeText,
 } from '../shared/status';
 import { useCan } from '../shared/useCan';
 import { useNow } from '../shared/useNow';
@@ -76,18 +79,25 @@ function JobPanel({ jobId }: { jobId: string }) {
       </div>
       <FactsGrid columns={2}>
         <Fact label="Started">{job.startedAt ? dateTime(job.startedAt) : 'Planned, no run yet'}</Fact>
-        <Fact label="Runtime">
-          {formatDuration(job.durationSeconds)}
-          {running.length ? ' so far' : ''}
-        </Fact>
+        <Fact label="Runtime">{runtimeText(runs, now)}</Fact>
         <Fact label="Runs" helper={running.length ? `${running.length} running` : undefined}>
           {runs.length}
         </Fact>
         <Fact label="Material">{material}</Fact>
-        <Fact label="Recipient" helper={job.customer?.pricingGroup?.name}>
+        <Fact
+          label="Recipient"
+          media={job.customer?.kind === 'person' && <PersonPhoto person={job.customer} personId={job.customer.id} />}
+          helper={addressLine(job.customer) ?? job.customer?.pricingGroup?.name}
+        >
           {job.customer?.displayName ?? '—'}
         </Fact>
-        <Fact label="Operator">{job.operator?.displayName ?? '—'}</Fact>
+        <Fact
+          label="Operator"
+          media={job.operator && <PersonPhoto person={job.operator} personId={job.operator.personId} />}
+          helper={addressLine(job.operator)}
+        >
+          {job.operator?.displayName ?? '—'}
+        </Fact>
         <Fact label="Billing">
           <BillingText status={job.status} billing={jobBilling(job, association.data) ?? undefined} />
         </Fact>
@@ -109,8 +119,7 @@ function JobPanel({ jobId }: { jobId: string }) {
                     <span className="mj-secondary">{run.displayId}</span>
                   </span>
                   <span className="mj-secondary">
-                    {dateTime(run.startedAt)} · {formatDuration(run.durationSeconds)}
-                    {isRunLive(run, now) ? ' so far' : ''} · {runConsumptionText(run) || 'no material'}
+                    {dateTime(run.startedAt)} · {runtimeText([run], now)} · {runConsumptionText(run) || 'no material'}
                   </span>
                   {isRunLive(run, now) && run.source === 'recorded' && (
                     <ProgressBar
@@ -142,7 +151,7 @@ function RunStatusTag({ run, now }: { run: MachineRun; now: number }) {
   return <OutcomeStatusTag status={run.outcome ?? 'unknown'} />;
 }
 
-function RunPanel({ runId, onGone }: { runId: string; onGone: () => void }) {
+export function RunPanel({ runId, onGone }: { runId: string; onGone: () => void }) {
   const can = useCan();
   const now = useNow();
   const query = useQuery(runQuery(runId));
@@ -209,10 +218,7 @@ function RunPanel({ runId, onGone }: { runId: string; onGone: () => void }) {
               ? dateTime(run.endedAt)
               : '—'}
         </Fact>
-        <Fact label="Runtime">
-          {formatDuration(run.durationSeconds)}
-          {live ? ' so far' : ''}
-        </Fact>
+        <Fact label="Runtime">{runtimeText([run], now)}</Fact>
         <Fact label="Outcome" helper={run.outcomeFromMachine ? 'from machine' : undefined}>
           {live ? 'Not yet' : <OutcomeStatusTag status={run.outcome ?? 'unknown'} />}
         </Fact>

@@ -1,0 +1,37 @@
+.sticky-head-table {
+  display: contents;
+}
+
+// While rows are selected, the bar with the actions stays below the shell header, on narrow windows too. The bar lies
+// over the last row of the toolbar; rows above it (phones) move behind the header (`--toolbar-rows-above`).
+.cds--table-toolbar:has(> .cds--batch-actions--active):has(~ .sticky-head-table) {
+  position: sticky;
+  inset-block-start: calc(var(--app-top) - var(--toolbar-rows-above, 0px));
+  z-index: 4;
+}
+
+@media (min-width: 66rem) {
+  // The containers around the table must not scroll, otherwise the head sticks to them instead of the page.
+  :is(.cds--data-table-container, .ev-scroll):has(.sticky-head-table[data-sticky-head]),
+  .sticky-head-table[data-sticky-head] > .cds--data-table-content {
+    overflow: visible;
+  }
+
+  // Direct children only: a table inside an opened row keeps its head in place.
+  .sticky-head-table[data-sticky-head] > .cds--data-table-content > .cds--data-table > thead > tr > th {
+    // Carbon positions sortable headers relative.
+    position: sticky !important;
+    inset-block-start: var(--app-top);
+    z-index: 3;
+  }
+  // The head stops below the bar with the actions.
+  .cds--table-toolbar:has(> .cds--batch-actions--active)
+    ~ .sticky-head-table[data-sticky-head]
+    > .cds--data-table-content
+    > .cds--data-table
+    > thead
+    > tr
+    > th {
+    inset-block-start: calc(var(--app-top) + 3rem);
+  }
+}

@@ -25,4 +25,10 @@ export interface WorkingGroupMember {
   displayName: string;
   isLead: boolean;
   joinedAt: string;
+  /** True when somebody else has exactly the same first and last name. */
+  sharesName?: boolean;
+  /** With the right to read that person, or when they share their name. */
+  email?: string;
+  /** For a person with a picture and with the right to read that person. */
+  profileImageUrl?: string;
 }

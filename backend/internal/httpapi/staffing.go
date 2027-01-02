@@ -49,6 +49,12 @@ func (s *Server) UpdateStaffingRules(
 			RoleID: exception.RoleId, Minimum: exception.Minimum,
 		})
 	}
+	if body.RoomAccess != nil {
+		input.RoomAccess = &staffing.RoomAccessRules{
+			Trainees: body.RoomAccess.Trainees, OpenDays: body.RoomAccess.OpenDays,
+			LabRules: body.RoomAccess.LabRules, ProfilePhoto: body.RoomAccess.ProfilePhoto,
+		}
+	}
 	rules, err := s.staffing.UpdateRules(ctx, principal, input, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
@@ -94,6 +100,47 @@ func (s *Server) RemoveStaffingExcusal(
 	return openapi.RemoveStaffingExcusal204Response{}, nil
 }
 
+func (s *Server) RecordRoomAccess(
+	ctx context.Context,
+	request openapi.RecordRoomAccessRequestObject,
+) (openapi.RecordRoomAccessResponseObject, error) {
+	principal, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	note := ""
+	if request.Body.Note != nil {
+		note = *request.Body.Note
+	}
+	entries, err := s.staffing.RecordRoomAccess(
+		ctx, principal, request.Body.PersonIds, request.Body.HasAccess, note, requestIDPointer(ctx),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return openapi.RecordRoomAccess200JSONResponse{EntryIds: entries}, nil
+}
+
+func (s *Server) WithdrawRoomAccess(
+	ctx context.Context,
+	request openapi.WithdrawRoomAccessRequestObject,
+) (openapi.WithdrawRoomAccessResponseObject, error) {
+	principal, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if request.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	if err := s.staffing.WithdrawRoomAccess(ctx, principal, request.Body.EntryIds, requestIDPointer(ctx)); err != nil {
+		return nil, err
+	}
+	return openapi.WithdrawRoomAccess204Response{}, nil
+}
+
 func staffingRulesDTO(rules staffing.Rules) openapi.StaffingRules {
 	response := openapi.StaffingRules{
 		SupervisorMinimum: rules.SupervisorMinimum,
@@ -103,8 +150,12 @@ func staffingRulesDTO(rules staffing.Rules) openapi.StaffingRules {
 		CountBy:           openapi.StaffingCountBy(rules.CountBy),
 		DefaultDeadline:   openapi.StaffingDefaultDeadline(rules.DefaultDeadline),
 		Exceptions:        make([]openapi.StaffingException, 0, len(rules.Exceptions)),
-		Version:           rules.Version,
-		UpdatedAt:         rules.UpdatedAt,
+		RoomAccess: openapi.RoomAccessRules{
+			Trainees: rules.RoomAccess.Trainees, OpenDays: rules.RoomAccess.OpenDays,
+			LabRules: rules.RoomAccess.LabRules, ProfilePhoto: rules.RoomAccess.ProfilePhoto,
+		},
+		Version:   rules.Version,
+		UpdatedAt: rules.UpdatedAt,
 	}
 	for _, exception := range rules.Exceptions {
 		response.Exceptions = append(response.Exceptions, openapi.StaffingException{

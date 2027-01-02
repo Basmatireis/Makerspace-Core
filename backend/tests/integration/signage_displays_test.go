@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/media"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
@@ -97,6 +98,7 @@ func newSignageEnvMode(t *testing.T, adjust func(*config.Config), mode pgx.Query
 		fixture: signageFixture{
 			pool:    pool,
 			service: service,
+			media:   media.NewService(pool, files.NewService(pool, store), service),
 			store:   store,
 			admin:   authorization.Principal{AccountID: master.accountID, PersonID: master.personID, Master: true},
 		},
@@ -793,6 +795,38 @@ func TestSignageDisplayCanBeDeletedInAnyState(t *testing.T) {
 		http.StatusNoContent,
 	)
 	e.expectCode(e.as(staff, http.MethodGet, "/signage/displays/"+secondID, nil), http.StatusNotFound, "not_found")
+}
+
+// Displays share the names of all managed devices: a taken name says so, and renaming frees the old one.
+func TestSignageDisplayNameIsUniqueAndFreedByRenaming(t *testing.T) {
+	e := newSignageEnv(t)
+	staff := e.allStaff()
+	_, defaults := e.seedContent("Names")
+	display, _ := e.pair(staff, "Firefox", defaults)
+	other, _ := e.pair(staff, "Other", defaults)
+
+	start := e.expect(e.do(e.newPlayer(), "", http.MethodPost, "/public/signage/pairing", nil), http.StatusCreated)
+	claim := func() *http.Response {
+		return e.as(staff, http.MethodPost, "/signage/displays", map[string]any{
+			"code": start["code"], "name": "FIREFOX", "location": "", "aspectRatio": map[string]any{"width": 16, "height": 9},
+			"visibleFromOutside": false, "defaultScenes": defaults,
+		})
+	}
+	rename := func(target map[string]any, name string) *http.Response {
+		id := target["id"].(string)
+		body := displayUpdate(target, e.displayVersion(staff, id), nil, defaults, 16, 9)
+		body["name"] = name
+		return e.as(staff, http.MethodPut, "/signage/displays/"+id, body)
+	}
+	e.expectCode(claim(), http.StatusConflict, "managed_device_name_taken")
+	e.expectCode(rename(other, "firefox"), http.StatusConflict, "managed_device_name_taken")
+
+	e.expect(rename(display, "Window"), http.StatusOK)
+	if e.countAudit("managed_device.updated") != 1 {
+		t.Fatal("renaming a display must audit the rename of its device")
+	}
+	// The refused claim left the code open.
+	e.expect(claim(), http.StatusCreated)
 }
 
 func TestSignagePlayerModeCannotBeCreatedThroughGenericManagedDeviceEndpoints(t *testing.T) {
@@ -1501,10 +1535,10 @@ func TestSignagePublishManifestPendingChangesAssetsAndPruning(t *testing.T) {
 	imageBytes := signageJPEG(t, 64, 48)
 	width, height := 640, 360
 	videoBytes := signageMP4(5000)
-	video, err := svc.UploadAsset(
+	video, err := e.fixture.media.Upload(
 		ctx,
 		admin,
-		signage.UploadInput{
+		media.UploadInput{
 			Name:        "clip.mp4",
 			ContentType: "video/mp4",
 			Width:       &width,
@@ -1564,7 +1598,7 @@ func TestSignagePublishManifestPendingChangesAssetsAndPruning(t *testing.T) {
 		http.StatusNotFound,
 		"signage_not_published",
 	)
-	assetPath := func(a signage.Asset) string { return "/signage/player/assets/" + a.ID.String() + "/" + a.SHA256 }
+	assetPath := func(a media.Item) string { return "/signage/player/assets/" + a.ID.String() + "/" + a.SHA256 }
 	e.expectCode(e.do(player, "", http.MethodGet, assetPath(image), nil), http.StatusNotFound, "not_found")
 
 	published := e.expect(e.as(staff, http.MethodPost, base+"/publish", nil), http.StatusOK)
@@ -1645,7 +1679,7 @@ func TestSignagePublishManifestPendingChangesAssetsAndPruning(t *testing.T) {
 		response.Header.Get("Content-Type") != "video/mp4" {
 		t.Fatalf("range response status=%d headers=%v len=%d", response.StatusCode, response.Header, len(body))
 	}
-	wrongSum := signage.Asset{ID: image.ID, SHA256: strings.Repeat("0", 64)}
+	wrongSum := media.Item{ID: image.ID, SHA256: strings.Repeat("0", 64)}
 	e.expectCode(e.do(player, "", http.MethodGet, assetPath(wrongSum), nil), http.StatusNotFound, "not_found")
 	e.expectCode(e.do(player, "", http.MethodGet, assetPath(unused), nil), http.StatusNotFound, "not_found")
 	e.expectCode(
@@ -1653,7 +1687,7 @@ func TestSignagePublishManifestPendingChangesAssetsAndPruning(t *testing.T) {
 			player,
 			"",
 			http.MethodGet,
-			assetPath(signage.Asset{ID: ids.New(), SHA256: image.SHA256}),
+			assetPath(media.Item{ID: ids.New(), SHA256: image.SHA256}),
 			nil,
 		),
 		http.StatusNotFound,

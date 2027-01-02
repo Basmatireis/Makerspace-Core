@@ -25,19 +25,25 @@ import type { WorkingGroupPerson } from './workingGroupPerson';
 import type { WorkingGroupTaskLink } from './workingGroupTaskLink';
 import type { WorkingGroupTicketKind } from './workingGroupTicketKind';
 import type { WorkingGroupTicketStatus } from './workingGroupTicketStatus';
+import type { WorkingGroupTicketUse } from './workingGroupTicketUse';
 
 export interface WorkingGroupTicket {
   id: UUIDv7;
-  groupId: UUIDv7;
-  groupName: string;
+  /** Absent for a problem on a machine nobody looks after; management takes care of it. */
+  groupId?: UUIDv7;
+  /** Absent without a group. */
+  groupName?: string;
   machineId?: UUIDv7;
   /** Absent for a general ticket without a machine. */
   machineName?: string;
+  placeId?: UUIDv7;
+  /** Absent for a ticket that is not about a place. */
+  placeName?: string;
   kind: WorkingGroupTicketKind;
   subject: string;
   body: string;
-  /** The machine or place cannot be used right now. */
-  blocksUse: boolean;
+  /** How the machine or place can be used according to the report; absent when it can be used as usual. */
+  useStatus?: WorkingGroupTicketUse;
   status: WorkingGroupTicketStatus;
   /** Absent when the author's person record was deleted (a former member). */
   author?: WorkingGroupPerson;
@@ -45,7 +51,7 @@ export interface WorkingGroupTicket {
   assignee?: WorkingGroupPerson;
   /** Only while planned. */
   dueOn?: string;
-  /** Only while planned. */
+  /** Only while planned in a group. */
   columnId?: UUIDv7;
   /** @minimum 0 */
   followerCount: number;

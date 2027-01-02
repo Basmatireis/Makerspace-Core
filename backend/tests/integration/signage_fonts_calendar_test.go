@@ -71,7 +71,7 @@ func TestSignageFontAssets(t *testing.T) {
 	e := newSignageEnv(t)
 	staff := e.allStaff()
 	upload := func(name, contentType string, body []byte) *http.Response {
-		return e.doRaw(staff.client, staff.csrf, http.MethodPost, "/signage/assets", body,
+		return e.doRaw(staff.client, staff.csrf, http.MethodPost, "/media", body,
 			"X-File-Name", url.PathEscape(name), "X-File-Content-Type", contentType)
 	}
 	font := append([]byte("wOF2"), bytes.Repeat([]byte{0}, 200)...)
@@ -81,16 +81,16 @@ func TestSignageFontAssets(t *testing.T) {
 	}
 	e.expectCode(upload("Fake.woff2", "font/woff2", []byte("not a font at all")), http.StatusUnprocessableEntity, "validation_failed")
 	e.expectCode(upload("Huge.woff2", "font/woff2", append([]byte("wOF2"), bytes.Repeat([]byte{0}, 2<<20)...)),
-		http.StatusRequestEntityTooLarge, "signage_asset_too_large")
+		http.StatusRequestEntityTooLarge, "media_too_large")
 	e.expectCode(upload("Sneaky.ttf", "font/ttf", font), http.StatusBadRequest, "invalid_request")
 
 	// Download and listing by kind.
-	response := e.as(staff, http.MethodGet, "/signage/assets/"+asset["id"].(string)+"/content", nil)
+	response := e.as(staff, http.MethodGet, "/media/"+asset["id"].(string)+"/content", nil)
 	if response.StatusCode != http.StatusOK || response.Header.Get("Content-Type") != "font/woff2" {
 		t.Fatalf("download = %d %q", response.StatusCode, response.Header.Get("Content-Type"))
 	}
 	response.Body.Close()
-	listed := e.expect(e.as(staff, http.MethodGet, "/signage/assets?kind=font", nil), http.StatusOK)["items"].([]any)
+	listed := e.expect(e.as(staff, http.MethodGet, "/media", nil), http.StatusOK)["items"].([]any)
 	if len(listed) != 1 || listed[0].(map[string]any)["id"] != asset["id"] {
 		t.Fatalf("fonts = %v", listed)
 	}
@@ -124,12 +124,12 @@ func TestSignageFontAssets(t *testing.T) {
 	}
 
 	// A used font cannot be deleted; the scene lists it.
-	blocked := e.expect(e.as(staff, http.MethodDelete, "/signage/assets/"+asset["id"].(string), nil), http.StatusConflict)
-	if blocked["code"] != "signage_in_use" {
+	blocked := e.expect(e.as(staff, http.MethodDelete, "/media/"+asset["id"].(string), nil), http.StatusConflict)
+	if blocked["code"] != "media_in_use" {
 		t.Fatalf("blocked = %v", blocked)
 	}
 	e.expect(e.as(staff, http.MethodDelete, "/signage/scenes/"+scene["id"].(string), map[string]any{"expectedVersion": 1}), http.StatusNoContent)
-	e.expect(e.as(staff, http.MethodDelete, "/signage/assets/"+asset["id"].(string), nil), http.StatusNoContent)
+	e.expect(e.as(staff, http.MethodDelete, "/media/"+asset["id"].(string), nil), http.StatusNoContent)
 }
 
 func TestSignageOldScenesAndAnnouncementBodyFormats(t *testing.T) {

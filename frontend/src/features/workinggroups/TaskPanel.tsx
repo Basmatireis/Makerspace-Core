@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { TrashCan } from '@carbon/icons-react';
-import { Button, Checkbox, InlineNotification, ProgressBar, Select, SelectItem, Tag, TextArea } from '@carbon/react';
+import { Button, Checkbox, InlineNotification, Select, SelectItem, Tag, TextArea } from '@carbon/react';
 import { useQuery } from '@tanstack/react-query';
-import type { WorkingGroup, WorkingGroupComment, WorkingGroupTodo } from '../../api/generated/models';
+import type { WorkingGroup, WorkingGroupComment } from '../../api/generated/models';
 import {
   addWorkingGroupTicketComment,
   addWorkingGroupTodoComment,
@@ -23,13 +23,26 @@ import { DateInput } from '../../app/DateInput';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../app/components/DetailPanel';
 import { Fact, FactsGrid } from '../../app/components/Facts';
+import { MemberPicker } from './MemberPicker';
 import { Avatar } from './TaskList';
 import { TaskLinkLine } from './LinkParts';
 import { useCurrentUser } from '../auth/auth';
-import { hasPermission, PermissionId } from '../auth/permissions';
+import { hasPermission, mayChangeThings, PermissionId } from '../auth/permissions';
 import { canManageWorkingGroups, workingGroupTicketOptions, workingGroupTodoOptions } from './queries';
 import { formatDate } from '../../app/dateTime';
-import { firstName, formatDateOnly, kindLine, personName, plural, repeatRuleLabel, type Task } from './taskModel';
+import {
+  firstName,
+  formatDateOnly,
+  isMakerspaceTodo,
+  isOnScreens,
+  kindLine,
+  personName,
+  repeatLabel,
+  shownFrom,
+  todayOn,
+  type Task,
+} from './taskModel';
+import { MakerspaceAssigneePicker } from './MakerspaceAssigneePicker';
 import { saveErrorText, taskErrorText, useWgMutation } from './useWgMutation';
 
 interface Props {
@@ -66,7 +79,6 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
       : updateWorkingGroupTodo(task.id, {
           expectedVersion: task.version,
           ...body,
-          dueOn: body.dueOn ?? undefined,
         }),
   );
   const reopen = useWgMutation(() => (isTicket ? reopenWorkingGroupTicket(task.id) : reopenWorkingGroupTodo(task.id)));
@@ -81,19 +93,21 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
   const finance = hasPermission(currentUser, PermissionId.working_group_financesmanage);
   const remove = useWgMutation(() => (isTicket ? deleteWorkingGroupTicket(task.id) : deleteWorkingGroupTodo(task.id)));
 
-  const inside = task.inside;
+  const mayWrite = mayChangeThings(currentUser);
+  const inside = task.inside && mayWrite;
+  const general = isMakerspaceTodo(task);
   const members = group?.members ?? [];
   const columns = group?.columns ?? [];
   const status = STATUS_TAG[task.state];
   const open = task.state === 'new' || task.state === 'open';
   const error = saveErrorText(patch.error ?? reopen.error ?? finish.error ?? follow.error ?? remove.error);
-  const canFollow = isTicket && !inside && open && task.author?.personId !== me;
+  const canFollow = mayWrite && isTicket && !inside && open && task.author?.personId !== me;
 
   return (
     <DetailPanel>
       <DetailPanelHead
         title={task.title}
-        meta={`${isTicket ? 'Ticket' : 'To-do'} · ${task.groupName}`}
+        meta={`${isTicket ? 'Ticket' : 'To-do'} · ${general ? 'Makerspace' : (task.groupName ?? 'No working group')}`}
         secondary={kindLine(task).split(' · ').slice(1).join(' · ')}
         helper={
           <Tag size="sm" type={status.type}>
@@ -154,7 +168,7 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
             {task.isFollowing ? 'You are following this' : 'I have this too'}
           </Button>
         )}
-        {!isTicket && (
+        {!isTicket && mayWrite && (
           <>
             <Button
               ref={deleteButton}
@@ -180,15 +194,21 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
         )}
       </div>
 
-      <TaskLinkLine
-        task={task}
-        link={ticket?.link ?? task.todo?.link}
-        canEdit={inside}
-        canSeeTargets={Boolean(group?.isMember || group?.isLead) || manage || finance}
-      />
+      {!general && (
+        <TaskLinkLine
+          task={task}
+          link={ticket?.link ?? task.todo?.link}
+          canEdit={inside}
+          canSeeTargets={Boolean(group?.isMember || group?.isLead) || manage || finance}
+        />
+      )}
 
       {ticket?.body && <p className="wg-panel-body">{ticket.body}</p>}
-      {ticket?.blocksUse && <p className="wg-panel-body wg-panel-blocks">It cannot be used right now.</p>}
+      {ticket?.useStatus && (
+        <p className="wg-panel-body wg-panel-blocks">
+          {ticket.useStatus === 'limited' ? 'It can only be used with limits.' : 'It cannot be used right now.'}
+        </p>
+      )}
 
       <FactsGrid columns={2}>
         {isTicket && (
@@ -207,25 +227,31 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
         )}
         {(task.state === 'open' || !isTicket) && (
           <>
-            <Fact label="Who">
-              {inside ? (
-                <Select
+            <Fact label="Who" wide={inside}>
+              {inside && general ? (
+                <MakerspaceAssigneePicker
                   id={`wg-who-${task.key}`}
-                  labelText="Who"
+                  titleText="Who"
                   hideLabel
                   size="sm"
-                  value={task.assignee?.personId ?? ''}
+                  value={task.assignee ?? null}
                   disabled={patch.isPending}
-                  onChange={(event) => patch.mutate({ assigneePersonId: event.target.value || null })}
-                >
-                  <SelectItem value="" text="Unassigned" />
-                  {task.assignee && !members.some((member) => member.personId === task.assignee?.personId) && (
-                    <SelectItem value={task.assignee.personId} text={task.assignee.displayName} />
-                  )}
-                  {members.map((member) => (
-                    <SelectItem key={member.personId} value={member.personId} text={member.displayName} />
-                  ))}
-                </Select>
+                  onChange={(person) => patch.mutate({ assigneePersonId: person?.personId ?? null })}
+                />
+              ) : inside ? (
+                <MemberPicker
+                  id={`wg-who-${task.key}`}
+                  titleText="Who"
+                  hideLabel
+                  size="sm"
+                  members={members}
+                  value={
+                    (patch.isPending ? patch.variables.assigneePersonId : undefined) ?? task.assignee?.personId ?? ''
+                  }
+                  current={task.assignee ?? undefined}
+                  disabled={patch.isPending}
+                  onChange={(personId) => patch.mutate({ assigneePersonId: personId || null })}
+                />
               ) : task.assignee ? (
                 personName(task.assignee)
               ) : (
@@ -240,7 +266,7 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
                   value={task.dueOn ?? ''}
                   onChange={(value) => {
                     if (value === (task.dueOn ?? '')) return;
-                    if (value === '' && !isTicket) return;
+                    if (value === '' && !isTicket && (!general || task.repeatEveryDays)) return;
                     patch.mutate({ dueOn: value === '' ? null : value });
                   }}
                 />
@@ -250,33 +276,43 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
                 'No due date'
               )}
             </Fact>
-            <Fact label="Column">
-              {inside ? (
-                <Select
-                  id={`wg-col-${task.key}`}
-                  labelText="Column"
-                  hideLabel
-                  size="sm"
-                  value={task.columnId ?? ''}
-                  disabled={patch.isPending || columns.length === 0}
-                  onChange={(event) => event.target.value && patch.mutate({ columnId: event.target.value })}
-                >
-                  {columns.map((column) => (
-                    <SelectItem key={column.id} value={column.id} text={column.name} />
-                  ))}
-                </Select>
-              ) : (
-                (columns.find((column) => column.id === task.columnId)?.name ?? '–')
-              )}
-            </Fact>
+            {general && (
+              <Fact label="On the PC screens">
+                {!open
+                  ? 'No'
+                  : isOnScreens(task, todayOn())
+                    ? 'Yes, until it is done'
+                    : `From ${formatDateOnly(shownFrom(task)!)}`}
+              </Fact>
+            )}
+            {task.groupId && (
+              <Fact label="Column">
+                {inside ? (
+                  <Select
+                    id={`wg-col-${task.key}`}
+                    labelText="Column"
+                    hideLabel
+                    size="sm"
+                    value={task.columnId ?? ''}
+                    disabled={patch.isPending || columns.length === 0}
+                    onChange={(event) => event.target.value && patch.mutate({ columnId: event.target.value })}
+                  >
+                    {columns.map((column) => (
+                      <SelectItem key={column.id} value={column.id} text={column.name} />
+                    ))}
+                  </Select>
+                ) : (
+                  (columns.find((column) => column.id === task.columnId)?.name ?? '–')
+                )}
+              </Fact>
+            )}
           </>
         )}
-        {!isTicket && <Fact label="Repeats">{repeatRuleLabel(task)}</Fact>}
-        {!isTicket && task.todo?.usage && <UsageFact todo={task.todo} />}
+        {!isTicket && <Fact label="Repeats">{repeatLabel(task.repeatEveryDays)}</Fact>}
         {isTicket && !open && ticket?.closedAt && <Fact label="Closed">{formatDate(ticket.closedAt)}</Fact>}
       </FactsGrid>
 
-      <Comments task={task} comments={comments} inside={inside} manage={manage} />
+      <Comments task={task} comments={comments} inside={inside} manage={manage} mayWrite={mayWrite} />
 
       {(!isTicket || manage) && (
         <DestructiveActionDialog
@@ -309,11 +345,13 @@ function Comments({
   comments,
   inside,
   manage,
+  mayWrite,
 }: {
   task: Task;
   comments: readonly WorkingGroupComment[];
   inside: boolean;
   manage: boolean;
+  mayWrite: boolean;
 }) {
   const isTicket = task.kind === 'ticket';
   const [text, setText] = useState('');
@@ -364,104 +402,55 @@ function Comments({
           ))}
         </ul>
       )}
-      <TextArea
-        id={`wg-comment-${task.key}`}
-        labelText="Comment"
-        hideLabel
-        placeholder="Write a comment"
-        rows={2}
-        maxCount={2000}
-        enableCounter={false}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      {isTicket && inside && (
-        <Checkbox
-          id={`wg-internal-${task.key}`}
-          labelText="Only the group and management see it"
-          checked={internal}
-          onChange={(_, { checked }) => setInternal(checked)}
-        />
+      {mayWrite && (
+        <>
+          <TextArea
+            id={`wg-comment-${task.key}`}
+            labelText="Comment"
+            hideLabel
+            placeholder="Write a comment"
+            rows={2}
+            maxCount={2000}
+            enableCounter={false}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          {isTicket && inside && (
+            <Checkbox
+              id={`wg-internal-${task.key}`}
+              labelText="Only the group and management see it"
+              checked={internal}
+              onChange={(_, { checked }) => setInternal(checked)}
+            />
+          )}
+          {post.isError && (
+            <InlineNotification
+              kind="error"
+              lowContrast
+              hideCloseButton
+              title="Not posted"
+              subtitle="Check your connection and try again."
+            />
+          )}
+          <div className="wg-panel-actions">
+            <Button
+              kind="tertiary"
+              size="md"
+              disabled={text.trim() === '' || post.isPending}
+              onClick={() =>
+                post.mutate(undefined, {
+                  onSuccess: () => {
+                    setText('');
+                    setInternal(false);
+                  },
+                })
+              }
+            >
+              Post
+            </Button>
+          </div>
+        </>
       )}
-      {post.isError && (
-        <InlineNotification
-          kind="error"
-          lowContrast
-          hideCloseButton
-          title="Not posted"
-          subtitle="Check your connection and try again."
-        />
-      )}
-      <div className="wg-panel-actions">
-        <Button
-          kind="tertiary"
-          size="md"
-          disabled={text.trim() === '' || post.isPending}
-          onClick={() =>
-            post.mutate(undefined, {
-              onSuccess: () => {
-                setText('');
-                setInternal(false);
-              },
-            })
-          }
-        >
-          Post
-        </Button>
-      </div>
     </DetailPanelSection>
-  );
-}
-
-/** How far the to-do's machine is towards its operating hours and runs, and when the first is expected. */
-function UsageFact({ todo }: { todo: WorkingGroupTodo }) {
-  const usage = todo.usage;
-  if (!usage) return null;
-  const machine = todo.machineName ?? 'the machine';
-  const reached =
-    usage.reached === 'run_hours'
-      ? `${plural(todo.repeatEveryRunHours ?? 0, 'operating hour')}`
-      : usage.reached === 'runs'
-        ? `${plural(todo.repeatEveryRuns ?? 0, 'run')}`
-        : undefined;
-  const helper = reached
-    ? `Due because ${machine} reached ${reached}.`
-    : usage.estimatedOn
-      ? `At the use so far, due around ${formatDateOnly(usage.estimatedOn)}.`
-      : `Counting since ${formatDate(usage.since)}.`;
-  const bars: { key: string; value: number; max: number; text: string; label: string }[] = [];
-  if (todo.repeatEveryRunHours) {
-    bars.push({
-      key: 'hours',
-      value: usage.runHours,
-      max: todo.repeatEveryRunHours,
-      text: `${usage.runHours.toLocaleString('en', { maximumFractionDigits: 1 })} of ${plural(todo.repeatEveryRunHours, 'operating hour')}`,
-      label: `Operating hours of ${machine}`,
-    });
-  }
-  if (todo.repeatEveryRuns) {
-    bars.push({
-      key: 'runs',
-      value: usage.runs,
-      max: todo.repeatEveryRuns,
-      text: `${usage.runs} of ${plural(todo.repeatEveryRuns, 'run')}`,
-      label: `Runs of ${machine}`,
-    });
-  }
-  return (
-    <Fact label={`Use of ${machine}`} helper={helper}>
-      {bars.map((bar) => (
-        <ProgressBar
-          key={bar.key}
-          label={bar.label}
-          hideLabel
-          size="small"
-          value={Math.min(bar.value, bar.max)}
-          max={bar.max}
-          helperText={bar.text}
-          status={bar.value >= bar.max ? 'finished' : 'active'}
-        />
-      ))}
-    </Fact>
   );
 }

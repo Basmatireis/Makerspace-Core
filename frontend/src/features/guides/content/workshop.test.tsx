@@ -117,7 +117,7 @@ describe('workshop guides', () => {
     expect(passes('workshop-log-job', 'machine')).toBe(true);
     await exists(step('first-run'));
     expect(passes('workshop-log-job', 'recipient')).toBe(false);
-    await user.click(document.querySelector<HTMLElement>(step('recipient'))!);
+    await user.type(document.querySelector<HTMLElement>(step('recipient'))!, 'demo');
     await user.click(await screen.findByRole('option', { name: /Demo Robotics Club/ }));
     expect(passes('workshop-log-job', 'recipient')).toBe(true);
     expect(passes('workshop-log-job', 'pick-material')).toBe(false);
@@ -148,7 +148,7 @@ describe('workshop guides', () => {
     expect(passes('workshop-claim-run', 'mode')).toBe(true);
     await exists(stepTarget('workshop-claim-run', 'recipient'));
     await exists(stepTarget('workshop-claim-run', 'title'));
-    await user.click(document.querySelector<HTMLElement>('#claim-customer')!);
+    await user.type(document.querySelector<HTMLElement>('#claim-customer')!, 'demo');
     await user.click(await screen.findByRole('option', { name: /Demo Robotics Club/ }));
     expect(passes('workshop-claim-run', 'recipient')).toBe(true);
   });

@@ -242,6 +242,7 @@ func (e *SystemEvents) TrainingRecorded(ctx context.Context, tx pgx.Tx, personID
 		Recipients:   map[string][]uuid.UUID{"self": {personID}, "trainers": without(trainers, personID)},
 		Subjects:     map[string]string{"training": trainingID.String()},
 		Link:         "/people/" + personID.String(),
+		Mail:         trainingMail(personID, training),
 	})
 }
 
@@ -296,15 +297,9 @@ func (e *SystemEvents) RoleChanged(
 	if err != nil {
 		return err
 	}
-	by := ""
-	actors, err := q.ListPersonIDsOfAccounts(ctx, uuidStrings([]uuid.UUID{actorAccountID}))
+	by, err := e.nameOfAccount(ctx, q, actorAccountID)
 	if err != nil {
-		return fmt.Errorf("resolve actor: %w", err)
-	}
-	if len(actors) > 0 {
-		if by, err = e.nameOf(ctx, q, &actors[0]); err != nil {
-			return err
-		}
+		return err
 	}
 	change := "removed"
 	if assigned {
@@ -422,6 +417,9 @@ func (e *SystemEvents) OpenDaySignup(
 		Recipients: map[string][]uuid.UUID{"self": {personID}, "day_team": without(team, personID)},
 		Subjects:   map[string]string{"open_day": day.OpenDayID.String()},
 		Link:       fmt.Sprintf("/open-days/%s/days/%s", day.PeriodID, day.OpenDayID),
+		Mail: &MailDetails{OpenDay: &OpenDayMail{
+			Kind: openDaySignup, PeriodID: day.PeriodID, OpenDayID: day.OpenDayID,
+		}},
 	})
 }
 
@@ -517,6 +515,8 @@ func (e *SystemEvents) CashCountDifference(ctx context.Context, tx pgx.Tx, count
 			"expected": euros(count.Expected), "counted": euros(count.Counted), "counter": counter,
 		},
 		Recipients: map[string][]uuid.UUID{"counter": uuidPtrList(count.RecordedByPersonID)},
+		Link:       "/orders/payments",
+		Mail:       e.cashCountMail(count, counter),
 	})
 }
 
@@ -624,15 +624,18 @@ func (e *SystemEvents) WorkingGroupTicketUpdated(ctx context.Context, tx pgx.Tx,
 		ExcludedPeople: []uuid.UUID{change.ActorID},
 		Restricted:     true,
 		Subjects:       map[string]string{"ticket": change.TicketID.String()},
-		Link:           "/working-groups/tasks",
+		Link:           "/working-groups/tasks?group=all&item=ticket:" + change.TicketID.String(),
 	})
 }
 
 // EventInvitation is an invitation to an event for the people it reaches; the caller has already left out people who
 // were invited before.
 type EventInvitation struct {
-	EventID   uuid.UUID
-	EventName string
+	EventID uuid.UUID
+	// AttendanceID is the registration the people are invited to; the link carries it so that the event page and the
+	// notification can ask for the answer.
+	AttendanceID uuid.UUID
+	EventName    string
 	// Item names the programme item or shift the invitation is for; empty for the whole event.
 	Item string
 	// StartsAt and EndsAt are the invited programme item or shift, or the event's first one; nil without one.
@@ -643,6 +646,8 @@ type EventInvitation struct {
 	People   []uuid.UUID
 	ByRole   map[uuid.UUID]bool
 	Location *time.Location
+	// Color (#rrggbb) and Drawing are the look of the event, for the mail.
+	Color, Drawing string
 }
 
 // EventInvited raises event_invitation once for each invited person.
@@ -681,7 +686,8 @@ func (e *SystemEvents) EventInvited(ctx context.Context, tx pgx.Tx, invitation E
 			},
 			Recipients: map[string][]uuid.UUID{"self": {person}},
 			Subjects:   map[string]string{"event": invitation.EventID.String()},
-			Link:       "/events/" + invitation.EventID.String(),
+			Link:       "/events/" + invitation.EventID.String() + "?invitation=" + invitation.AttendanceID.String(),
+			Mail:       invitationMail(invitation, day, clock),
 		}); err != nil {
 			return err
 		}

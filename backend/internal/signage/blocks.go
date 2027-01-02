@@ -163,7 +163,7 @@ func requireKeys(raw json.RawMessage, keys, nullable []string) (map[string]json.
 
 // isMediaWidget reports the widgets that fill their block with a picture; their blocks have no background image.
 func isMediaWidget(widgetType WidgetType) bool {
-	return inSet(widgetType, WidgetImage, WidgetVideo, WidgetSlideshow, WidgetCamera, WidgetTimelapse, WidgetPoster)
+	return inSet(widgetType, WidgetImage, WidgetVideo, WidgetSlideshow, WidgetCamera, WidgetTimelapse, WidgetPoster, WidgetWorkshop)
 }
 
 // ValidateBlockStyle checks a block style for a widget type and adds its assets to refs.
@@ -258,6 +258,9 @@ func parseBlock(position int, raw json.RawMessage) (Block, WidgetRefs, error) {
 	var style BlockStyle
 	if err := strictDecode(decoded.Style, &style); err != nil {
 		return Block{}, WidgetRefs{}, blockError(decoded.ID, "invalid style: %s", decodeMessage(err))
+	}
+	if show, ok := readFolderWidget(widget); ok && show.lists() {
+		return Block{}, WidgetRefs{}, blockError(decoded.ID, "a widget shows a folder or single images, not both")
 	}
 	var head widgetType
 	if err := json.Unmarshal(widget, &head); err != nil {

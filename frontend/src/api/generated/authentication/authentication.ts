@@ -27,7 +27,12 @@ import type {
   CurrentAuthentication,
   CurrentUser,
   EmailCodeLoginRequest,
+  EmailLoginLink,
+  EmailLoginLinkRequest,
+  EmailLoginWaiting,
+  FinishEmailLoginRequest,
   LoginRequest,
+  OwnDeviceList,
   Passkey,
   PasskeyAssertionRequest,
   PasskeyRegistrationRequest,
@@ -123,6 +128,9 @@ export const getRequestEmailLoginCodeUrl = () => {
  * `202` for known, unknown, ineligible, blocked and rate-limited addresses; the account is looked up and the
  * code issued and mailed only after the answer, so neither the answer nor its timing tells whether the address
  * belongs to an account. The code works only for `POST /auth/email-code/login`, not at a kiosk.
+ * The mail also has a link to `/sign-in-link` with address and code in the fragment. It may be opened on any
+ * device: once confirmed there (`POST /auth/email-code/approve`), the browser that asked signs in with
+ * `POST /auth/email-code/finish` and the cookie set here, which every address gets.
  * @summary Mail a one-time sign-in code
  */
 export const requestEmailLoginCode = async (requestEmailLoginCodeRequest: RequestEmailLoginCodeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
@@ -174,6 +182,83 @@ export const loginWithEmailCode = async (emailCodeLoginRequest: EmailCodeLoginRe
 );}
 
 
+export const getReadEmailLoginLinkUrl = () => {
+
+
+
+
+  return `/api/v1/auth/email-code/lookup`
+}
+
+/**
+ * For the page the emailed link opens. Tells which device asked and when, without using the code up. A code that
+ * cannot be used answers `401 invalid_credentials` and counts like a wrong code at `POST /auth/email-code/login`.
+ * @summary Who asked for a sign-in mail
+ */
+export const readEmailLoginLink = async (emailLoginLinkRequest: EmailLoginLinkRequest, options?: Parameters<typeof apiFetch>[1]): Promise<EmailLoginLink> => {
+
+  return apiFetch<EmailLoginLink>(getReadEmailLoginLinkUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(emailLoginLinkRequest)
+  }
+);}
+
+
+export const getApproveEmailLoginUrl = () => {
+
+
+
+
+  return `/api/v1/auth/email-code/approve`
+}
+
+/**
+ * Call it only after the person confirmed with a press, never when the link is opened: mail scanners open links
+ * too, and somebody else may have asked. Codes count as at `POST /auth/email-code/login`. Approving again changes
+ * nothing. Audited as `auth.email_code_login_approved`.
+ * @summary Let the browser that asked for a sign-in mail sign in
+ */
+export const approveEmailLogin = async (emailLoginLinkRequest: EmailLoginLinkRequest, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getApproveEmailLoginUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(emailLoginLinkRequest)
+  }
+);}
+
+
+export const getFinishEmailLoginUrl = () => {
+
+
+
+
+  return `/api/v1/auth/email-code/finish`
+}
+
+/**
+ * The browser asks every few seconds with the cookie from `POST /auth/email-code`. `200` means not yet, also for
+ * an address without an account; `waiting` is false when there is nothing to wait for any more. Otherwise it
+ * answers like `POST /auth/email-code/login`, second factor included, which is asked for in this browser.
+ * @summary Sign in the browser that asked for a mail once its link was confirmed
+ */
+export const finishEmailLogin = async (finishEmailLoginRequest: FinishEmailLoginRequest, options?: Parameters<typeof apiFetch>[1]): Promise<EmailLoginWaiting | SecondFactorRequired | void> => {
+
+  return apiFetch<EmailLoginWaiting | SecondFactorRequired | void>(getFinishEmailLoginUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(finishEmailLoginRequest)
+  }
+);}
+
+
 export const getEnableOwnEmailCodeUrl = () => {
 
 
@@ -215,6 +300,78 @@ export const getDisableOwnEmailCodeUrl = () => {
 export const disableOwnEmailCode = async ( options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
 
   return apiFetch<void>(getDisableOwnEmailCodeUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+export const getRememberOwnSessionUrl = () => {
+
+
+
+
+  return `/api/v1/auth/session/remember`
+}
+
+/**
+ * Keeps the caller's own session for the days of the default session policy (`rememberedDays`) after its last use, 90 days at most, and sends its cookies again with the longer life. 409 `stay_signed_in_off` when the policy does not offer it. Needs a sign-in at `normal` assurance within the last ten minutes (403 `reauthentication_required`). A session on a managed device is refused with 409 `shared_device`. What needs a fresh sign-in still asks for one. Audited as `auth.session_remembered`.
+ * @summary Stay signed in on this device
+ */
+export const rememberOwnSession = async ( options?: Parameters<typeof apiFetch>[1]): Promise<SessionContext> => {
+
+  return apiFetch<SessionContext>(getRememberOwnSessionUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+export const getListOwnDevicesUrl = () => {
+
+
+
+
+  return `/api/v1/auth/devices`
+}
+
+/**
+ * The caller's own sessions in the app, and browsers whose session expired but that still show push notifications. Sessions of the public website are not listed.
+ * @summary List the devices the caller is signed in on
+ */
+export const listOwnDevices = async ( options?: Parameters<typeof apiFetch>[1]): Promise<OwnDeviceList> => {
+
+  return apiFetch<OwnDeviceList>(getListOwnDevicesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getRemoveOwnDeviceUrl = (deviceId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/auth/devices/${deviceId}`
+}
+
+/**
+ * Ends the session and the push notifications of that device. Needs only a session, because it takes access away. The caller's current session is refused with 409 `current_session` (use `POST /auth/logout`); a device of somebody else answers 404. Audited as `auth.device_removed`.
+ * @summary Sign one of the caller's devices out
+ */
+export const removeOwnDevice = async (deviceId: UUIDv7, options?: Parameters<typeof apiFetch>[1]): Promise<void> => {
+
+  return apiFetch<void>(getRemoveOwnDeviceUrl(deviceId),
   {
     ...options,
     method: 'DELETE'

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Button, IconButton, InlineNotification, Stack, TextInput } from '@carbon/react';
-import { Add, Checkmark, TrashCan } from '@carbon/icons-react';
+import { Add, Checkmark, Close, Split, TrashCan } from '@carbon/icons-react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   createMaterialTypeVariant,
   deleteMaterialTypeVariant,
+  splitMaterialTypeVariant,
   updateMaterialTypeVariant,
 } from '../../../api/generated/inventory/inventory';
 import type { MaterialType, MaterialTypeVariant } from '../../../api/generated/models';
@@ -27,8 +28,67 @@ const errorText = (error: unknown, fallback: string) => {
     return 'This type already has a variant with this name.';
   if (error instanceof ApiError && error.data?.code === 'material_type_variant_in_use')
     return 'The variant is used by articles or price rules.';
+  if (error instanceof ApiError && error.data?.code === 'material_type_exists')
+    return 'A type with this name already exists.';
   return error instanceof ApiError ? error.message : fallback;
 };
+
+/** Asks for the name of the type a variant becomes. */
+function SplitVariantRow({
+  type,
+  variant,
+  onClose,
+}: {
+  type: MaterialType;
+  variant: MaterialTypeVariant;
+  onClose: () => void;
+}) {
+  const client = useQueryClient();
+  const notify = useNotify();
+  const [name, setName] = useState(variant.name);
+  const split = useMutation({
+    mutationFn: () => splitMaterialTypeVariant(type.id, variant.id, { name: name.trim() }),
+    onSuccess: async (saved) => {
+      await client.invalidateQueries({ queryKey: machineLogbookKeys.all });
+      notify({ kind: 'success', title: 'New type created', subtitle: saved.name });
+    },
+  });
+  const ready = name.trim() !== '' && !split.isPending;
+  return (
+    <div className="inv-variant-row inv-variant-row--split">
+      <TextInput
+        id={`variant-split-${variant.id}`}
+        size="sm"
+        labelText={`Name of the new type for ${variant.name}`}
+        helperText="Its articles move to the new type. Prices, jobs and the place on the website stay as they are."
+        autoComplete="off"
+        // Replaces the row whose button was used, so focus must follow it.
+        // eslint-disable-next-line jsx-a11y/no-autofocus -- keeps keyboard focus where the person was
+        autoFocus
+        maxLength={120}
+        value={name}
+        invalid={split.isError}
+        invalidText={split.isError ? errorText(split.error, 'The type could not be created.') : undefined}
+        onChange={(event) => {
+          setName(event.target.value);
+          split.reset();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            if (ready) split.mutate();
+          }
+        }}
+      />
+      <Button kind="tertiary" size="sm" disabled={!ready} onClick={() => split.mutate()}>
+        Create type
+      </Button>
+      <IconButton kind="ghost" size="sm" label="Cancel" disabled={split.isPending} onClick={onClose}>
+        <Close />
+      </IconButton>
+    </div>
+  );
+}
 
 function VariantRow({ type, variant }: { type: MaterialType; variant: MaterialTypeVariant }) {
   const client = useQueryClient();
@@ -56,6 +116,9 @@ function VariantRow({ type, variant }: { type: MaterialType; variant: MaterialTy
   const inUse = variant.materialCount > 0 || variant.pricingRuleCount > 0;
   const changed = name.trim() !== variant.name && name.trim() !== '';
   const busy = rename.isPending || remove.isPending;
+  // null until the split was opened once; false after cancelling it, when its button takes the focus back.
+  const [splitting, setSplitting] = useState<boolean | null>(null);
+  if (splitting) return <SplitVariantRow type={type} variant={variant} onClose={() => setSplitting(false)} />;
   return (
     <div className="inv-variant-row">
       <TextInput
@@ -88,6 +151,17 @@ function VariantRow({ type, variant }: { type: MaterialType; variant: MaterialTy
         onClick={() => rename.mutate()}
       >
         <Checkmark />
+      </IconButton>
+      <IconButton
+        kind="ghost"
+        size="sm"
+        label={`Make ${variant.name} a type of its own`}
+        // eslint-disable-next-line jsx-a11y/no-autofocus -- returns the focus after cancelling
+        autoFocus={splitting === false}
+        disabled={busy}
+        onClick={() => setSplitting(true)}
+      >
+        <Split />
       </IconButton>
       <IconButton
         kind="ghost"

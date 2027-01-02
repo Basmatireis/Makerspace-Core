@@ -79,6 +79,11 @@ export interface FilamentSpool {
   /** Active identifiers. */
   identifiers: FilamentSpoolIdentifier[];
   attention: InventoryAttention[];
+  /**
+     * What a printer reads from the tag although the article says otherwise, once staff said that this is fine: the filament and the colour as `PLA Basic|FF0000`.
+     * @nullable
+     */
+  acceptedReading: string | null;
   version: Version;
   createdAt: string;
   updatedAt: string;

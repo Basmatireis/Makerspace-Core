@@ -31,5 +31,7 @@ export interface CreateWorkingGroupPurchaseOrderRequest {
      * @maxItems 100
      */
   purchaseIds: UUIDv7[];
+  /** A running project with a number. */
+  projectId?: UUIDv7;
   projectRequestId?: UUIDv7;
 }

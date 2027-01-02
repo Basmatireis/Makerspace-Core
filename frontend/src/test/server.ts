@@ -9,6 +9,8 @@ export const server = setupServer(
       postSessionDestination: 'login',
     }),
   ),
+  // The profile lists the signed-in devices.
+  http.get('*/api/v1/auth/devices', () => HttpResponse.json({ items: [] })),
   // The header bell polls these on every page that renders the application shell.
   http.get('*/api/v1/notifications/unread-count', () => HttpResponse.json({ unreadCount: 0, fresh: [], pinned: [] })),
   // The welcome tour offer asks for guide progress; by default it was already dismissed.

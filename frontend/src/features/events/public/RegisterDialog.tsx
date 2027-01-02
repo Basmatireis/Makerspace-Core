@@ -35,6 +35,7 @@ export function RegisterDialog({
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [managementUrl, setManagementUrl] = useState<string | null>(null);
+  const [mailed, setMailed] = useState(false);
   const [done, setDone] = useState(false);
   const register = useMutation({
     mutationFn: () =>
@@ -53,6 +54,7 @@ export function RegisterDialog({
       ),
     onSuccess: async (result) => {
       setManagementUrl(result.managementUrl ? new URL(result.managementUrl, window.location.origin).toString() : null);
+      setMailed(result.confirmationSent ?? false);
       setDone(true);
       await client.invalidateQueries({ queryKey: eventKeys.public(event.publicId) });
     },
@@ -93,9 +95,11 @@ export function RegisterDialog({
               hideCloseButton
               title="You are registered"
               subtitle={
-                managementUrl
-                  ? 'Copy the private link below now if you may need to cancel. It is shown only once.'
-                  : 'You are counted as an attendee.'
+                !managementUrl
+                  ? 'You are counted as an attendee.'
+                  : mailed
+                    ? 'We sent you an e-mail with the details and the private link below. Use the link to cancel.'
+                    : 'Copy the private link below now if you may need to cancel. It is shown only once.'
               }
             />
             {managementUrl && (

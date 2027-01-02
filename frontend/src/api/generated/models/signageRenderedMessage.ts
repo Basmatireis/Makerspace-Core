@@ -41,6 +41,6 @@ export interface SignageRenderedMessage {
      * @pattern ^#[0-9a-f]{6}$
      */
   textColor: string | null;
-  /** Effective background image (the announcement's own, else the template's); null means none. In admin responses `url` is `/api/v1/signage/assets/{assetId}/content?v={sha256}`. */
+  /** Effective background image (the announcement's own, else the template's); null means none. In admin responses `url` is `/api/v1/media/{assetId}/content?v={sha256}`. */
   image: SignageAnnouncementImage | null;
 }

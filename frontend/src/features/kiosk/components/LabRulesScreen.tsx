@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { getGetTerminalLabRulesPDFUrl, getTerminalLabRules } from '../../../api/generated/attendance/attendance';
 import type { TerminalRegistrationStarted, Visit } from '../../../api/generated/models';
 import { useSecretMutation } from '../../../api/use-secret-mutation';
-import { ErrorState, InlineLoadingState } from '../../../app/PageState';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
+import { ErrorState } from '../../../app/PageState';
 import { LabRulesAgreement } from '../../laborordnung/confirm/LabRulesAgreement';
 import { isLabRulesVersionOutdated } from '../../laborordnung/confirm/useConfirmOwnLabRules';
 import { checkIn, type Credentials, type LabRulesChoice, type LabRulesNeed } from './checkIn';
@@ -69,7 +70,7 @@ export function LabRulesScreen({
     return (
       <div className="tablet-rules">
         {back}
-        <InlineLoadingState label="Loading the Lab Rules" />
+        <LoadingSkeleton label="Loading the Lab Rules" />
       </div>
     );
   }

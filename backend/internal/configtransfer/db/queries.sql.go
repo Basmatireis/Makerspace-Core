@@ -145,18 +145,22 @@ func (q *Queries) GetPrivacySettingsForTransfer(ctx context.Context) (GetPrivacy
 
 const getStaffingRules = `-- name: GetStaffingRules :one
 SELECT supervisor_minimum, trainee_minimum, trainee_ready_after, warning_window_days, count_by, default_deadline,
-    version
+    room_access_trainees, room_access_open_days, room_access_lab_rules, room_access_profile_photo, version
 FROM staffing_rules
 `
 
 type GetStaffingRulesRow struct {
-	SupervisorMinimum int32
-	TraineeMinimum    int32
-	TraineeReadyAfter int32
-	WarningWindowDays int32
-	CountBy           string
-	DefaultDeadline   string
-	Version           int64
+	SupervisorMinimum      int32
+	TraineeMinimum         int32
+	TraineeReadyAfter      int32
+	WarningWindowDays      int32
+	CountBy                string
+	DefaultDeadline        string
+	RoomAccessTrainees     bool
+	RoomAccessOpenDays     bool
+	RoomAccessLabRules     bool
+	RoomAccessProfilePhoto bool
+	Version                int64
 }
 
 func (q *Queries) GetStaffingRules(ctx context.Context) (GetStaffingRulesRow, error) {
@@ -169,6 +173,10 @@ func (q *Queries) GetStaffingRules(ctx context.Context) (GetStaffingRulesRow, er
 		&i.WarningWindowDays,
 		&i.CountBy,
 		&i.DefaultDeadline,
+		&i.RoomAccessTrainees,
+		&i.RoomAccessOpenDays,
+		&i.RoomAccessLabRules,
+		&i.RoomAccessProfilePhoto,
 		&i.Version,
 	)
 	return i, err
@@ -345,20 +353,22 @@ func (q *Queries) ListBrandingAssetOverrides(ctx context.Context) ([]ListBrandin
 }
 
 const listCompetencyCategories = `-- name: ListCompetencyCategories :many
-SELECT c.id, c.name, c.description, c.active, c.show_on_website, c.sort_order, c.version,
+SELECT c.id, c.name, c.description, c.active, c.show_on_website, c.website_icon, c.website_drawing, c.sort_order, c.version,
        (SELECT count(*) FROM training_competencies tc WHERE tc.competency_id = c.id)::bigint AS training_count
 FROM competency_categories c ORDER BY lower(c.name), c.id
 `
 
 type ListCompetencyCategoriesRow struct {
-	ID            uuid.UUID
-	Name          string
-	Description   *string
-	Active        bool
-	ShowOnWebsite bool
-	SortOrder     int32
-	Version       int64
-	TrainingCount int64
+	ID             uuid.UUID
+	Name           string
+	Description    *string
+	Active         bool
+	ShowOnWebsite  bool
+	WebsiteIcon    *string
+	WebsiteDrawing *string
+	SortOrder      int32
+	Version        int64
+	TrainingCount  int64
 }
 
 func (q *Queries) ListCompetencyCategories(ctx context.Context) ([]ListCompetencyCategoriesRow, error) {
@@ -376,6 +386,8 @@ func (q *Queries) ListCompetencyCategories(ctx context.Context) ([]ListCompetenc
 			&i.Description,
 			&i.Active,
 			&i.ShowOnWebsite,
+			&i.WebsiteIcon,
+			&i.WebsiteDrawing,
 			&i.SortOrder,
 			&i.Version,
 			&i.TrainingCount,
@@ -560,7 +572,7 @@ SELECT t.id, t.name, t.kind, t.unit, t.active, t.version,
         '{}'
     )::text[] AS processes
 FROM material_types t
-ORDER BY lower(t.name), t.id
+ORDER BY t.position, lower(t.name), t.id
 `
 
 type ListMaterialTypesRow struct {
@@ -669,8 +681,41 @@ func (q *Queries) ListMaterials(ctx context.Context) ([]ListMaterialsRow, error)
 	return items, nil
 }
 
+const listOrganizationKindPricingGroups = `-- name: ListOrganizationKindPricingGroups :many
+SELECT k.organization_kind, g.id AS pricing_group_id, g.name AS pricing_group_name
+FROM organization_kind_pricing_groups k
+JOIN pricing_groups g ON g.id = k.pricing_group_id
+ORDER BY k.organization_kind
+`
+
+type ListOrganizationKindPricingGroupsRow struct {
+	OrganizationKind string
+	PricingGroupID   uuid.UUID
+	PricingGroupName string
+}
+
+func (q *Queries) ListOrganizationKindPricingGroups(ctx context.Context) ([]ListOrganizationKindPricingGroupsRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationKindPricingGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrganizationKindPricingGroupsRow{}
+	for rows.Next() {
+		var i ListOrganizationKindPricingGroupsRow
+		if err := rows.Scan(&i.OrganizationKind, &i.PricingGroupID, &i.PricingGroupName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPricingGroups = `-- name: ListPricingGroups :many
-SELECT id, name, description, active, is_default, version FROM pricing_groups ORDER BY lower(name), id
+SELECT id, name, description, active, is_default, position, version FROM pricing_groups ORDER BY is_default, position, lower(name), id
 `
 
 type ListPricingGroupsRow struct {
@@ -679,6 +724,7 @@ type ListPricingGroupsRow struct {
 	Description *string
 	Active      bool
 	IsDefault   bool
+	Position    int32
 	Version     int64
 }
 
@@ -697,6 +743,7 @@ func (q *Queries) ListPricingGroups(ctx context.Context) ([]ListPricingGroupsRow
 			&i.Description,
 			&i.Active,
 			&i.IsDefault,
+			&i.Position,
 			&i.Version,
 		); err != nil {
 			return nil, err
@@ -1005,11 +1052,11 @@ func (q *Queries) ListRolePermissionGrants(ctx context.Context) ([]ListRolePermi
 }
 
 const listRolePricingGroups = `-- name: ListRolePricingGroups :many
-SELECT r.id AS role_id, r.name AS role_name, g.id AS pricing_group_id, g.name AS pricing_group_name, rpg.priority
+SELECT r.id AS role_id, r.name AS role_name, g.id AS pricing_group_id, g.name AS pricing_group_name
 FROM role_pricing_groups rpg
 JOIN roles r ON r.id = rpg.role_id
 JOIN pricing_groups g ON g.id = rpg.pricing_group_id
-ORDER BY rpg.priority DESC, r.id
+ORDER BY lower(r.name), r.id
 `
 
 type ListRolePricingGroupsRow struct {
@@ -1017,7 +1064,6 @@ type ListRolePricingGroupsRow struct {
 	RoleName         string
 	PricingGroupID   uuid.UUID
 	PricingGroupName string
-	Priority         int32
 }
 
 func (q *Queries) ListRolePricingGroups(ctx context.Context) ([]ListRolePricingGroupsRow, error) {
@@ -1034,7 +1080,6 @@ func (q *Queries) ListRolePricingGroups(ctx context.Context) ([]ListRolePricingG
 			&i.RoleName,
 			&i.PricingGroupID,
 			&i.PricingGroupName,
-			&i.Priority,
 		); err != nil {
 			return nil, err
 		}
@@ -1091,7 +1136,8 @@ func (q *Queries) ListRoles(ctx context.Context) ([]ListRolesRow, error) {
 }
 
 const listSessionPolicies = `-- name: ListSessionPolicies :many
-SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default, version
+SELECT id, name, idle_timeout_seconds, absolute_lifetime_seconds, post_session_destination, is_default,
+  remembered_days, version
 FROM session_policies
 ORDER BY lower(name), id
 `
@@ -1103,6 +1149,7 @@ type ListSessionPoliciesRow struct {
 	AbsoluteLifetimeSeconds int32
 	PostSessionDestination  string
 	IsDefault               bool
+	RememberedDays          *int32
 	Version                 int64
 }
 
@@ -1122,6 +1169,7 @@ func (q *Queries) ListSessionPolicies(ctx context.Context) ([]ListSessionPolicie
 			&i.AbsoluteLifetimeSeconds,
 			&i.PostSessionDestination,
 			&i.IsDefault,
+			&i.RememberedDays,
 			&i.Version,
 		); err != nil {
 			return nil, err

@@ -776,16 +776,16 @@ func TestRolePricingGroupResolution(t *testing.T) {
 		}
 		return id
 	}
-	setMap := func(items ...machinelogbook.RolePricingGroupInput) error {
-		_, e := f.jobs.SetRolePricingGroups(ctx, f.p, items, nil)
-		return e
+	setRole := func(role uuid.UUID, group uuid.UUID) {
+		t.Helper()
+		if _, e := f.jobs.SetPricingMember(
+			ctx, f.p, machinelogbook.PricingMemberInput{RoleID: &role, PricingGroupID: &group}, nil,
+		); e != nil {
+			t.Fatal(e)
+		}
 	}
-	if e := setMap(
-		machinelogbook.RolePricingGroupInput{RoleID: staffR, PricingGroupID: staffG, Priority: 20},
-		machinelogbook.RolePricingGroupInput{RoleID: studentR, PricingGroupID: studentG, Priority: 10},
-	); e != nil {
-		t.Fatal(e)
-	}
+	setRole(staffR, staffG)
+	setRole(studentR, studentG)
 	if _, e := f.jobs.SetPartyPricingGroup(
 		ctx,
 		f.p,
@@ -813,7 +813,7 @@ func TestRolePricingGroupResolution(t *testing.T) {
 	}
 	both, onlyStudent, noRole, unmapped := person(staffR, studentR), person(studentR), person(), person(unmappedR)
 	id, src, e := resolve(&both, nil, nil)
-	check("highest priority role", id, src, e, staffG, "role")
+	check("first group of several roles", id, src, e, staffG, "role")
 	id, src, e = resolve(&onlyStudent, nil, nil)
 	check("single role", id, src, e, studentG, "role")
 	id, src, e = resolve(&noRole, nil, nil)
@@ -826,6 +826,15 @@ func TestRolePricingGroupResolution(t *testing.T) {
 	check("organization", id, src, e, orgG, "organization")
 	id, src, e = resolve(nil, &f.organization, &jobG)
 	check("explicit beats organization", id, src, e, jobG, "explicit")
+	// The order of the groups decides, not the roles.
+	if _, e = f.jobs.OrderPricingGroups(ctx, f.p, []uuid.UUID{studentG, staffG, orgG, jobG}, nil); e != nil {
+		t.Fatal(e)
+	}
+	id, src, e = resolve(&both, nil, nil)
+	check("reordered groups", id, src, e, studentG, "role")
+	if _, e = f.jobs.OrderPricingGroups(ctx, f.p, []uuid.UUID{staffG, studentG, orgG, jobG}, nil); e != nil {
+		t.Fatal(e)
+	}
 	// An organization without a group falls back to the default, roles do not apply.
 	bare, e := f.jobs.CreateOrganization(ctx, f.p, "Bare", "company", machinelogbook.OrganizationDetailsInput{}, nil)
 	if e != nil {
@@ -833,6 +842,18 @@ func TestRolePricingGroupResolution(t *testing.T) {
 	}
 	id, src, e = resolve(nil, &bare.ID, nil)
 	check("organization without group", id, src, e, f.group, "default")
+	// It pays what its kind pays; the one entered by name keeps its own group.
+	for _, kind := range []machinelogbook.OrganizationKind{"company", "institute", "association", "other"} {
+		if _, e = f.jobs.SetPricingMember(
+			ctx, f.p, machinelogbook.PricingMemberInput{Kind: &kind, PricingGroupID: &jobG}, nil,
+		); e != nil {
+			t.Fatal(e)
+		}
+	}
+	id, src, e = resolve(nil, &bare.ID, nil)
+	check("organization by its kind", id, src, e, jobG, "organization")
+	id, src, e = resolve(nil, &f.organization, nil)
+	check("organization entered by name", id, src, e, orgG, "organization")
 	// An inactive mapped group is skipped for the next role.
 	if _, e = f.pool.Exec(ctx, "UPDATE pricing_groups SET active=false WHERE id=$1", staffG); e != nil {
 		t.Fatal(e)
@@ -865,7 +886,7 @@ func TestRolePricingGroupResolution(t *testing.T) {
 	}
 }
 
-func TestRolePricingGroupMappingRules(t *testing.T) {
+func TestPricingMemberRules(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
 	g, _ := f.jobs.CreatePricingGroup(ctx, f.p, "G2", nil, false, nil)
@@ -873,55 +894,90 @@ func TestRolePricingGroupMappingRules(t *testing.T) {
 	if _, e := f.pool.Exec(ctx, "UPDATE pricing_groups SET active=false WHERE id=$1", inactive.ID); e != nil {
 		t.Fatal(e)
 	}
-	r1, r2 := ids.New(), ids.New()
-	for _, r := range []uuid.UUID{r1, r2} {
-		if _, e := f.pool.Exec(ctx, "INSERT INTO roles(id,name) VALUES($1,$2)", r, "r-"+r.String()); e != nil {
-			t.Fatal(e)
+	role, unknown, kind, wrong := ids.New(), ids.New(), machinelogbook.OrganizationKind("company"), machinelogbook.OrganizationKind("club")
+	if _, e := f.pool.Exec(ctx, "INSERT INTO roles(id,name) VALUES($1,$2)", role, "r-"+role.String()); e != nil {
+		t.Fatal(e)
+	}
+	groupOf := func(members machinelogbook.PricingMembers) *uuid.UUID {
+		t.Helper()
+		for _, item := range members.Roles {
+			if item.RoleID == role {
+				return item.PricingGroupID
+			}
 		}
+		t.Fatal("role missing")
+		return nil
 	}
-	in := func(r uuid.UUID, grp uuid.UUID, prio int32) machinelogbook.RolePricingGroupInput {
-		return machinelogbook.RolePricingGroupInput{RoleID: r, PricingGroupID: grp, Priority: prio}
-	}
-	set := func(items ...machinelogbook.RolePricingGroupInput) error {
-		_, e := f.jobs.SetRolePricingGroups(ctx, f.p, items, nil)
-		return e
-	}
-	for name, items := range map[string][]machinelogbook.RolePricingGroupInput{
-		"duplicate priority": {in(r1, g.ID, 1), in(r2, g.ID, 1)},
-		"duplicate role":     {in(r1, g.ID, 1), in(r1, g.ID, 2)},
-		"zero priority":      {in(r1, g.ID, 0)},
-		"inactive group":     {in(r1, inactive.ID, 1)},
+	for name, c := range map[string]struct {
+		in   machinelogbook.PricingMemberInput
+		code string
+	}{
+		"nobody":         {machinelogbook.PricingMemberInput{PricingGroupID: &g.ID}, "validation_failed"},
+		"role and kind":  {machinelogbook.PricingMemberInput{RoleID: &role, Kind: &kind, PricingGroupID: &g.ID}, "validation_failed"},
+		"unknown kind":   {machinelogbook.PricingMemberInput{Kind: &wrong, PricingGroupID: &g.ID}, "validation_failed"},
+		"unknown role":   {machinelogbook.PricingMemberInput{RoleID: &unknown, PricingGroupID: &g.ID}, "not_found"},
+		"unknown group":  {machinelogbook.PricingMemberInput{RoleID: &role, PricingGroupID: &unknown}, "not_found"},
+		"inactive group": {machinelogbook.PricingMemberInput{RoleID: &role, PricingGroupID: &inactive.ID}, "pricing_group_inactive"},
 	} {
-		if e := set(items...); e == nil {
-			t.Fatalf("%s accepted", name)
+		if _, e := f.jobs.SetPricingMember(ctx, f.p, c.in, nil); !apperror.IsCode(e, c.code) {
+			t.Fatalf("%s: %v", name, e)
 		}
 	}
-	if e := set(in(ids.New(), g.ID, 1)); !apperror.IsCode(e, "not_found") {
-		t.Fatalf("unknown role: %v", e)
+	members, e := f.jobs.SetPricingMember(ctx, f.p, machinelogbook.PricingMemberInput{RoleID: &role, PricingGroupID: &g.ID}, nil)
+	if e != nil || groupOf(members) == nil || *groupOf(members) != g.ID {
+		t.Fatalf("%v %+v", e, members)
 	}
-	if e := set(in(r1, g.ID, 5), in(r2, g.ID, 9)); e != nil {
+	// The default group takes everybody who is in no other one, so nothing is stored for it.
+	members, e = f.jobs.SetPricingMember(ctx, f.p, machinelogbook.PricingMemberInput{RoleID: &role, PricingGroupID: &f.group}, nil)
+	if e != nil || groupOf(members) != nil {
+		t.Fatalf("%v %+v", e, members)
+	}
+
+	// The order names every group but the default one.
+	for name, order := range map[string][]uuid.UUID{
+		"missing": {g.ID}, "default": {g.ID, inactive.ID, f.group}, "twice": {g.ID, g.ID}, "unknown": {g.ID, unknown},
+	} {
+		if _, e = f.jobs.OrderPricingGroups(ctx, f.p, order, nil); !apperror.IsCode(e, "pricing_groups_changed") {
+			t.Fatalf("%s: %v", name, e)
+		}
+	}
+	groups, e := f.jobs.OrderPricingGroups(ctx, f.p, []uuid.UUID{inactive.ID, g.ID}, nil)
+	if e != nil || len(groups) != 3 || groups[0].ID != g.ID || !groups[1].IsDefault {
+		t.Fatalf("%v %+v", e, groups)
+	}
+
+	// Deleting a group returns its members to the normal prices; the default group stays.
+	if _, e = f.jobs.SetPricingMember(ctx, f.p, machinelogbook.PricingMemberInput{Kind: &kind, PricingGroupID: &g.ID}, nil); e != nil {
 		t.Fatal(e)
 	}
-	list, e := f.jobs.ListRolePricingGroups(ctx, f.p)
-	if e != nil || len(list) != 2 || list[0].RoleID != r2 {
-		t.Fatalf("%v %+v", e, list)
+	if e = f.jobs.DeletePricingGroup(ctx, f.p, g.ID, g.Version+1, nil); !apperror.IsCode(e, "stale_write") {
+		t.Fatal(e)
 	}
-	// A failed replacement leaves the mapping untouched.
-	if e = set(in(r1, g.ID, 1), in(r2, inactive.ID, 2)); e == nil {
-		t.Fatal("accepted")
+	if e = f.jobs.DeletePricingGroup(ctx, f.p, g.ID, g.Version, nil); e != nil {
+		t.Fatal(e)
 	}
-	list, _ = f.jobs.ListRolePricingGroups(ctx, f.p)
-	if len(list) != 2 {
-		t.Fatal("partial replacement")
+	members, e = f.jobs.ListPricingMembers(ctx, f.p)
+	if e != nil || len(members.Kinds) != 4 || members.Kinds[0].PricingGroupID != nil {
+		t.Fatalf("%v %+v", e, members)
 	}
+	if e = f.jobs.DeletePricingGroup(ctx, f.p, f.group, groups[1].Version, nil); !apperror.IsCode(e, "pricing_group_default") {
+		t.Fatal(e)
+	}
+
 	reader := f.principal(t, authorization.PricingRead)
-	if _, e = f.jobs.ListRolePricingGroups(ctx, reader); e != nil {
+	if _, e = f.jobs.ListPricingMembers(ctx, reader); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = f.jobs.SetRolePricingGroups(ctx, reader, nil, nil); !apperror.IsCode(e, "permission_denied") {
+	if _, e = f.jobs.ListPricingMembers(ctx, f.principal(t)); !apperror.IsCode(e, "permission_denied") {
 		t.Fatal(e)
 	}
-	if _, e = f.jobs.ListRolePricingGroups(ctx, f.principal(t)); !apperror.IsCode(e, "permission_denied") {
+	if _, e = f.jobs.SetPricingMember(ctx, reader, machinelogbook.PricingMemberInput{RoleID: &role}, nil); !apperror.IsCode(e, "permission_denied") {
+		t.Fatal(e)
+	}
+	if _, e = f.jobs.OrderPricingGroups(ctx, reader, nil, nil); !apperror.IsCode(e, "permission_denied") {
+		t.Fatal(e)
+	}
+	if e = f.jobs.DeletePricingGroup(ctx, reader, inactive.ID, 1, nil); !apperror.IsCode(e, "permission_denied") {
 		t.Fatal(e)
 	}
 	// People no longer have a group of their own.
@@ -929,7 +985,7 @@ func TestRolePricingGroupMappingRules(t *testing.T) {
 		ctx,
 		f.p,
 		machinelogbook.PartyReference{Kind: "person", ID: f.person},
-		&g.ID,
+		&f.group,
 		0,
 		nil,
 	); !apperror.IsCode(
@@ -971,4 +1027,85 @@ func TestCancelledRequestsStayVisibleOnTheOrder(t *testing.T) {
 	// The order filter does not widen the permission: without the read permission the list stays denied.
 	_, e = f.s.ListRequests(ctx, f.principal(t, authorization.OrdersRead), "", "", &o.ID, 1, 25)
 	denied(t, e)
+}
+
+// Whatever a group does not price itself costs the normal price of the default group: per level, from the article over
+// its variant to its type, the group's own rate comes first.
+func TestNormalPricesFillWhatAGroupDoesNotPrice(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	group, e := f.jobs.CreatePricingGroup(ctx, f.p, "Internal", nil, false, nil)
+	check(e)
+	pla, e := f.jobs.CreateMaterialType(ctx, f.p, "Test PLA", "filament", "g", nil, nil)
+	check(e)
+	silk, e := f.jobs.CreateMaterialTypeVariant(ctx, f.p, pla.ID, "Silk", nil)
+	check(e)
+	article := func(name string, variant *string) uuid.UUID {
+		m, e := f.jobs.CreateMaterial(ctx, f.p, machinelogbook.MaterialInput{Name: name, MaterialTypeID: pla.ID, Variant: variant}, nil)
+		check(e)
+		return m.ID
+	}
+	plain, gold := article("Test PLA White", nil), article("Test PLA Silk Gold", &silk.Name)
+	typeRule := func(g uuid.UUID, variant *uuid.UUID, rate string) {
+		_, e := f.jobs.CreatePricingRuleWithVariant(ctx, f.p, g, "material", nil, &pla.ID, variant, nil, rate, nil)
+		check(e)
+	}
+	rate := func(g, article uuid.UUID) string {
+		t.Helper()
+		quantity := "1"
+		quote, e := f.jobs.QuotePrice(ctx, f.p, machinelogbook.PriceQuoteInput{MaterialID: &article, Quantity: &quantity})
+		check(e)
+		material, e := f.jobs.GetMaterial(ctx, f.p, article)
+		check(e)
+		quoted, listed := "none", "none"
+		for _, item := range quote.Groups {
+			if item.PricingGroupID == g && item.MaterialRate != nil {
+				quoted = *item.MaterialRate
+			}
+		}
+		for _, item := range material.Prices {
+			if item.PricingGroupID == g {
+				listed = item.Rate
+			}
+		}
+		if quoted != listed {
+			t.Fatalf("the quote says %s, the article %s", quoted, listed)
+		}
+		return quoted
+	}
+	expect := func(label, want string, g, article uuid.UUID) {
+		t.Helper()
+		if got := rate(g, article); got != want {
+			t.Fatalf("%s: %s, want %s", label, got, want)
+		}
+	}
+	expect("no price anywhere", "none", group.ID, plain)
+	typeRule(f.group, nil, "0.03")
+	expect("normal price of the type", "0.03", group.ID, plain)
+	typeRule(group.ID, nil, "0.02")
+	expect("own price of the type", "0.02", group.ID, plain)
+	expect("own price of the type for a variant without a price", "0.02", group.ID, gold)
+	typeRule(f.group, &silk.ID, "0.05")
+	expect("normal price of the variant before the own one of the type", "0.05", group.ID, gold)
+	typeRule(group.ID, &silk.ID, "0.04")
+	expect("own price of the variant", "0.04", group.ID, gold)
+	_, e = f.jobs.CreateStockArticlePricingRule(ctx, f.p, f.group, gold, "0.07", nil)
+	check(e)
+	expect("normal price of the article", "0.07", group.ID, gold)
+
+	// Machine time follows the same rule.
+	hours := "1"
+	quote, e := f.jobs.QuotePrice(ctx, f.p, machinelogbook.PriceQuoteInput{MachineID: &f.machine, Hours: &hours})
+	check(e)
+	for _, item := range quote.Groups {
+		if item.MachineRate == nil || *item.MachineRate != "10" {
+			t.Fatalf("machine rate of %s: %v", item.Name, item.MachineRate)
+		}
+	}
 }

@@ -6,8 +6,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { SignageBlock, SignageScene } from '../../api/generated/models';
 import { ApiError } from '../../api/http-client';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState, FullPageLoading } from '../../app/PageState';
+import { EmptyState, ErrorState } from '../../app/PageState';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useLatestCallback } from '../../app/useLatestCallback';
 import { useNotify } from '../../app/toasts';
@@ -49,13 +50,8 @@ import { KEYS, useEditorKeys, type EditorKeyAction } from './editor/useEditorKey
 export function SceneEditorPage() {
   const { sceneId = '' } = useParams();
   const query = useQuery(sceneQuery(sceneId));
-  const crumbs = [{ label: 'Signage' }, { label: 'Screens', to: signagePaths.content() }];
-  if (query.isPending)
-    return (
-      <PageShell title="Screen" width="fluid" breadcrumbs={crumbs}>
-        <FullPageLoading label="Loading screen" />
-      </PageShell>
-    );
+  const crumbs = [{ label: 'Signage', to: signagePaths.content }];
+  if (query.isPending) return <PagePlaceholder label="Loading screen" />;
   if (query.isError) {
     const missing = query.error instanceof ApiError && query.error.status === 404;
     return (
@@ -266,7 +262,7 @@ function Editor({ scene }: { scene: SignageScene }) {
           kind="ghost"
           size="md"
           align="bottom-start"
-          onClick={() => void navigate(signagePaths.content())}
+          onClick={() => void navigate(signagePaths.content)}
         >
           <ArrowLeft />
         </IconButton>

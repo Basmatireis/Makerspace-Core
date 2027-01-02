@@ -430,8 +430,8 @@ func (q *Queries) CountRequests(ctx context.Context, arg CountRequestsParams) (i
 }
 
 const createOrder = `-- name: CreateOrder :one
-INSERT INTO orders(id,reference,customer_kind,customer_person_id,customer_organization_id,created_by_account_id,replaces_order_id,replaces_order_reference)
-VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, reference, status, currency, customer_kind, customer_person_id, customer_organization_id, total_amount, replaces_order_id, replaces_order_reference, version, created_at, updated_at, created_by_account_id, finalized_at, cancelled_at, reversed_at
+INSERT INTO orders(id,reference,customer_kind,customer_person_id,customer_organization_id,created_by_account_id,replaces_order_id,replaces_order_reference,pricing_group_id,change_kind,change_value,change_reason)
+VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id, reference, status, currency, customer_kind, customer_person_id, customer_organization_id, total_amount, replaces_order_id, replaces_order_reference, version, created_at, updated_at, created_by_account_id, finalized_at, cancelled_at, reversed_at, pricing_group_id, change_kind, change_value, change_reason
 `
 
 type CreateOrderParams struct {
@@ -443,6 +443,10 @@ type CreateOrderParams struct {
 	CreatedByAccountID     *uuid.UUID
 	ReplacesOrderID        *uuid.UUID
 	ReplacesOrderReference *string
+	PricingGroupID         *uuid.UUID
+	ChangeKind             *string
+	ChangeValue            pgtype.Numeric
+	ChangeReason           *string
 }
 
 func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order, error) {
@@ -455,6 +459,10 @@ func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order
 		arg.CreatedByAccountID,
 		arg.ReplacesOrderID,
 		arg.ReplacesOrderReference,
+		arg.PricingGroupID,
+		arg.ChangeKind,
+		arg.ChangeValue,
+		arg.ChangeReason,
 	)
 	var i Order
 	err := row.Scan(
@@ -475,6 +483,10 @@ func (q *Queries) CreateOrder(ctx context.Context, arg CreateOrderParams) (Order
 		&i.FinalizedAt,
 		&i.CancelledAt,
 		&i.ReversedAt,
+		&i.PricingGroupID,
+		&i.ChangeKind,
+		&i.ChangeValue,
+		&i.ChangeReason,
 	)
 	return i, err
 }
@@ -788,7 +800,7 @@ func (q *Queries) GetCustomerName(ctx context.Context, id uuid.UUID) (string, er
 }
 
 const getItem = `-- name: GetItem :one
-SELECT id, order_id, position, kind, description, quantity, unit, unit_price, amount, source_machine_job_id, source_job_version, machine_job_snapshot, snapshot_schema_version, created_at, created_by_account_id, removed_at, removed_by_account_id, source_material_id, source_billing_revision FROM order_items WHERE id=$1 AND order_id=$2
+SELECT id, order_id, position, kind, description, quantity, unit, unit_price, amount, source_machine_job_id, source_job_version, machine_job_snapshot, snapshot_schema_version, created_at, created_by_account_id, removed_at, removed_by_account_id, source_material_id, source_billing_revision, change_kind, change_value, change_reason FROM order_items WHERE id=$1 AND order_id=$2
 `
 
 type GetItemParams struct {
@@ -819,18 +831,25 @@ func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (OrderItem, er
 		&i.RemovedByAccountID,
 		&i.SourceMaterialID,
 		&i.SourceBillingRevision,
+		&i.ChangeKind,
+		&i.ChangeValue,
+		&i.ChangeReason,
 	)
 	return i, err
 }
 
 const getJobClaim = `-- name: GetJobClaim :one
-SELECT o.id AS order_id,i.id AS order_item_id,o.reference,i.source_job_version,i.source_billing_revision,j.version AS current_job_version,j.billing_revision AS current_billing_revision FROM order_job_claims c JOIN order_items i ON i.id=c.order_item_id JOIN orders o ON o.id=i.order_id JOIN machine_jobs j ON j.id=c.machine_job_id WHERE c.machine_job_id=$1
+SELECT o.id AS order_id,i.id AS order_item_id,o.reference,i.amount,i.change_kind,i.change_value,i.change_reason,i.source_job_version,i.source_billing_revision,j.version AS current_job_version,j.billing_revision AS current_billing_revision FROM order_job_claims c JOIN order_items i ON i.id=c.order_item_id JOIN orders o ON o.id=i.order_id JOIN machine_jobs j ON j.id=c.machine_job_id WHERE c.machine_job_id=$1
 `
 
 type GetJobClaimRow struct {
 	OrderID                uuid.UUID
 	OrderItemID            uuid.UUID
 	Reference              string
+	Amount                 pgtype.Numeric
+	ChangeKind             *string
+	ChangeValue            pgtype.Numeric
+	ChangeReason           *string
 	SourceJobVersion       *int64
 	SourceBillingRevision  *int64
 	CurrentJobVersion      int64
@@ -844,6 +863,10 @@ func (q *Queries) GetJobClaim(ctx context.Context, machineJobID uuid.UUID) (GetJ
 		&i.OrderID,
 		&i.OrderItemID,
 		&i.Reference,
+		&i.Amount,
+		&i.ChangeKind,
+		&i.ChangeValue,
+		&i.ChangeReason,
 		&i.SourceJobVersion,
 		&i.SourceBillingRevision,
 		&i.CurrentJobVersion,
@@ -874,7 +897,7 @@ func (q *Queries) GetOperation(ctx context.Context, operationKey uuid.UUID) (Ord
 }
 
 const getOrder = `-- name: GetOrder :one
-SELECT id, reference, status, currency, customer_kind, customer_person_id, customer_organization_id, total_amount, replaces_order_id, replaces_order_reference, version, created_at, updated_at, created_by_account_id, finalized_at, cancelled_at, reversed_at FROM orders WHERE id=$1
+SELECT id, reference, status, currency, customer_kind, customer_person_id, customer_organization_id, total_amount, replaces_order_id, replaces_order_reference, version, created_at, updated_at, created_by_account_id, finalized_at, cancelled_at, reversed_at, pricing_group_id, change_kind, change_value, change_reason FROM orders WHERE id=$1
 `
 
 func (q *Queries) GetOrder(ctx context.Context, id uuid.UUID) (Order, error) {
@@ -898,6 +921,10 @@ func (q *Queries) GetOrder(ctx context.Context, id uuid.UUID) (Order, error) {
 		&i.FinalizedAt,
 		&i.CancelledAt,
 		&i.ReversedAt,
+		&i.PricingGroupID,
+		&i.ChangeKind,
+		&i.ChangeValue,
+		&i.ChangeReason,
 	)
 	return i, err
 }
@@ -1255,8 +1282,8 @@ func (q *Queries) InsertCashMovement(ctx context.Context, arg InsertCashMovement
 }
 
 const insertItem = `-- name: InsertItem :one
-INSERT INTO order_items(id,order_id,position,kind,description,quantity,unit,unit_price,amount,source_machine_job_id,source_job_version,source_billing_revision,machine_job_snapshot,created_by_account_id,source_material_id)
-VALUES($1,$2,(SELECT COALESCE(max(position),0)+1 FROM order_items WHERE order_id=$2),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id, order_id, position, kind, description, quantity, unit, unit_price, amount, source_machine_job_id, source_job_version, machine_job_snapshot, snapshot_schema_version, created_at, created_by_account_id, removed_at, removed_by_account_id, source_material_id, source_billing_revision
+INSERT INTO order_items(id,order_id,position,kind,description,quantity,unit,unit_price,amount,source_machine_job_id,source_job_version,source_billing_revision,machine_job_snapshot,created_by_account_id,source_material_id,change_kind,change_value,change_reason)
+VALUES($1,$2,(SELECT COALESCE(max(position),0)+1 FROM order_items WHERE order_id=$2),$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id, order_id, position, kind, description, quantity, unit, unit_price, amount, source_machine_job_id, source_job_version, machine_job_snapshot, snapshot_schema_version, created_at, created_by_account_id, removed_at, removed_by_account_id, source_material_id, source_billing_revision, change_kind, change_value, change_reason
 `
 
 type InsertItemParams struct {
@@ -1274,6 +1301,9 @@ type InsertItemParams struct {
 	MachineJobSnapshot    []byte
 	CreatedByAccountID    *uuid.UUID
 	SourceMaterialID      *uuid.UUID
+	ChangeKind            *string
+	ChangeValue           pgtype.Numeric
+	ChangeReason          *string
 }
 
 func (q *Queries) InsertItem(ctx context.Context, arg InsertItemParams) (OrderItem, error) {
@@ -1292,6 +1322,9 @@ func (q *Queries) InsertItem(ctx context.Context, arg InsertItemParams) (OrderIt
 		arg.MachineJobSnapshot,
 		arg.CreatedByAccountID,
 		arg.SourceMaterialID,
+		arg.ChangeKind,
+		arg.ChangeValue,
+		arg.ChangeReason,
 	)
 	var i OrderItem
 	err := row.Scan(
@@ -1314,6 +1347,9 @@ func (q *Queries) InsertItem(ctx context.Context, arg InsertItemParams) (OrderIt
 		&i.RemovedByAccountID,
 		&i.SourceMaterialID,
 		&i.SourceBillingRevision,
+		&i.ChangeKind,
+		&i.ChangeValue,
+		&i.ChangeReason,
 	)
 	return i, err
 }
@@ -2047,7 +2083,7 @@ func (q *Queries) ListCashbookOrderContents(ctx context.Context, orderIds []stri
 }
 
 const listItems = `-- name: ListItems :many
-SELECT i.id, i.order_id, i.position, i.kind, i.description, i.quantity, i.unit, i.unit_price, i.amount, i.source_machine_job_id, i.source_job_version, i.machine_job_snapshot, i.snapshot_schema_version, i.created_at, i.created_by_account_id, i.removed_at, i.removed_by_account_id, i.source_material_id, i.source_billing_revision,j.version AS current_job_version,j.billing_revision AS current_billing_revision FROM order_items i LEFT JOIN machine_jobs j ON j.id=i.source_machine_job_id WHERE i.order_id=$1 ORDER BY i.position
+SELECT i.id, i.order_id, i.position, i.kind, i.description, i.quantity, i.unit, i.unit_price, i.amount, i.source_machine_job_id, i.source_job_version, i.machine_job_snapshot, i.snapshot_schema_version, i.created_at, i.created_by_account_id, i.removed_at, i.removed_by_account_id, i.source_material_id, i.source_billing_revision, i.change_kind, i.change_value, i.change_reason,j.version AS current_job_version,j.billing_revision AS current_billing_revision FROM order_items i LEFT JOIN machine_jobs j ON j.id=i.source_machine_job_id WHERE i.order_id=$1 ORDER BY i.position
 `
 
 type ListItemsRow struct {
@@ -2070,6 +2106,9 @@ type ListItemsRow struct {
 	RemovedByAccountID     *uuid.UUID
 	SourceMaterialID       *uuid.UUID
 	SourceBillingRevision  *int64
+	ChangeKind             *string
+	ChangeValue            pgtype.Numeric
+	ChangeReason           *string
 	CurrentJobVersion      *int64
 	CurrentBillingRevision *int64
 }
@@ -2103,6 +2142,9 @@ func (q *Queries) ListItems(ctx context.Context, orderID uuid.UUID) ([]ListItems
 			&i.RemovedByAccountID,
 			&i.SourceMaterialID,
 			&i.SourceBillingRevision,
+			&i.ChangeKind,
+			&i.ChangeValue,
+			&i.ChangeReason,
 			&i.CurrentJobVersion,
 			&i.CurrentBillingRevision,
 		); err != nil {
@@ -2117,7 +2159,7 @@ func (q *Queries) ListItems(ctx context.Context, orderID uuid.UUID) ([]ListItems
 }
 
 const listOrders = `-- name: ListOrders :many
-SELECT o.id, o.reference, o.status, o.currency, o.customer_kind, o.customer_person_id, o.customer_organization_id, o.total_amount, o.replaces_order_id, o.replaces_order_reference, o.version, o.created_at, o.updated_at, o.created_by_account_id, o.finalized_at, o.cancelled_at, o.reversed_at FROM orders o LEFT JOIN order_customer_snapshots cs ON cs.order_id=o.id
+SELECT o.id, o.reference, o.status, o.currency, o.customer_kind, o.customer_person_id, o.customer_organization_id, o.total_amount, o.replaces_order_id, o.replaces_order_reference, o.version, o.created_at, o.updated_at, o.created_by_account_id, o.finalized_at, o.cancelled_at, o.reversed_at, o.pricing_group_id, o.change_kind, o.change_value, o.change_reason FROM orders o LEFT JOIN order_customer_snapshots cs ON cs.order_id=o.id
 LEFT JOIN people cp ON cp.id=o.customer_person_id LEFT JOIN organizations cg ON cg.id=o.customer_organization_id
 WHERE ($1::text='' OR o.reference ILIKE '%'||$1||'%'
        OR COALESCE(cs.display_name,cp.first_name||' '||cp.last_name,cg.name,'') ILIKE '%'||$1||'%'
@@ -2169,6 +2211,10 @@ func (q *Queries) ListOrders(ctx context.Context, arg ListOrdersParams) ([]Order
 			&i.FinalizedAt,
 			&i.CancelledAt,
 			&i.ReversedAt,
+			&i.PricingGroupID,
+			&i.ChangeKind,
+			&i.ChangeValue,
+			&i.ChangeReason,
 		); err != nil {
 			return nil, err
 		}
@@ -2216,7 +2262,8 @@ WHERE o.customer_person_id = $1
   AND (o.status = 'finalized' OR (o.status = 'draft' AND o.replaces_order_reference IS NULL))
   AND NOT EXISTS (SELECT 1 FROM external_invoice_requests r WHERE r.order_id = o.id AND r.state <> 'cancelled')
   AND (CASE WHEN o.status = 'draft'
-      THEN COALESCE((SELECT sum(i.amount) FROM order_items i WHERE i.order_id = o.id AND i.removed_at IS NULL), 0)
+      THEN COALESCE(price_after_change((SELECT sum(i.amount) FROM order_items i WHERE i.order_id = o.id AND i.removed_at IS NULL),
+          o.change_kind, o.change_value), 0)
       ELSE o.total_amount END)
       - COALESCE((SELECT sum(a.amount) FROM order_adjustments a WHERE a.order_id = o.id), 0)
       - COALESCE((SELECT sum(pa.amount) FROM payment_allocations pa WHERE pa.order_id = o.id), 0) > 0
@@ -2404,7 +2451,7 @@ func (q *Queries) LockOperation(ctx context.Context, operationKey string) error 
 }
 
 const lockOrder = `-- name: LockOrder :one
-SELECT id, reference, status, currency, customer_kind, customer_person_id, customer_organization_id, total_amount, replaces_order_id, replaces_order_reference, version, created_at, updated_at, created_by_account_id, finalized_at, cancelled_at, reversed_at FROM orders WHERE id=$1 FOR UPDATE
+SELECT id, reference, status, currency, customer_kind, customer_person_id, customer_organization_id, total_amount, replaces_order_id, replaces_order_reference, version, created_at, updated_at, created_by_account_id, finalized_at, cancelled_at, reversed_at, pricing_group_id, change_kind, change_value, change_reason FROM orders WHERE id=$1 FOR UPDATE
 `
 
 func (q *Queries) LockOrder(ctx context.Context, id uuid.UUID) (Order, error) {
@@ -2428,6 +2475,10 @@ func (q *Queries) LockOrder(ctx context.Context, id uuid.UUID) (Order, error) {
 		&i.FinalizedAt,
 		&i.CancelledAt,
 		&i.ReversedAt,
+		&i.PricingGroupID,
+		&i.ChangeKind,
+		&i.ChangeValue,
+		&i.ChangeReason,
 	)
 	return i, err
 }
@@ -3013,6 +3064,97 @@ func (q *Queries) SaveRequirements(ctx context.Context, arg SaveRequirementsPara
 	return i, err
 }
 
+const setItemPrice = `-- name: SetItemPrice :exec
+UPDATE order_items SET unit_price=$2,amount=$3,change_kind=$4,change_value=$5,change_reason=$6,source_job_version=$7,source_billing_revision=$8,machine_job_snapshot=$9 WHERE id=$1
+`
+
+type SetItemPriceParams struct {
+	ID                    uuid.UUID
+	UnitPrice             pgtype.Numeric
+	Amount                pgtype.Numeric
+	ChangeKind            *string
+	ChangeValue           pgtype.Numeric
+	ChangeReason          *string
+	SourceJobVersion      *int64
+	SourceBillingRevision *int64
+	MachineJobSnapshot    []byte
+}
+
+// Stores a new price of a draft item: the price itself, the evidence it comes from, and the change with its amount.
+func (q *Queries) SetItemPrice(ctx context.Context, arg SetItemPriceParams) error {
+	_, err := q.db.Exec(ctx, setItemPrice,
+		arg.ID,
+		arg.UnitPrice,
+		arg.Amount,
+		arg.ChangeKind,
+		arg.ChangeValue,
+		arg.ChangeReason,
+		arg.SourceJobVersion,
+		arg.SourceBillingRevision,
+		arg.MachineJobSnapshot,
+	)
+	return err
+}
+
+const setOrderPriceChange = `-- name: SetOrderPriceChange :exec
+UPDATE orders SET change_kind=$2,change_value=$3,change_reason=$4,version=version+1,updated_at=now() WHERE id=$1
+`
+
+type SetOrderPriceChangeParams struct {
+	ID           uuid.UUID
+	ChangeKind   *string
+	ChangeValue  pgtype.Numeric
+	ChangeReason *string
+}
+
+func (q *Queries) SetOrderPriceChange(ctx context.Context, arg SetOrderPriceChangeParams) error {
+	_, err := q.db.Exec(ctx, setOrderPriceChange,
+		arg.ID,
+		arg.ChangeKind,
+		arg.ChangeValue,
+		arg.ChangeReason,
+	)
+	return err
+}
+
+const setOrderPricingGroup = `-- name: SetOrderPricingGroup :one
+UPDATE orders SET pricing_group_id=$2,version=version+1,updated_at=now() WHERE id=$1 RETURNING id, reference, status, currency, customer_kind, customer_person_id, customer_organization_id, total_amount, replaces_order_id, replaces_order_reference, version, created_at, updated_at, created_by_account_id, finalized_at, cancelled_at, reversed_at, pricing_group_id, change_kind, change_value, change_reason
+`
+
+type SetOrderPricingGroupParams struct {
+	ID             uuid.UUID
+	PricingGroupID *uuid.UUID
+}
+
+func (q *Queries) SetOrderPricingGroup(ctx context.Context, arg SetOrderPricingGroupParams) (Order, error) {
+	row := q.db.QueryRow(ctx, setOrderPricingGroup, arg.ID, arg.PricingGroupID)
+	var i Order
+	err := row.Scan(
+		&i.ID,
+		&i.Reference,
+		&i.Status,
+		&i.Currency,
+		&i.CustomerKind,
+		&i.CustomerPersonID,
+		&i.CustomerOrganizationID,
+		&i.TotalAmount,
+		&i.ReplacesOrderID,
+		&i.ReplacesOrderReference,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.CreatedByAccountID,
+		&i.FinalizedAt,
+		&i.CancelledAt,
+		&i.ReversedAt,
+		&i.PricingGroupID,
+		&i.ChangeKind,
+		&i.ChangeValue,
+		&i.ChangeReason,
+	)
+	return i, err
+}
+
 const setRequestAlreadyPaid = `-- name: SetRequestAlreadyPaid :exec
 UPDATE external_invoice_request_details SET already_paid=$2 WHERE request_id=$1
 `
@@ -3191,7 +3333,7 @@ func (q *Queries) UpdateCashMovement(ctx context.Context, arg UpdateCashMovement
 }
 
 const updateDraft = `-- name: UpdateDraft :one
-UPDATE orders SET customer_kind=$2,customer_person_id=$3,customer_organization_id=$4,version=version+1,updated_at=now() WHERE id=$1 RETURNING id, reference, status, currency, customer_kind, customer_person_id, customer_organization_id, total_amount, replaces_order_id, replaces_order_reference, version, created_at, updated_at, created_by_account_id, finalized_at, cancelled_at, reversed_at
+UPDATE orders SET customer_kind=$2,customer_person_id=$3,customer_organization_id=$4,version=version+1,updated_at=now() WHERE id=$1 RETURNING id, reference, status, currency, customer_kind, customer_person_id, customer_organization_id, total_amount, replaces_order_id, replaces_order_reference, version, created_at, updated_at, created_by_account_id, finalized_at, cancelled_at, reversed_at, pricing_group_id, change_kind, change_value, change_reason
 `
 
 type UpdateDraftParams struct {
@@ -3227,6 +3369,10 @@ func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Order
 		&i.FinalizedAt,
 		&i.CancelledAt,
 		&i.ReversedAt,
+		&i.PricingGroupID,
+		&i.ChangeKind,
+		&i.ChangeValue,
+		&i.ChangeReason,
 	)
 	return i, err
 }

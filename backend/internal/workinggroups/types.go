@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 )
 
 // Person is a member or lead as shown to other members: a name, nothing else.
@@ -34,6 +36,7 @@ type Member struct {
 	DisplayName string
 	IsLead      bool
 	JoinedAt    time.Time
+	identity.Details
 }
 
 // Machine is a machine a group looks after.
@@ -68,14 +71,7 @@ type Group struct {
 type PersonOption struct {
 	ID          uuid.UUID
 	DisplayName string
-}
-
-// MachineOption is a machine that can be assigned; GroupID and GroupName name the group it already belongs to.
-type MachineOption struct {
-	ID        uuid.UUID
-	Name      string
-	GroupID   *uuid.UUID
-	GroupName *string
+	identity.Details
 }
 
 // CreateInput creates a group; a lead, when given, becomes its first member.

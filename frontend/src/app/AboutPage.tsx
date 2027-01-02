@@ -15,9 +15,10 @@ const areas: [string, string][] = [
   ['Workshop', 'Machines, print jobs and runs, filament spools and the machine logbook.'],
   ['Open days', 'Opening hours, supervisor staffing and attendance at the tablet terminal.'],
   ['People', 'Members, guests, roles, trainings and Lab Rules confirmations.'],
-  ['Sales & payments', 'Orders, pricing, the cash register and invoicing.'],
+  ['Sales & payments', 'Orders, discounts, the cash register and invoicing.'],
   ['Signage', 'Content for the displays in the lab.'],
-  ['Website', 'Posts, notices, devices and material on the public website.'],
+  ['Announcements', 'One text for the website, the screens, the kiosk and the app.'],
+  ['Articles', 'News on the public website, which also shows events, open days, material and machine status.'],
 ];
 
 function LegalLink({ link, children }: { link: PublicLegalLink; children: ReactNode }) {

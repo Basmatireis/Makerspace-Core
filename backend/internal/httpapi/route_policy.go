@@ -11,11 +11,10 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/events"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/laborordnung"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/media"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/people"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/printartifacts"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/website"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/workinggroups"
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
@@ -30,8 +29,6 @@ const (
 	maxNotificationRuleBodyBytes = 288 << 10
 	// maxPDFTemplateBodyBytes fits the largest template document (256 KiB) with its envelope.
 	maxPDFTemplateBodyBytes = 288 << 10
-	// maxSignatureBodyBytes fits a 512 KiB signature image as base64 with its envelope.
-	maxSignatureBodyBytes = 768 << 10
 )
 
 // requestBodyLimits overrides maxJSONRequestBodyBytes for the operations that accept larger
@@ -39,28 +36,23 @@ const (
 // oversized upload from one that is exactly at the limit.
 var requestBodyLimits = map[string]int64{
 	routeKey(http.MethodPost, "/notification-rules"): maxNotificationRuleBodyBytes,
-	// A post has up to 20,000 characters in each of two languages; an image is checked against website.MaxImageBytes.
+	// A post has up to 20,000 characters in each of two languages.
 	routeKey(http.MethodPost, "/website/posts"):         maxWebsitePostBodyBytes,
 	routeKey(http.MethodPut, "/website/posts/{postId}"): maxWebsitePostBodyBytes,
-	routeKey(http.MethodPost, "/website/images"):        website.MaxImageBytes + 1,
 	// 2 MiB asset plus one byte (pdftemplates.MaxAssetBytes in phase 2); the preview and draft documents are JSON up to 256 KiB.
 	routeKey(http.MethodPost, "/pdf-templates/assets"): 2<<20 + 1,
 	// 10 MiB file plus one byte (workinggroups.MaxFinanceFileBytes): offers, receipts and invoices of working group purchases.
 	routeKey(http.MethodPut, "/working-group-purchases/{purchaseId}/attachment"):          workinggroups.MaxFinanceFileBytes + 1,
-	routeKey(http.MethodPost, "/working-group-purchases/{purchaseId}/receipt"):            workinggroups.MaxFinanceFileBytes + 1,
-	routeKey(http.MethodPut, "/working-group-purchase-orders/{orderId}/invoice"):          workinggroups.MaxFinanceFileBytes + 1,
 	routeKey(http.MethodPut, "/working-group-projects/{projectId}/offers/{offerId}/file"): workinggroups.MaxFinanceFileBytes + 1,
-	// The approval and the preview carry a signature image (512 KiB) as base64 inside the JSON body.
-	routeKey(http.MethodPost, "/working-group-projects/{projectId}/approve"):         maxSignatureBodyBytes,
-	routeKey(http.MethodPost, "/working-group-projects/{projectId}/request-preview"): maxSignatureBodyBytes,
-	routeKey(http.MethodPost, "/working-group-projects/{projectId}/send-to-wiref"):   maxSignatureBodyBytes,
-	// A signature image is at most 512 KiB.
-	routeKey(http.MethodPut, "/working-group-finance-signature"):                workinggroups.MaxSignatureBytes + 1,
-	routeKey(http.MethodPut, "/pdf-templates/{export}/draft"):                   maxPDFTemplateBodyBytes,
-	routeKey(http.MethodPost, "/pdf-templates/{export}/preview"):                maxPDFTemplateBodyBytes,
-	routeKey(http.MethodPut, "/notification-rules/{ruleId}"):                    maxNotificationRuleBodyBytes,
-	routeKey(http.MethodPost, "/me/notification-subscriptions"):                 maxNotificationRuleBodyBytes,
-	routeKey(http.MethodPut, "/me/notification-subscriptions/{subscriptionId}"): maxNotificationRuleBodyBytes,
+	routeKey(http.MethodPut, "/working-group-projects/{projectId}/awareness-concept"):     workinggroups.MaxFinanceFileBytes + 1,
+	routeKey(http.MethodPut, "/working-group-forms/{formId}/signed"):                      workinggroups.MaxFinanceFileBytes + 1,
+	routeKey(http.MethodPut, "/working-group-forms/{formId}/invoices/{invoiceId}/file"):   workinggroups.MaxFinanceFileBytes + 1,
+	routeKey(http.MethodPut, "/working-group-form-templates/{formKind}"):                  workinggroups.MaxFinanceFileBytes + 1,
+	routeKey(http.MethodPut, "/pdf-templates/{export}/draft"):                             maxPDFTemplateBodyBytes,
+	routeKey(http.MethodPost, "/pdf-templates/{export}/preview"):                          maxPDFTemplateBodyBytes,
+	routeKey(http.MethodPut, "/notification-rules/{ruleId}"):                              maxNotificationRuleBodyBytes,
+	routeKey(http.MethodPost, "/me/notification-subscriptions"):                           maxNotificationRuleBodyBytes,
+	routeKey(http.MethodPut, "/me/notification-subscriptions/{subscriptionId}"):           maxNotificationRuleBodyBytes,
 	routeKey(
 		http.MethodPost,
 		"/printer-connector/self/events",
@@ -88,8 +80,8 @@ var requestBodyLimits = map[string]int64{
 	): branding.MaxAssetBytes + 1,
 	routeKey(
 		http.MethodPost,
-		"/signage/assets",
-	): signage.MaxVideoBytes + 1,
+		"/media",
+	): media.MaxVideoBytes + 1,
 	routeKey(
 		http.MethodPost,
 		"/laborordnung/versions",
@@ -136,6 +128,9 @@ type routePolicy struct {
 	// restrictedAllowed names, per operation, the session restriction that may still use it
 	// (`x-restricted-session: <restriction>` in the contract). Operations without it refuse every restricted session.
 	restrictedAllowed map[string]string
+	// withoutRoomAccess lists the operations that change something and that somebody recorded without room access may
+	// still use (`x-without-room-access: true` in the contract).
+	withoutRoomAccess map[string]bool
 	// kioskStaff lists the operations of a kiosk's unlocked staff area: every security requirement names
 	// kioskStaffCookie, so they need the kiosk's device credential and its unlock, never a staff session.
 	kioskStaff map[string]bool
@@ -154,6 +149,7 @@ type websiteAccess struct {
 const (
 	mfaSetupAllowedExtension   = "x-mfa-setup-allowed"
 	restrictedSessionExtension = "x-restricted-session"
+	withoutRoomAccessExtension = "x-without-room-access"
 	kioskStaffScheme           = "kioskStaffCookie"
 	websiteKeyScheme           = "websiteKey"
 	websiteSessionScheme       = "websiteSession"
@@ -162,7 +158,7 @@ const (
 func newRoutePolicy(spec *openapi3.T) routePolicy {
 	policy := routePolicy{
 		sessionless: map[string]bool{}, rawBinary: map[string]bool{}, mfaSetupAllowed: map[string]bool{},
-		restrictedAllowed: map[string]string{}, kioskStaff: map[string]bool{}, website: map[string]websiteAccess{},
+		restrictedAllowed: map[string]string{}, withoutRoomAccess: map[string]bool{}, kioskStaff: map[string]bool{}, website: map[string]websiteAccess{},
 	}
 	for path, item := range spec.Paths.Map() {
 		for method, operation := range item.Operations() {
@@ -177,6 +173,7 @@ func newRoutePolicy(spec *openapi3.T) routePolicy {
 			policy.rawBinary[key] = hasOnlyBinaryBody(operation)
 			allowed, _ := operation.Extensions[mfaSetupAllowedExtension].(bool)
 			policy.mfaSetupAllowed[key] = allowed
+			policy.withoutRoomAccess[key], _ = operation.Extensions[withoutRoomAccessExtension].(bool)
 			if restriction, ok := operation.Extensions[restrictedSessionExtension].(string); ok && restriction != "" {
 				policy.restrictedAllowed[key] = restriction
 			}
@@ -276,6 +273,13 @@ func (p routePolicy) allowsDuringMFASetup(ctx context.Context) bool {
 func (p routePolicy) allowsRestriction(ctx context.Context, restriction auth.SessionRestriction) bool {
 	allowed, ok := p.restrictedAllowed[requestRoute(ctx)]
 	return ok && allowed == string(restriction)
+}
+
+// allowsWithoutRoomAccess reports whether somebody recorded without room access may send the request: every request that
+// only reads, and the changes the contract marks. A new operation is closed to them until it carries the marker. It
+// covers what the permissions cannot, such as the rights that come with being in a working group.
+func (p routePolicy) allowsWithoutRoomAccess(ctx context.Context, method string) bool {
+	return !isUnsafeMethod(method) || p.withoutRoomAccess[requestRoute(ctx)]
 }
 
 func (p routePolicy) requiresKioskStaff(ctx context.Context) bool {

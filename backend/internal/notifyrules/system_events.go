@@ -116,13 +116,14 @@ func (e *SystemEvents) RunFinished(ctx context.Context, tx pgx.Tx, runID uuid.UU
 	}
 	return e.emit(ctx, tx, Event{
 		Trigger:        "run_finished",
+		Mail:           runMail(run, outcome == "successful", placeholders["duration"]),
 		Fields:         fields,
 		Placeholders:   placeholders,
 		Recipients:     map[string][]uuid.UUID{"operator": uuidPtrList(run.OperatorPersonID), "recipient": uuidPtrList(run.CustomerPersonID)},
 		Organizations:  map[string][]uuid.UUID{"recipient": uuidPtrList(run.CustomerOrganizationID)},
 		ExcludedPeople: excluded,
 		Subjects:       map[string]string{"machine": run.MachineID.String()},
-		Link:           "/workshop/jobs/runs/" + runID.String(),
+		Link:           runLink(runID),
 	})
 }
 
@@ -170,6 +171,7 @@ func (e *SystemEvents) TimelapseReady(ctx context.Context, tx pgx.Tx, runID uuid
 		Organizations: map[string][]uuid.UUID{"recipient": uuidPtrList(run.CustomerOrganizationID)},
 		Subjects:      map[string]string{"machine": run.MachineID.String()},
 		Link:          PrintPageLink(runID),
+		Mail:          timelapseMail(singleLine(title)),
 	})
 }
 
@@ -471,6 +473,7 @@ func (e *SystemEvents) LabRulesPublished(ctx context.Context, tx pgx.Tx, version
 		Recipients:   map[string][]uuid.UUID{"need_confirm": people},
 		ResolveToken: "lab_rules:" + versionID.String(),
 		Link:         LabRulesConfirmLink,
+		Mail:         labRulesMail(),
 	})
 }
 
@@ -502,6 +505,7 @@ func (e *SystemEvents) PeriodOpens(ctx context.Context, tx pgx.Tx, periodID uuid
 		Placeholders: map[string]string{"period": period.Name, "deadline": deadline},
 		Recipients:   map[string][]uuid.UUID{"staffing_people": people},
 		Link:         "/open-days/" + periodID.String(),
+		Mail:         &MailDetails{OpenDay: &OpenDayMail{Kind: openDaysOpen, PeriodID: periodID}},
 	})
 }
 
@@ -539,6 +543,7 @@ func (e *SystemEvents) OpenDayPeriodChanged(
 		Recipients: map[string][]uuid.UUID{"staffing_people": people},
 		Subjects:   map[string]string{"period": periodID.String()},
 		Link:       "/open-days/" + periodID.String(),
+		Mail:       &MailDetails{OpenDay: &OpenDayMail{Kind: openDaysChanged, PeriodID: periodID}},
 	})
 }
 
@@ -589,6 +594,10 @@ func (e *SystemEvents) PlaceFreed(
 		Subjects:     map[string]string{"open_day": day.OpenDayID.String()},
 		ResolveToken: "open_day_place:" + timeslotID.String(),
 		Link:         fmt.Sprintf("/open-days/%s/days/%s", day.PeriodID, day.OpenDayID),
+		Mail: &MailDetails{OpenDay: &OpenDayMail{
+			Kind: openDayPlaceFreed, PeriodID: day.PeriodID, OpenDayID: day.OpenDayID,
+			Slots: []OpenDaySlot{{StartsAt: day.StartsAt, EndsAt: day.EndsAt}},
+		}},
 	})
 }
 
@@ -616,6 +625,8 @@ type OpenDaySlot struct {
 type OpenDayNotice struct {
 	PeriodID, OpenDayID uuid.UUID
 	Slots               []OpenDaySlot
+	// ActorID is the person who made the change; {by} names them.
+	ActorID uuid.UUID
 }
 
 // OpenDayPersonNotice raises the open-day change trigger for one person whose own staffing changed. A person without
@@ -643,6 +654,13 @@ func (e *SystemEvents) OpenDayPersonNotice(
 	}
 	if len(enabled) == 0 {
 		return nil
+	}
+	by, err := e.nameOf(ctx, q, &input.ActorID)
+	if err != nil {
+		return err
+	}
+	if by == "" {
+		by = "Somebody"
 	}
 	slots := input.Slots
 	local := slots[0].StartsAt.In(location)
@@ -675,9 +693,13 @@ func (e *SystemEvents) OpenDayPersonNotice(
 			"changed": choose("has changed", "have changed"),
 			"wasWere": choose("was", "were"),
 			"them":    choose("it", "them"),
+			"by":      by,
 		},
 		Recipients: map[string][]uuid.UUID{"self": {personID}},
 		Link:       link,
+		Mail: &MailDetails{OpenDay: &OpenDayMail{
+			Kind: openDayMailKinds[kind], PeriodID: input.PeriodID, OpenDayID: input.OpenDayID, Slots: slots,
+		}},
 	})
 }
 

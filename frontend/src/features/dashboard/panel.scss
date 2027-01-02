@@ -1,0 +1,55 @@
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/type' as *;
+@use '@carbon/styles/scss/theme' as theme;
+
+// Lists of the dashboard and of the statistics in the own profile.
+
+.db-panel.cds--contained-list {
+  background: theme.$layer-01;
+}
+
+.db-panel .cds--contained-list__header {
+  background: theme.$layer-01;
+}
+
+.db-panel .cds--contained-list-item__content {
+  min-inline-size: 0;
+}
+
+.db-panel .cds--contained-list-item__action {
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  padding-inline-end: $spacing-05;
+}
+
+.db-panel__empty {
+  padding: $spacing-05;
+  color: theme.$text-secondary;
+  @include type-style('body-compact-01');
+}
+
+.db-item {
+  display: grid;
+  gap: $spacing-01;
+}
+
+.db-item__title {
+  @include type-style('body-compact-01');
+}
+
+.db-item__meta {
+  color: theme.$text-secondary;
+  @include type-style('helper-text-01');
+}
+
+// Contained list rows clip their content to one line; the second line of a row wraps instead.
+.db-panel .cds--contained-list-item__content {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.db-item__meta {
+  overflow-wrap: anywhere;
+}

@@ -38,6 +38,7 @@ const group: PricingGroup = {
   description: null,
   active: true,
   isDefault: false,
+  position: 1,
   version: 2,
   createdAt: now,
   updatedAt: now,
@@ -69,8 +70,7 @@ describe('Organizations list', () => {
       `/organizations/${organizationId}`,
     );
     expect(screen.queryByRole('button', { name: 'New organization' })).not.toBeInTheDocument();
-    const breadcrumbs = within(screen.getByLabelText('Breadcrumb'));
-    expect(breadcrumbs.getByText('Directory')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Breadcrumb')).not.toBeInTheDocument();
 
     await user.click(
       screen
@@ -253,7 +253,7 @@ describe('Organization page', () => {
     expect(calls.organization).toBeUndefined();
   });
 
-  it('assigns a pricing group with the assignment version, and adds and removes people', async () => {
+  it('assigns a price group with the assignment version, and adds and removes people', async () => {
     as(
       PermissionId.organizationsread,
       PermissionId.organizationsmanage,
@@ -265,7 +265,7 @@ describe('Organization page', () => {
     renderRoute(<App />, `/organizations/${organizationId}`);
     await screen.findByRole('heading', { name: 'Atelier GmbH' });
 
-    await user.selectOptions(await screen.findByLabelText('Pricing group'), groupId);
+    await user.selectOptions(await screen.findByLabelText('Price group'), groupId);
     await waitFor(() =>
       expect(calls.pricing).toEqual({
         party: { kind: 'organization', id: organizationId },
@@ -274,7 +274,11 @@ describe('Organization page', () => {
       }),
     );
 
-    await user.click(screen.getByPlaceholderText('Search people'));
+    const field = screen.getByRole('combobox', { name: 'Add person' });
+    await user.type(field, 'maria');
+    expect(await screen.findByRole('option', { name: 'Nobody found' })).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, 'jonas');
     // Existing members and organizations are not offered.
     expect(screen.queryByRole('option', { name: 'Atelier GmbH' })).not.toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Maria Hoffmann' })).not.toBeInTheDocument();

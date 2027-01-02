@@ -115,6 +115,30 @@ func snapshot(job machinelogbook.MachineJob) (*JobChargeSnapshot, error) {
 	}, nil
 }
 
+// jobCharge is the price of a job with the evidence it comes from, as an order item keeps it.
+func jobCharge(job machinelogbook.MachineJob) (db.InsertItemParams, error) {
+	evidence, err := snapshot(job)
+	if err != nil {
+		return db.InsertItemParams{}, err
+	}
+	price, err := parseAmount(evidence.EffectiveAmount, 2, false)
+	if err != nil {
+		return db.InsertItemParams{}, err
+	}
+	encoded, err := json.Marshal(evidence)
+	if err != nil {
+		return db.InsertItemParams{}, err
+	}
+	return db.InsertItemParams{
+		Quantity:              numeric(decimal.NewFromInt(1)),
+		Unit:                  "job",
+		UnitPrice:             numeric(price),
+		SourceJobVersion:      &job.Version,
+		SourceBillingRevision: &job.BillingRevision,
+		MachineJobSnapshot:    encoded,
+	}, nil
+}
+
 func (s *Service) insertItem(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -142,13 +166,8 @@ func (s *Service) insertItem(
 		if err != nil {
 			return db.OrderItem{}, err
 		}
-		amount := qty.Mul(price).Round(2)
-		if amount.GreaterThanOrEqual(decimal.New(1, 18)) {
-			return db.OrderItem{}, apperror.Invalid("Item amount exceeds supported precision")
-		}
 		params.Quantity = numeric(qty)
 		params.UnitPrice = numeric(price)
-		params.Amount = numeric(amount)
 	case ItemMachineJob:
 		job, err := s.jobs.ChargeSource(ctx, tx, p, input.MachineJobID)
 		if err != nil {
@@ -165,33 +184,28 @@ func (s *Service) insertItem(
 				"The job has nothing to bill because its final price is 0; it cannot be charged on an order",
 			)
 		}
-		evidence, err := snapshot(job)
+		if o.PricingGroupID != nil {
+			if job, err = s.jobs.PriceJobAs(ctx, tx, p, job.ID, buyer(o), requestID); err != nil {
+				return db.OrderItem{}, err
+			}
+		}
+		charge, err := jobCharge(job)
 		if err != nil {
 			return db.OrderItem{}, err
 		}
 		if params.Description == "" {
 			params.Description = job.DisplayID + " · " + job.Machine.Name
 		}
-		params.Quantity = numeric(decimal.NewFromInt(1))
-		params.Unit = "job"
-		amount, err := parseAmount(evidence.EffectiveAmount, 2, false)
-		if err != nil {
-			return db.OrderItem{}, err
-		}
-		params.UnitPrice = numeric(amount)
-		params.Amount = numeric(amount)
+		params.Quantity, params.Unit, params.UnitPrice = charge.Quantity, charge.Unit, charge.UnitPrice
 		params.SourceMachineJobID = &job.ID
-		params.SourceJobVersion = &job.Version
-		params.SourceBillingRevision = &job.BillingRevision
-		params.MachineJobSnapshot, err = json.Marshal(evidence)
-		if err != nil {
-			return db.OrderItem{}, err
-		}
+		params.SourceJobVersion = charge.SourceJobVersion
+		params.SourceBillingRevision = charge.SourceBillingRevision
+		params.MachineJobSnapshot = charge.MachineJobSnapshot
 	case ItemInventory:
 		if input.MaterialID == uuid.Nil {
 			return db.OrderItem{}, apperror.Invalid("materialId is required")
 		}
-		article, err := s.jobs.SaleSource(ctx, tx, p, input.MaterialID, o.CustomerPersonID, o.CustomerOrganizationID)
+		article, err := s.jobs.SaleSource(ctx, tx, p, input.MaterialID, buyer(o))
 		if err != nil {
 			return db.OrderItem{}, err
 		}
@@ -223,17 +237,12 @@ func (s *Service) insertItem(
 		if err != nil {
 			return db.OrderItem{}, err
 		}
-		amount := qty.Mul(price).Round(2)
-		if amount.GreaterThanOrEqual(decimal.New(1, 18)) {
-			return db.OrderItem{}, apperror.Invalid("Item amount exceeds supported precision")
-		}
 		params.Description, params.Unit = article.Name, article.Unit
 		if article.CountLabel != nil {
 			params.Unit = *article.CountLabel
 		}
 		params.Quantity = numeric(qty)
 		params.UnitPrice = numeric(price)
-		params.Amount = numeric(amount)
 		params.SourceMaterialID = &article.ID
 	default:
 		return db.OrderItem{}, apperror.Invalid("Invalid item kind")
@@ -241,6 +250,12 @@ func (s *Service) insertItem(
 	if params.Description == "" || len(params.Description) > 500 || params.Unit == "" || len(params.Unit) > 40 {
 		return db.OrderItem{}, apperror.Invalid("Description and unit are required and must fit their limits")
 	}
+	amount := input.change.apply(baseAmount(params.Quantity, params.UnitPrice))
+	if amount.GreaterThanOrEqual(amountLimit) {
+		return db.OrderItem{}, apperror.Invalid("Item amount exceeds supported precision")
+	}
+	params.Amount = numeric(amount)
+	params.ChangeKind, params.ChangeValue, params.ChangeReason = input.change.kind, input.change.value, input.change.reason
 	item, err := q.InsertItem(ctx, params)
 	if err != nil {
 		return item, databaseError(err)
@@ -327,6 +342,9 @@ func (s *Service) ChangeItem(
 				Description:        old.Description,
 			}
 		}
+		if action != ItemActionRemove {
+			input.change = storedChange{kind: old.ChangeKind, value: old.ChangeValue, reason: old.ChangeReason}
+		}
 	}
 	if action == ItemActionRemove {
 		err = q.BumpOrder(ctx, id)
@@ -341,7 +359,7 @@ func (s *Service) ChangeItem(
 			return Order{}, err
 		}
 	}
-	result, err := s.load(ctx, q, id)
+	result, err := s.view(ctx, tx, id)
 	if err != nil {
 		return result, err
 	}
@@ -363,10 +381,13 @@ func (s *Service) JobAssociation(
 	if err != nil {
 		return JobOrderAssociation{}, err
 	}
+	amount := money(r.Amount)
 	return JobOrderAssociation{
 		OrderID:        &r.OrderID,
 		OrderItemID:    &r.OrderItemID,
 		OrderReference: &r.Reference,
+		Amount:         &amount,
+		Change:         storedChange{kind: r.ChangeKind, value: r.ChangeValue, reason: r.ChangeReason}.view(),
 		SourceChanged:  r.SourceBillingRevision != nil && r.CurrentBillingRevision != *r.SourceBillingRevision,
 	}, nil
 }

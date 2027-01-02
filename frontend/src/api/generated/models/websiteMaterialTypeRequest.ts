@@ -18,11 +18,14 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { UUIDv7 } from './uUIDv7';
+import type { WebsiteMaterialVariantName } from './websiteMaterialVariantName';
+import type { WebsiteSlug } from './websiteSlug';
+import type { WebsiteText } from './websiteText';
 
 export interface WebsiteMaterialTypeRequest {
   /** Null takes the type off the website. */
-  groupId: UUIDv7 | null;
-  /** Shows every article that is not hidden itself. */
-  showAll: boolean;
+  group: WebsiteSlug | null;
+  publicName: WebsiteText | null;
+  /** @maxItems 200 */
+  variants: WebsiteMaterialVariantName[];
 }

@@ -24,16 +24,20 @@ import {
   updateEvent,
 } from '../../api/generated/events/events';
 import { useNow } from '../../app/useNow';
+import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
+import { hasPermission, PermissionId } from '../auth/permissions';
 import { eventAccess } from './access';
 import { SectionTabs } from '../opendays/components/SectionTabs';
 import { FillMeter } from './components/FillMeter';
+import { InvitationBanner } from './components/InvitationBanner';
 import { EventStatusTag, PublicPageTag, SignupStateTag } from './components/StatusTags';
 import { ConfirmDialog } from './dialogs/ConfirmDialog';
 import { EditDetailsDialog } from './dialogs/EditDetailsDialog';
 import { GoLivePanel } from './dialogs/GoLivePanel';
+import { MoneyTab } from './edit/MoneyTab';
 import { PublicPageTab } from './edit/PublicPageTab';
 import { ScheduleTab } from './edit/ScheduleTab';
 import { InvitationsTab } from './edit/InvitationsTab';
@@ -41,11 +45,12 @@ import { TasksTab } from './edit/TasksTab';
 import { eventMutationMessage } from './errors';
 import { EventFilesPanel } from './EventFilesPanel';
 import { rangeLabel } from './format';
+import { INVITATION_PARAM } from './invitation';
 import { isClosed, READINESS, type FixTarget } from './logic';
 import { eventBody } from './requestBodies';
 import { eventInvitationsQueryOptions, eventQueryOptions, eventShiftsQueryOptions, invalidateEvents } from './queries';
 
-type Tab = 'schedule' | 'tasks' | 'invitations' | 'properties';
+type Tab = 'schedule' | 'tasks' | 'invitations' | 'money' | 'properties';
 type Dialog = 'edit' | 'golive' | 'rotate' | 'confirm' | 'draft' | 'complete' | 'cancel' | 'delete';
 type Lifecycle = 'confirm' | 'draft' | 'complete' | 'cancel' | 'delete';
 
@@ -59,7 +64,9 @@ export function EventPage() {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const client = useQueryClient();
-  const access = eventAccess(useCurrentUser());
+  const user = useCurrentUser();
+  const access = eventAccess(user);
+  const money = access.manage && hasPermission(user, PermissionId.working_groupsread);
   const now = useNow(30_000);
   const query = useQuery(eventQueryOptions(eventId));
   const shifts = useQuery(eventShiftsQueryOptions(eventId));
@@ -117,19 +124,16 @@ export function EventPage() {
     ...(access.manage || access.staffing
       ? [{ id: 'invitations' as const, label: 'Invitations', count: invitations.data?.items.length }]
       : []),
+    ...(money ? [{ id: 'money' as const, label: 'Money' }] : []),
     ...(access.manage ? [{ id: 'properties' as const, label: 'Properties' }] : []),
   ];
   const requested = params.get('tab') as Tab | null;
   const tab: Tab = requested && tabs.some((item) => item.id === requested) ? requested : 'schedule';
+  const linkedInvitation = params.get(INVITATION_PARAM);
   const setTab = (next: Tab) => setParams(next === 'schedule' ? {} : { tab: next }, { replace: true });
 
   const crumbs = [{ label: 'Events', to: '/events' }];
-  if (query.isPending)
-    return (
-      <PageShell title="Event" breadcrumbs={crumbs} width="wide">
-        <InlineLoadingState label="Loading event" />
-      </PageShell>
-    );
+  if (query.isPending) return <PagePlaceholder label="Loading event" />;
   if (query.isError)
     return (
       <PageShell title="Event" breadcrumbs={crumbs} width="wide">
@@ -318,6 +322,13 @@ export function EventPage() {
       }
     >
       <div className="od-page">
+        <InvitationBanner
+          key={event.id}
+          eventId={event.id}
+          eventName={event.name}
+          linked={linkedInvitation}
+          now={now}
+        />
         {event.status === 'draft' && (
           <InlineNotification
             kind="info"
@@ -344,10 +355,12 @@ export function EventPage() {
             canAssign={access.assign}
             canAttendees={access.staffing || access.assign}
             canSignup={access.signup}
+            focusAttendance={linkedInvitation}
           />
         )}
         {tab === 'tasks' && <TasksTab event={event} now={now} canManage={access.manage} />}
         {tab === 'invitations' && <InvitationsTab event={event} />}
+        {tab === 'money' && <MoneyTab event={event} />}
         {tab === 'properties' && (
           <PublicPageTab event={event} now={now} canManage={access.manage} aside={eventCard}>
             <EventFilesPanel eventId={event.id} canManage={access.manage} archived={false} />

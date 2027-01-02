@@ -87,12 +87,24 @@ func invoiceDocument(r ExternalInvoiceRequest, payments []invoicing.Payment) inv
 		if item.RemovedAt != nil {
 			continue
 		}
+		description := item.Description
+		if item.Change != nil {
+			description += " (" + changeLabel(item.Change) + ")"
+		}
 		document.Items = append(document.Items, invoicing.Item{
-			Description: item.Description,
+			Description: description,
 			Quantity:    item.Quantity,
 			Unit:        item.Unit,
 			UnitPrice:   item.UnitPrice,
 			Amount:      item.Amount,
+		})
+	}
+	if difference := totalChange(r.RequestedAmount, r.ItemSummary); !difference.IsZero() {
+		document.Items = append(document.Items, invoicing.Item{
+			Description: totalChangeLabel(difference),
+			Quantity:    "1",
+			UnitPrice:   difference.StringFixed(2),
+			Amount:      difference.StringFixed(2),
 		})
 	}
 	document.ApprovedAt = r.CreatedAt

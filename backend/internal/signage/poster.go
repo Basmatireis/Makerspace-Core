@@ -34,12 +34,15 @@ type posterW struct {
 	LanguageSeconds int              `json:"languageSeconds"`
 	Appearance      PosterAppearance `json:"appearance"`
 	// DarkFrom and DarkUntil bound the dark hours of a scheduled poster in the display's local time; they may wrap midnight.
-	DarkFrom  string          `json:"darkFrom"`
-	DarkUntil string          `json:"darkUntil"`
-	Scenes    []posterScene   `json:"scenes"`
-	Texts     *posterTexts    `json:"texts"`
-	Photos    []posterPhoto   `json:"photos"`
-	Drawings  []PosterDrawing `json:"drawings"`
+	DarkFrom  string        `json:"darkFrom"`
+	DarkUntil string        `json:"darkUntil"`
+	Scenes    []posterScene `json:"scenes"`
+	Texts     *posterTexts  `json:"texts"`
+	// PhotoFolderID shows the images of a folder instead of single photos. As in a slideshow, Photos is empty in a
+	// scene then and holds the images of the folder with their captions in a publication.
+	PhotoFolderID *uuid.UUID      `json:"photoFolderId,omitempty"`
+	Photos        []posterPhoto   `json:"photos"`
+	Drawings      []PosterDrawing `json:"drawings"`
 	// MachineIDs restricts the livestream and the timelapses; empty means every machine.
 	MachineIDs          []uuid.UUID `json:"machineIds"`
 	TimelapseCount      int         `json:"timelapseCount"`
@@ -79,6 +82,15 @@ type posterPhoto struct {
 	Caption posterText `json:"caption"`
 }
 
+func (w *posterW) folder() *uuid.UUID { return w.PhotoFolderID }
+func (w *posterW) lists() bool        { return len(w.Photos) > 0 }
+func (w *posterW) setImages(images []folderImage) {
+	w.Photos = make([]posterPhoto, 0, len(images))
+	for _, image := range images {
+		w.Photos = append(w.Photos, posterPhoto{MediaID: image.id, Caption: image.caption})
+	}
+}
+
 func (t posterText) valid(maxLines int) bool {
 	for _, value := range []string{t.De, t.En} {
 		if !plainText(value, maxPosterTextRunes, maxLines > 1) || strings.Count(value, "\n") >= maxLines {
@@ -96,25 +108,19 @@ func (w *posterW) validate(block string, refs *WidgetRefs) error {
 	if w.Colors == nil || w.Texts == nil {
 		return blockError(block, "a poster needs colors and texts")
 	}
-	for _, color := range []string{w.Colors.Primary, w.Colors.Secondary, w.Colors.Accent} {
-		if !colorPattern.MatchString(color) {
-			return blockError(block, "poster colours must be lowercase #rrggbb")
-		}
+	if err := w.Colors.validate(block); err != nil {
+		return err
 	}
-	if !inSet(w.Languages, PosterLanguagesDe, PosterLanguagesEn, PosterLanguagesBoth) ||
-		!inSet(w.Appearance, PosterAppearanceLight, PosterAppearanceDark, PosterAppearanceSchedule) {
-		return blockError(block, "poster languages or appearance is invalid")
+	if !inSet(w.Languages, PosterLanguagesDe, PosterLanguagesEn, PosterLanguagesBoth) {
+		return blockError(block, "poster languages is invalid")
 	}
 	if w.LanguageSeconds < minPosterLanguageSeconds || w.LanguageSeconds > maxPosterLanguageSeconds {
 		return blockError(
 			block, "languageSeconds must be between %d and %d", minPosterLanguageSeconds, maxPosterLanguageSeconds,
 		)
 	}
-	if !posterClockPattern.MatchString(w.DarkFrom) || !posterClockPattern.MatchString(w.DarkUntil) {
-		return blockError(block, "darkFrom and darkUntil must be times like 17:00")
-	}
-	if w.Appearance == PosterAppearanceSchedule && w.DarkFrom == w.DarkUntil {
-		return blockError(block, "darkFrom and darkUntil must differ")
+	if err := validateAppearance(block, w.Appearance, w.DarkFrom, w.DarkUntil); err != nil {
+		return err
 	}
 	if err := w.validateScenes(block); err != nil {
 		return err
@@ -128,7 +134,9 @@ func (w *posterW) validate(block string, refs *WidgetRefs) error {
 			return blockError(block, "poster texts are limited to %d characters of single-line text", maxPosterTextRunes)
 		}
 	}
-	if len(w.Photos) > maxPosterPhotos {
+	if w.PhotoFolderID != nil {
+		refs.Folders = append(refs.Folders, *w.PhotoFolderID)
+	} else if len(w.Photos) > maxPosterPhotos {
 		return blockError(block, "a poster holds at most %d photos", maxPosterPhotos)
 	}
 	for _, photo := range w.Photos {
@@ -159,6 +167,29 @@ func (w *posterW) validate(block string, refs *WidgetRefs) error {
 		}
 	}
 	w.fillLists()
+	return nil
+}
+
+func (c *posterColors) validate(block string) error {
+	for _, color := range []string{c.Primary, c.Secondary, c.Accent} {
+		if !colorPattern.MatchString(color) {
+			return blockError(block, "colours must be lowercase #rrggbb")
+		}
+	}
+	return nil
+}
+
+// validateAppearance checks when a poster or workshop screen is dark.
+func validateAppearance(block string, appearance PosterAppearance, darkFrom, darkUntil string) error {
+	if !inSet(appearance, PosterAppearanceLight, PosterAppearanceDark, PosterAppearanceSchedule) {
+		return blockError(block, "appearance is invalid")
+	}
+	if !posterClockPattern.MatchString(darkFrom) || !posterClockPattern.MatchString(darkUntil) {
+		return blockError(block, "darkFrom and darkUntil must be times like 17:00")
+	}
+	if appearance == PosterAppearanceSchedule && darkFrom == darkUntil {
+		return blockError(block, "darkFrom and darkUntil must differ")
+	}
 	return nil
 }
 

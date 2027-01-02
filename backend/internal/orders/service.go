@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/pdftemplates"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/people/identity"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/audit"
@@ -288,6 +289,8 @@ func (s *Service) create(
 	if original != nil {
 		params.ReplacesOrderID = &original.ID
 		params.ReplacesOrderReference = &original.Reference
+		params.PricingGroupID = original.PricingGroupID
+		params.ChangeKind, params.ChangeValue, params.ChangeReason = original.ChangeKind, original.ChangeValue, original.ChangeReason
 	}
 	o, err := q.CreateOrder(ctx, params)
 	if err != nil {
@@ -314,7 +317,7 @@ func (s *Service) Create(
 	if err != nil {
 		return Order{}, databaseError(err)
 	}
-	result, err := s.load(ctx, db.New(tx), o.ID)
+	result, err := s.view(ctx, tx, o.ID)
 	if err != nil {
 		return result, err
 	}
@@ -355,7 +358,7 @@ func (s *Service) Update(
 	if err = draft(o); err != nil {
 		return Order{}, err
 	}
-	_, err = q.UpdateDraft(
+	updated, err := q.UpdateDraft(
 		ctx,
 		db.UpdateDraftParams{
 			ID:                     id,
@@ -364,13 +367,16 @@ func (s *Service) Update(
 			CustomerOrganizationID: org,
 		},
 	)
+	if err == nil && !input.PreserveCustomer {
+		err = s.repriceArticles(ctx, tx, o, updated)
+	}
 	if err == nil {
 		err = writeAudit(ctx, tx, p, "order.updated", "order", id, requestID, "customer")
 	}
 	if err != nil {
 		return Order{}, databaseError(err)
 	}
-	result, err := s.load(ctx, q, id)
+	result, err := s.view(ctx, tx, id)
 	if err != nil {
 		return result, err
 	}
@@ -415,6 +421,8 @@ func (s *Service) load(ctx context.Context, q *db.Queries, id uuid.UUID) (Order,
 		Currency:               o.Currency,
 		CustomerKind:           CustomerKind(o.CustomerKind),
 		TotalAmount:            money(o.TotalAmount),
+		Change:                 orderChange(o).view(),
+		PricingGroupID:         o.PricingGroupID,
 		ReplacesOrderID:        o.ReplacesOrderID,
 		ReplacesOrderReference: o.ReplacesOrderReference,
 		Version:                o.Version,
@@ -489,6 +497,8 @@ func (s *Service) load(ctx context.Context, q *db.Queries, id uuid.UUID) (Order,
 			Quantity:           d(i.Quantity).String(),
 			Unit:               i.Unit,
 			UnitPrice:          d(i.UnitPrice).String(),
+			BaseAmount:         baseAmount(i.Quantity, i.UnitPrice).StringFixed(2),
+			Change:             itemChange(i).view(),
 			Amount:             money(i.Amount),
 			SourceMachineJobID: i.SourceMachineJobID,
 			SourceJobVersion:   i.SourceJobVersion,
@@ -509,7 +519,9 @@ func (s *Service) load(ctx context.Context, q *db.Queries, id uuid.UUID) (Order,
 			total = total.Add(d(i.Amount))
 		}
 	}
+	v.ItemsAmount = total.StringFixed(2)
 	if OrderStatus(o.Status) == OrderDraft {
+		total = orderChange(o).apply(total)
 		v.TotalAmount = total.StringFixed(2)
 	} else {
 		total = d(o.TotalAmount)
@@ -558,7 +570,38 @@ func (s *Service) Get(ctx context.Context, p authorization.Principal, id uuid.UU
 	if err := require(p, authorization.OrdersRead); err != nil {
 		return Order{}, err
 	}
-	return s.load(ctx, db.New(s.pool), id)
+	order, err := s.view(ctx, s.pool, id)
+	if err != nil {
+		return Order{}, err
+	}
+	return order, s.identifyCustomers(ctx, p, []*Order{&order})
+}
+
+// identifyCustomers adds what tells customers with the same name apart.
+func (s *Service) identifyCustomers(ctx context.Context, p authorization.Principal, orders []*Order) error {
+	ids := []uuid.UUID{}
+	for _, order := range orders {
+		if order.Customer != nil && order.Customer.Kind == CustomerPerson {
+			ids = append(ids, order.Customer.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	people, err := identity.Describe(ctx, s.pool, p, ids)
+	if err != nil {
+		return err
+	}
+	for _, order := range orders {
+		if order.Customer == nil || order.Customer.Kind != CustomerPerson {
+			continue
+		}
+		person := people[order.Customer.ID]
+		order.CustomerSharesName = person.SharesName
+		order.CustomerEmail = person.Email
+		order.ShowCustomerImage = person.ShowProfileImage
+	}
+	return nil
 }
 
 func (s *Service) List(
@@ -600,5 +643,9 @@ func (s *Service) List(
 		}
 		result.Items = append(result.Items, v)
 	}
-	return result, nil
+	listed := make([]*Order, 0, len(result.Items))
+	for i := range result.Items {
+		listed = append(listed, &result.Items[i])
+	}
+	return result, s.identifyCustomers(ctx, p, listed)
 }

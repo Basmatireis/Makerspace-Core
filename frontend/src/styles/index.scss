@@ -7,7 +7,6 @@
     'IBM-Plex-Serif': false,
   )
 );
-@use '@carbon/styles/scss/grid';
 @use '@carbon/styles/scss/layer';
 @use '@carbon/styles/scss/layout';
 @use '@carbon/styles/scss/themes';
@@ -111,7 +110,9 @@
 
 // Dark mode (Carbon g100): text-level brand colors are lightened so links, focus rings and highlights keep their
 // contrast on dark layers, and the background art is dimmed and inverted.
-:root.cds--g100 {
+// The application header is dark in both color schemes, so the page header inside it uses them too.
+:root.cds--g100,
+.app-header__page {
   color-scheme: dark;
   --app-background-opacity: 0.07;
   --cds-border-interactive: color-mix(in srgb, var(--app-brand-primary) 55%, white);
@@ -125,6 +126,7 @@
   --cds-link-primary-hover: color-mix(in srgb, var(--app-brand-primary) 30%, white);
   --cds-link-secondary: color-mix(in srgb, var(--app-brand-primary) 30%, white);
   --cds-highlight: color-mix(in srgb, var(--app-brand-primary) 40%, black);
+
   // The lighter first layer above belongs to the white theme only.
   --cds-layer-01: #{map.get(themes.$g100, 'layer-01')};
   --cds-layer: #{map.get(themes.$g100, 'layer-01')};
@@ -222,12 +224,19 @@ h2 {
   letter-spacing: 0.01em;
 }
 
+// Height of everything that stands still at the top. Sticky table heads and side panels stop below it.
+:root {
+  --app-top: calc(3rem + var(--page-header-height, 0px));
+}
+
 .app-main {
   position: relative;
   isolation: isolate;
   min-height: calc(100vh - 3rem);
-  padding: $spacing-07 $spacing-05 $spacing-09;
+  padding: $spacing-05 $spacing-05 $spacing-09;
   margin-top: 3rem;
+  // The row of a page header reaches over the whole width; `clip` keeps it sticky, `hidden` would not.
+  overflow-x: clip;
   transition: margin-inline-start 110ms cubic-bezier(0.2, 0, 1, 0.9);
 }
 
@@ -340,23 +349,6 @@ body.panel-sheet-open .app-main > * {
   background-color: var(--app-brand-primary);
 }
 
-.profile-panel.cds--header-panel--expanded {
-  inline-size: min(22rem, 100vw);
-}
-
-.profile-panel:not(.cds--header-panel--expanded) {
-  overflow: hidden;
-}
-
-.profile-panel__content {
-  padding: $spacing-06;
-}
-
-.profile-panel__name {
-  @include type-style('heading-compact-01');
-}
-
-.profile-panel__email,
 .section-description,
 .auth-card__subtitle,
 .auth-card__help {
@@ -364,13 +356,111 @@ body.panel-sheet-open .app-main > * {
   color: theme.$text-secondary;
 }
 
-.header-account__name {
+.account-menu {
+  position: relative;
+  display: flex;
+}
+
+.account-menu__button {
   display: flex;
   align-items: center;
-  padding-inline: $spacing-05 $spacing-03;
-  color: theme.$text-on-color;
+  gap: $spacing-03;
+  padding-inline: $spacing-05;
+  border: 0;
+  background: none;
+  color: theme.$text-primary;
   white-space: nowrap;
+  cursor: pointer;
+
   @include type-style('body-compact-01');
+
+  &:hover,
+  &[aria-expanded='true'] {
+    background: theme.$layer-01;
+  }
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+    outline-offset: -2px;
+  }
+
+  .person-avatar {
+    inline-size: 1.75rem;
+    block-size: 1.75rem;
+  }
+}
+
+// The warning sits on the lower edge of the picture, so it shows on phones too, where the name is hidden.
+.account-menu__picture {
+  position: relative;
+  display: flex;
+
+  > .warning-icon {
+    position: absolute;
+    inset-block-end: -$spacing-02;
+    inset-inline-end: -$spacing-02;
+  }
+}
+
+.account-menu__chevron {
+  fill: currentcolor;
+}
+
+.account-menu__panel {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  inline-size: min(19rem, 100vw);
+  background: theme.$layer-01;
+  box-shadow: 0 2px 6px theme.$shadow;
+
+  > nav {
+    border-block-end: 1px solid theme.$border-subtle-01;
+  }
+}
+
+.account-menu__item {
+  display: flex;
+  align-items: center;
+  gap: $spacing-05;
+  inline-size: 100%;
+  min-block-size: 3rem;
+  padding: $spacing-03 $spacing-05;
+  border: 0;
+  background: none;
+  color: theme.$text-primary;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+
+  @include type-style('body-compact-01');
+
+  > svg {
+    flex: none;
+    fill: theme.$icon-secondary;
+  }
+
+  > .warning-note {
+    margin-inline-start: auto;
+    color: theme.$text-secondary;
+
+    @include type-style('label-01');
+  }
+
+  &:hover {
+    background: theme.$layer-hover-01;
+  }
+
+  &:focus-visible {
+    outline: 2px solid theme.$focus;
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    color: theme.$text-disabled;
+    cursor: default;
+  }
 }
 
 // The header notification panel (Carbon HeaderPanel + ContainedList): application-specific layout only.
@@ -399,8 +489,7 @@ body.panel-sheet-open .app-main > * {
 }
 
 .notification-panel__empty,
-.notification-panel__note,
-.notification-form__hint {
+.notification-panel__note {
   @include type-style('body-compact-01');
   color: theme.$text-secondary;
 }
@@ -447,6 +536,10 @@ body.panel-sheet-open .app-main > * {
   object-fit: cover;
 }
 
+.person-address {
+  overflow-wrap: break-word;
+}
+
 .person-avatar--sm {
   inline-size: 2rem;
   block-size: 2rem;
@@ -460,33 +553,6 @@ body.panel-sheet-open .app-main > * {
 .person-avatar--lg {
   inline-size: 8rem;
   block-size: 8rem;
-}
-
-.person-avatar--fallback {
-  display: grid;
-  place-items: center;
-  color: theme.$icon-secondary;
-  background: theme.$layer-02;
-  border: 1px solid var(--cds-border-subtle);
-}
-
-.person-avatar--sm svg {
-  inline-size: 1.25rem;
-  block-size: 1.25rem;
-}
-.person-avatar--md svg {
-  inline-size: 2rem;
-  block-size: 2rem;
-}
-.person-avatar--lg svg {
-  inline-size: 4rem;
-  block-size: 4rem;
-}
-
-.cds--header__action .person-avatar--sm {
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  border: 1px solid theme.$border-inverse;
 }
 
 .page-shell {
@@ -511,22 +577,17 @@ body.panel-sheet-open .app-main > * {
   display: grid;
   min-inline-size: 0;
   gap: $spacing-07;
-  margin-block-start: $spacing-07;
 }
 
-.page-header,
 .form-tile,
-.secret-tile,
-.danger-zone {
+.secret-tile {
   width: 100%;
   max-width: 100rem;
 }
 
-.page-header__actions,
 .section-heading,
 .form-actions,
 .button-cluster,
-.role-assignment,
 .account-summary,
 .tag-list {
   display: flex;
@@ -538,75 +599,326 @@ body.panel-sheet-open .app-main > * {
   justify-content: space-between;
 }
 
-.page-shell > .page-header {
-  max-width: none;
-  overflow: hidden;
-  background: color-mix(in srgb, #{theme.$background} 94%, transparent);
-  border-block: 1px solid var(--cds-border-subtle);
-}
-
-@supports ((backdrop-filter: blur(0.75rem)) or (-webkit-backdrop-filter: blur(0.75rem))) {
-  .page-shell > .page-header {
-    -webkit-backdrop-filter: blur(0.75rem) saturate(80%);
-    backdrop-filter: blur(0.75rem) saturate(80%);
-  }
-}
-
-.page-shell > .page-header .page-header__body {
-  padding: $spacing-06 $spacing-07;
-}
-
-.page-header__row {
+// The page header (`src/app/PageHeader.tsx`): title, sections and actions of the open page, in the application header.
+// On a phone, and outside the shell, it is a row above the content.
+.app-header__page {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: $spacing-06;
+  min-inline-size: 0;
+  flex: 1 1 0;
+  align-self: stretch;
+  // The header's own Carbon zone brings Carbon's blue.
+  --cds-background-brand: var(--app-brand-primary);
+  --cds-button-primary: var(--app-brand-primary);
+  --cds-button-primary-hover: color-mix(in srgb, var(--app-brand-primary) 84%, black);
+  --cds-button-primary-active: color-mix(in srgb, var(--app-brand-primary) 68%, black);
 }
 
-.page-shell .page-header__row {
-  display: grid;
+.app-header__page + .cds--header__global {
+  flex: none;
+}
+
+.app-header__page > .page-header {
+  display: flex;
   min-inline-size: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: $spacing-06;
+  flex: 1 1 0;
+  padding-inline: $spacing-05;
+}
+
+.page-header__bar {
+  display: flex;
+  min-inline-size: 0;
+  flex: 1 1 0;
+  align-items: center;
+  gap: $spacing-05;
 }
 
 .page-header__title {
-  min-inline-size: 0;
-}
-
-.page-header__heading {
   display: flex;
-  flex-wrap: wrap;
+  min-inline-size: 0;
   align-items: center;
-  gap: $spacing-04;
+  gap: $spacing-03;
 }
 
 // Long titles (such as print file names) stay on one line and end in an ellipsis; the full title is its tooltip.
 .page-header__title h1 {
-  min-inline-size: 0;
-  max-inline-size: 100%;
   overflow: hidden;
+  min-inline-size: 3rem;
+  max-inline-size: 26rem;
+  color: theme.$text-primary;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  @include type-style('heading-03');
+}
+
+.page-header__title .cds--tag {
+  flex: none;
+  margin: 0;
+}
+
+// The title is no tab: a line keeps the two apart.
+.page-header__title:has(+ .page-header__tabs) {
+  flex: none;
+  padding-inline-end: $spacing-06;
+  border-inline-end: 1px solid theme.$border-subtle-01;
+}
+
+.page-header__path {
+  flex: none;
+
+  @include type-style('body-compact-01');
+
+  ol,
+  li {
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+
+  li::after {
+    margin-inline: $spacing-03;
+    color: theme.$text-secondary;
+    content: '/' / '';
+  }
+
+  li:last-child::after {
+    margin-inline-end: 0;
+  }
+
+  a {
+    color: theme.$text-secondary;
+    text-decoration: none;
+  }
+
+  a:hover {
+    color: theme.$text-primary;
+    text-decoration: underline;
+  }
+
+  a:focus-visible {
+    outline: 2px solid theme.$focus;
+  }
+}
+
+.page-header__media {
+  display: flex;
+  flex: none;
+}
+
+.page-header__meta {
+  display: flex;
+  overflow: hidden;
+  min-inline-size: 0;
+  gap: $spacing-05;
+  margin-inline-start: $spacing-03;
+  color: theme.$text-secondary;
+  white-space: nowrap;
+
+  @include type-style('body-compact-01');
 }
 
 .page-header__actions {
-  max-inline-size: min(42rem, 48vw);
-  justify-content: flex-end;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: $spacing-03;
+  margin-inline-start: auto;
+
+  .cds--btn,
+  .cds--overflow-menu {
+    block-size: 2rem;
+    min-block-size: 2rem;
+  }
+
+  .cds--btn {
+    align-items: center;
+    padding-block: 0;
+  }
+
+  .cds--btn:not(.cds--btn--icon-only) .cds--btn__icon {
+    position: absolute;
+    inset-block-start: 50%;
+    margin: 0;
+    translate: 0 -50%;
+  }
+
+  .cds--overflow-menu {
+    inline-size: 2rem;
+  }
+
+  // Facts such as the staffing of an event: label and value side by side.
+  dl > div {
+    display: flex;
+    align-items: center;
+    gap: $spacing-03;
+  }
+
+  .cds--select {
+    flex-direction: row;
+    align-items: center;
+    gap: $spacing-03;
+  }
+
+  .cds--select .cds--label {
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  .cds--select-input {
+    block-size: 2rem;
+    min-block-size: 2rem;
+  }
 }
 
 .page-header__tabs {
-  padding-inline: $spacing-07;
-  border-block-start: 1px solid var(--cds-border-subtle);
+  min-inline-size: 0;
+  flex: 1 1 0;
+
+  .cds--tabs,
+  .cds--tab--list {
+    max-inline-size: 100%;
+  }
+
+  .cds--tabs,
+  .cds--tabs .cds--tabs__nav-item,
+  .cds--tabs .cds--tabs__nav-link {
+    min-block-size: 3rem;
+    max-block-size: 3rem;
+  }
 }
 
-.page-header__tabs .cds--tabs,
-.page-header__tabs .cds--tab--list {
-  max-inline-size: 100%;
+// What does not fit into the application header stands still below it, over the whole width of the page.
+.page-header-row {
+  position: sticky;
+  z-index: 12;
+  inset-block-start: 3rem;
+  margin: 0 (-$spacing-05) $spacing-05;
+
+  // Full width also where the page itself has a largest width.
+  &::before {
+    position: absolute;
+    z-index: -1;
+    border-block-end: 1px solid theme.$border-subtle-01;
+    background: theme.$background;
+    content: '';
+    inset: 0 -100vmax;
+  }
+
+  .page-header__bar {
+    min-block-size: 3rem;
+    padding-inline: $spacing-05;
+  }
+
+  > .page-header__tabs {
+    .cds--tabs,
+    .cds--tabs .cds--tabs__nav-item,
+    .cds--tabs .cds--tabs__nav-link {
+      min-block-size: 2.5rem;
+      max-block-size: 2.5rem;
+    }
+  }
 }
 
-.page-header__actions,
+// Flush with the application header, unless a notice stands above the page.
+.page-shell:first-child > .page-header-row {
+  margin-block-start: -$spacing-05;
+}
+
+.app-main--full-width .page-header-row {
+  margin: 0;
+}
+
+// The title starts where the content starts beside the open side navigation (16rem).
+@media (min-width: 66rem) {
+  .app-header__brand.cds--header__name {
+    box-sizing: border-box;
+    flex: none;
+    inline-size: 13rem;
+  }
+}
+
+// Below that the title comes before the facts and the wordmark.
+@media (max-width: 65.98rem) {
+  .page-header__meta,
+  .page-header__actions .evl-head-facts,
+  .page-header__title .cds--tag ~ .cds--tag {
+    display: none;
+  }
+}
+
+@media (min-width: 42rem) and (max-width: 65.98rem) {
+  // Hidden from view only: it is the name of the link to the dashboard.
+  .app-header__wordmark {
+    position: absolute;
+    overflow: hidden;
+    block-size: 1px;
+    inline-size: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .page-header__path li:not(:last-child) {
+    display: none;
+  }
+}
+
+// On a phone: a back arrow instead of the path, buttons with an icon show only the icon, long titles take two lines.
+@media (max-width: 41.98rem) {
+  .page-header__title {
+    flex: 1 1 0;
+  }
+
+  .page-header__title h1 {
+    display: -webkit-box;
+    max-inline-size: none;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+
+    @include type-style('heading-compact-02');
+  }
+
+  .page-header__path {
+    li:not(:last-child),
+    li::after {
+      display: none;
+    }
+
+    a {
+      display: flex;
+      overflow: hidden;
+      inline-size: 2rem;
+      block-size: 2rem;
+      align-items: center;
+      margin-inline-start: -$spacing-03;
+    }
+
+    a::before {
+      flex: none;
+      inline-size: 2rem;
+      content: '\2039' / '';
+      font-size: 1.5rem;
+      text-align: center;
+    }
+  }
+
+  .page-header__actions .cds--btn:not(.cds--btn--icon-only):has(.cds--btn__icon) {
+    overflow: hidden;
+    inline-size: 2rem;
+    min-inline-size: 2rem;
+    padding: 0;
+    font-size: 0;
+
+    .cds--btn__icon {
+      inset-inline: 0;
+      margin-inline: auto;
+    }
+  }
+}
+
 .form-actions,
 .button-cluster,
 .tag-list {
@@ -627,20 +939,6 @@ body.panel-sheet-open .app-main > * {
 
 .row-actions .cds--btn {
   min-inline-size: auto;
-}
-
-.profile-image-preview {
-  display: block;
-  width: 12rem;
-  height: 12rem;
-  object-fit: cover;
-}
-
-.profile-camera {
-  display: block;
-  width: min(100%, 32rem);
-  min-height: 12rem;
-  background: theme.$layer-02;
 }
 
 .public-page {
@@ -734,10 +1032,6 @@ body.panel-sheet-open .app-main > * {
   min-inline-size: 0;
 }
 
-.settings-loading {
-  max-inline-size: 40rem;
-}
-
 .empty-state {
   padding: $spacing-09 $spacing-05;
   text-align: center;
@@ -749,55 +1043,9 @@ body.panel-sheet-open .app-main > * {
   color: theme.$text-secondary;
 }
 
-.person-detail-page {
-  min-inline-size: 0;
-}
-
-.person-detail-layout {
-  display: grid;
-  width: 100%;
-  gap: $spacing-07;
-}
-
-.person-detail-layout {
-  max-width: none;
-}
-
-.person-detail-grid {
-  align-items: start;
-  width: 100%;
-  row-gap: $spacing-06;
-}
-
-.person-detail-grid--overview,
-.person-detail-grid--personal {
-  align-items: stretch;
-}
-
-.person-detail-grid__stretch-cell {
-  display: flex;
-  align-self: stretch;
-}
-
-.person-detail-grid__stretch-cell > .person-detail-card {
+.person-detail-card {
   flex: 1 1 auto;
   block-size: 100%;
-}
-
-.person-detail-overview__stack > .cds--stack {
-  inline-size: 100%;
-}
-
-.person-detail-tab-panel {
-  padding: $spacing-06 0 0;
-}
-
-.person-detail-tab-panel[hidden] {
-  display: none;
-}
-
-.person-detail-grid > .cds--col > .cds--stack {
-  inline-size: 100%;
 }
 
 .person-detail-card {
@@ -813,8 +1061,7 @@ body.panel-sheet-open .app-main > * {
 
 .person-detail-card__heading,
 .person-detail-card__actions,
-.person-detail-row__value,
-.authentication-method__actions {
+.person-detail-row__value {
   display: flex;
   align-items: center;
 }
@@ -828,69 +1075,6 @@ body.panel-sheet-open .app-main > * {
 .person-detail-card__actions {
   flex: 0 0 auto;
   gap: $spacing-03;
-}
-
-.person-profile-card .person-detail-card__heading {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: start;
-  flex: 1 1 auto;
-  min-block-size: 8rem;
-}
-
-.person-profile-card > .person-detail-card__content {
-  block-size: 100%;
-}
-
-.person-profile-card .person-detail-card__actions {
-  justify-self: end;
-}
-
-.person-profile-card .person-detail-card__heading-content {
-  align-self: center;
-  justify-self: center;
-}
-
-.person-profile-card .person-avatar--lg {
-  inline-size: 9rem;
-  block-size: 9rem;
-}
-
-.person-profile-card .person-avatar--lg svg {
-  inline-size: 4.5rem;
-  block-size: 4.5rem;
-}
-
-.person-profile-card__identity {
-  display: grid;
-  justify-items: center;
-}
-
-.profile-picture-editor {
-  inline-size: fit-content;
-}
-
-.profile-picture-editor__trigger.cds--btn {
-  position: relative;
-  inline-size: 8rem;
-  min-block-size: 8rem;
-  max-inline-size: 8rem;
-  padding: 0;
-  overflow: visible;
-  border-radius: 50%;
-}
-
-.profile-picture-editor__trigger.cds--btn:focus {
-  outline-offset: $spacing-02;
-}
-
-.profile-picture-editor__badge {
-  position: absolute;
-  inset-block-end: -$spacing-02;
-  inset-inline-start: 50%;
-  margin: 0;
-  pointer-events: none;
-  transform: translateX(-50%);
 }
 
 .profile-picture-editor__modal-preview {
@@ -918,79 +1102,6 @@ body.panel-sheet-open .app-main > * {
 
 .person-detail-row__value code {
   overflow-wrap: anywhere;
-}
-
-.authentication-methods {
-  display: grid;
-  border: 1px solid var(--cds-border-subtle);
-}
-
-.authentication-method {
-  display: grid;
-  gap: $spacing-04;
-  padding: $spacing-05;
-  border-block-end: 1px solid var(--cds-border-subtle);
-}
-
-.authentication-method:last-child {
-  border-block-end: 0;
-}
-
-.authentication-method__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: $spacing-05;
-}
-
-.authentication-method__actions {
-  flex: 0 0 auto;
-  gap: $spacing-02;
-}
-
-.authentication-method__summary,
-.authentication-method__identity-summary {
-  display: grid;
-  gap: $spacing-02;
-}
-
-.authentication-method__header span,
-.authentication-method__identity code,
-.person-open-days__time {
-  color: theme.$text-secondary;
-  @include type-style('body-compact-01');
-}
-
-.authentication-method__identity {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: $spacing-04;
-  padding-inline-start: $spacing-05;
-}
-
-.person-makerspace-card h3 {
-  margin: 0;
-  @include type-style('heading-compact-01');
-}
-
-.lab-rules-overview,
-.person-open-days {
-  display: grid;
-  gap: $spacing-05;
-  padding-block-start: $spacing-05;
-  border-block-start: 1px solid var(--cds-border-subtle);
-}
-
-.lab-rules-overview__versions {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: $spacing-05;
-}
-
-.person-open-days__time {
-  display: block;
-  margin-block-start: $spacing-02;
 }
 
 .people-table__avatar-cell {
@@ -1040,56 +1151,6 @@ body.panel-sheet-open .app-main > * {
   min-inline-size: 0;
 }
 
-.supervisor-staffing-main {
-  display: grid;
-  min-inline-size: 0;
-  align-content: start;
-  gap: $spacing-05;
-}
-
-.supervisor-staffing-table {
-  inline-size: 100%;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  overflow: hidden;
-}
-
-.supervisor-staffing-table .cds--data-table-content {
-  inline-size: 100%;
-  max-inline-size: 100%;
-  overflow-x: auto;
-}
-
-.supervisor-staffing-table .cds--data-table {
-  min-inline-size: 48rem;
-}
-
-.supervisor-staffing-period-selector {
-  inline-size: 18rem;
-  min-inline-size: 14rem;
-}
-
-.danger-zone {
-  max-width: none;
-  padding: $spacing-06;
-  background: transparent;
-  border: 0;
-  border-block-start: 1px solid var(--cds-border-subtle);
-}
-
-.danger-zone__description {
-  margin-top: $spacing-03;
-  @include type-style('body-compact-01');
-}
-
-.danger-zone .button-cluster {
-  gap: 0;
-}
-
-.danger-zone .cds--btn {
-  min-inline-size: 8.75rem;
-}
-
 .label {
   display: block;
   margin-bottom: $spacing-02;
@@ -1110,20 +1171,18 @@ body.panel-sheet-open .app-main > * {
   flex: 1 1 auto;
   min-block-size: 0;
   flex-direction: column;
-  gap: $spacing-07;
-  overflow: hidden;
 }
 
-.roles-page > .page-header {
-  flex: none;
-  max-width: none;
+// The page itself never scrolls; a sticky header row would be pushed down over the toolbar on phones.
+.roles-page > .page-header-row {
+  position: relative;
+  inset-block-start: auto;
 }
 
 .roles-page > .page-shell__content {
   display: flex;
   min-block-size: 0;
   flex: 1 1 auto;
-  margin-block-start: 0;
 }
 
 .roles-workspace {
@@ -1179,21 +1238,16 @@ body.panel-sheet-open .app-main > * {
 .roles-toolbar__search {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-end: 0;
+  inset-inline: 0;
   block-size: 3rem;
   min-block-size: 3rem;
   max-block-size: 3rem;
-  inline-size: 3rem;
+  inline-size: auto;
 }
 
 .roles-toolbar__search .cds--search-input,
 .roles-toolbar__search .cds--search-close {
   block-size: 3rem;
-}
-
-.roles-toolbar__search-slot .roles-toolbar__search.cds--toolbar-search-container-active {
-  inset-inline-start: 0;
-  inline-size: auto;
 }
 
 .roles-toolbar > .cds--btn {
@@ -1337,33 +1391,6 @@ body.panel-sheet-open .app-main > * {
   grid-row: 2;
   grid-column: 2;
   overflow: hidden;
-}
-
-.roles-draft-bar {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  gap: $spacing-05;
-  padding: $spacing-03 $spacing-05;
-  border-block-start: 1px solid var(--cds-border-subtle);
-  background: var(--cds-layer-selected);
-}
-
-.roles-draft-bar__summary,
-.roles-draft-bar__actions {
-  display: flex;
-  align-items: center;
-  gap: $spacing-03;
-}
-
-.roles-draft-bar__summary span:last-child {
-  color: theme.$text-secondary;
-  @include type-style('body-compact-01');
-}
-
-.roles-draft-bar__actions {
-  flex: none;
 }
 
 .roles-draft-error {
@@ -1786,11 +1813,6 @@ body.panel-sheet-open .app-main > * {
 }
 
 @media (max-width: 65.98rem) {
-  .roles-draft-bar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
   .roles-workspace,
   .roles-workspace--panel-open {
     grid-template-columns: minmax(0, 1fr);
@@ -1818,24 +1840,31 @@ body.panel-sheet-open .app-main > * {
     display: none;
   }
 
-  .roles-draft-bar__summary {
-    flex-wrap: wrap;
-  }
-
-  .roles-draft-bar__actions .cds--btn {
-    flex: 1;
-    max-inline-size: none;
-  }
-
   .roles-matrix__permission-col {
     inline-size: 18rem;
   }
 }
 
-.device-type-options {
-  grid-column: 1 / -1;
-  padding: $spacing-04;
-  border: 1px solid var(--cds-border-subtle);
+// Search and filter share the first row on phones, the buttons take the second.
+@media (max-width: 41.98rem) {
+  .roles-workspace,
+  .roles-workspace--panel-open {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .roles-toolbar {
+    flex-wrap: wrap;
+    block-size: auto;
+    max-block-size: none;
+  }
+
+  .roles-toolbar__search-slot {
+    flex: 1 1 calc(100% - 3rem);
+  }
+
+  .roles-toolbar > .cds--btn {
+    flex: 1 1 auto;
+  }
 }
 
 .auth-page {
@@ -1969,9 +1998,10 @@ body.panel-sheet-open .app-main > * {
 }
 
 // The sign-in card: full-width actions, the reset link beside the password label, alternatives below a rule.
-.auth-card__wide-button {
-  width: 100%;
-  max-width: none;
+// Two classes, because style sheets of lazily loaded pages bring Carbon's button rules again, after this file.
+.auth-card__wide-button.cds--btn {
+  inline-size: 100%;
+  max-inline-size: none;
 }
 
 .auth-card__field-with-link {
@@ -2319,6 +2349,158 @@ body.panel-sheet-open .app-main > * {
   gap: $spacing-05;
 }
 
+.page-state--delayed {
+  animation: page-state-appear 0s 200ms both;
+}
+
+@keyframes page-state-appear {
+  from {
+    visibility: hidden;
+  }
+
+  to {
+    visibility: visible;
+  }
+}
+
+.skeleton-bar.cds--skeleton__text {
+  margin: 0;
+}
+
+.skeleton-tile {
+  background: theme.$layer-01;
+}
+
+.skeleton-toolbar,
+.skeleton-row {
+  display: grid;
+  min-block-size: 3rem;
+  align-items: center;
+  padding-inline: $spacing-05;
+}
+
+.skeleton-row {
+  border-block-end: 1px solid theme.$border-subtle-01;
+  gap: $spacing-07;
+  grid-template-columns: 2fr 2fr 1.5fr 1fr;
+}
+
+.skeleton-row--head {
+  background: theme.$layer-accent-01;
+}
+
+// The rows fade out: how many there will be is not known yet.
+.skeleton-rows {
+  mask-image: linear-gradient(black 40%, transparent);
+}
+
+.skeleton-tile--padded,
+.skeleton-stack,
+.skeleton-tiles,
+.skeleton-columns,
+.skeleton-with-panel {
+  display: grid;
+  align-content: start;
+  gap: $spacing-05;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.skeleton-tile--padded {
+  padding: $spacing-05;
+}
+
+.skeleton-tiles {
+  align-content: stretch;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+
+.skeleton-tiles--wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+
+// Like ListWithPanel.
+.skeleton-with-panel > :last-child {
+  display: none;
+  border-inline-start: 3px solid theme.$border-interactive;
+}
+
+@media (max-width: 41.98rem) {
+  .skeleton-row {
+    grid-template-columns: 2fr 1fr;
+
+    > :nth-child(n + 3) {
+      display: none;
+    }
+  }
+}
+
+// Like the dashboard: the tiles stand to the right of the pinboard.
+@media (min-width: 82rem) {
+  .skeleton-columns {
+    grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr);
+
+    > :first-child {
+      grid-area: 1 / 2;
+    }
+  }
+}
+
+@media (min-width: 66rem) {
+  .skeleton-with-panel {
+    grid-template-columns: minmax(0, 1fr) 25rem;
+
+    > :last-child {
+      display: grid;
+    }
+  }
+}
+
+// The page before it is still there, only hidden, so the rule for the first page does not match.
+.page-placeholder > .page-header-row {
+  margin-block-start: -$spacing-05;
+}
+
+.page-placeholder__tabs {
+  display: flex;
+  block-size: 3rem;
+  align-items: center;
+  overflow: hidden;
+
+  .page-header-row > .page-header__tabs > & {
+    block-size: 2.5rem;
+  }
+
+  > span {
+    flex: none;
+    padding-inline: $spacing-05;
+
+    @include type-style('body-compact-01');
+  }
+
+  // The open tab, as Carbon sets it.
+  > :first-child {
+    font-weight: 600;
+  }
+
+  // As wide as the label, which is not to be read yet.
+  i {
+    background: theme.$skeleton-background;
+    color: transparent;
+  }
+}
+
+.slow-loading > p {
+  position: fixed;
+  z-index: 10;
+  padding: $spacing-04 $spacing-05;
+  background: theme.$background-inverse;
+  color: theme.$text-inverse;
+  inset-block-end: $spacing-05;
+  inset-inline-end: $spacing-05;
+
+  @include type-style('body-compact-01');
+}
+
 .page-state--error {
   align-items: flex-start;
   padding: $spacing-07;
@@ -2361,10 +2543,11 @@ body.panel-sheet-open .app-main > * {
   border: 0 !important;
 }
 
-.table-actions {
-  display: flex;
-  gap: $spacing-02;
+.app-notice {
+  max-inline-size: none;
+  margin-block-end: $spacing-06;
 }
+
 .lab-rules-warning {
   display: grid;
   gap: $spacing-03;
@@ -2390,24 +2573,6 @@ body.panel-sheet-open .app-main > * {
 }
 .detail-grid h2 {
   margin-block-end: $spacing-04;
-}
-.amount-list {
-  display: grid;
-  gap: $spacing-03;
-}
-.amount-list > div {
-  display: flex;
-  justify-content: space-between;
-  gap: $spacing-04;
-  padding-block-end: $spacing-03;
-  border-block-end: 1px solid var(--cds-border-subtle);
-}
-.amount-list dd {
-  margin: 0;
-  text-align: end;
-}
-.form-error {
-  color: theme.$support-error;
 }
 
 .activity-empty {
@@ -2494,23 +2659,18 @@ body.panel-sheet-open .app-main > * {
 
 @media (max-width: 41.98rem) {
   .app-main {
-    padding: $spacing-06 $spacing-05 $spacing-08;
+    padding-block-end: $spacing-08;
   }
 
-  .header-account__name {
+  .account-menu__name,
+  .account-menu__chevron {
     display: none;
   }
 
-  .lab-rules-overview__versions {
-    grid-template-columns: 1fr;
+  .account-menu__button {
+    padding-inline: $spacing-04;
   }
 
-  .authentication-method__header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .authentication-method__actions,
   .person-detail-card__actions {
     justify-content: space-between;
   }
@@ -2520,76 +2680,20 @@ body.panel-sheet-open .app-main > * {
     flex-direction: column;
   }
 
-  .person-profile-card .person-detail-card__heading {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto 1fr;
-    align-items: start;
-  }
-
-  .person-profile-card .person-detail-card__heading-content {
-    grid-row: 2;
-    grid-column: 1 / -1;
-    justify-self: center;
-  }
-
-  .person-profile-card .person-detail-card__actions {
-    grid-row: 1;
-    grid-column: 2;
-  }
-
   .person-detail-row__value {
     align-items: flex-end;
     flex-direction: column;
-  }
-
-  .people-table-container .cds--table-toolbar .cds--toolbar-content {
-    flex-wrap: wrap;
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
-
-  .people-table-container .cds--table-toolbar .cds--toolbar-content > .cds--search,
-  .people-table-container .cds--table-toolbar .cds--toolbar-content > .cds--btn {
-    flex: 1 1 100%;
-    inline-size: 100%;
-    max-inline-size: none;
   }
 
   .people-table-container .cds--batch-actions {
     overflow-x: auto;
   }
 
-  .supervisor-staffing-period-selector {
-    inline-size: 100%;
-    min-inline-size: 0;
-    max-inline-size: none;
-  }
-
-  .page-header__row,
-  .section-heading,
-  .role-assignment {
+  .section-heading {
     align-items: stretch;
   }
 
-  .page-shell .page-header__row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .page-shell .page-header__actions {
-    max-inline-size: none;
-    justify-content: flex-end;
-  }
-
-  .page-shell > .page-header .page-header__body {
-    padding-inline: $spacing-05;
-  }
-
-  .page-header__tabs {
-    padding-inline: $spacing-05;
-  }
-
-  .section-heading,
-  .role-assignment {
+  .section-heading {
     flex-direction: column;
   }
 
@@ -2672,19 +2776,6 @@ body.panel-sheet-open .app-main > * {
     margin: 0;
     max-width: 100%;
   }
-}
-
-.training-records {
-  .cds--structured-list-td {
-    vertical-align: middle;
-  }
-}
-
-.training-records__name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: $spacing-03;
 }
 
 .legal-document-modal__external {

@@ -12,7 +12,6 @@
 .events-page,
 .event-detail-page {
   min-block-size: 100%;
-  overflow-x: clip;
   background: theme.$background;
 }
 
@@ -45,6 +44,10 @@
 .ev-inline .cds--tag {
   margin: 0;
 }
+// Names with their address are never cut off: two people may differ only at its end.
+.ev-invitees .cds--tag {
+  max-inline-size: 100%;
+}
 .ev-cell-stack {
   display: grid;
   gap: $spacing-01;
@@ -54,6 +57,50 @@
   margin: 0;
   color: theme.$text-error;
   @include type-style('helper-text-01');
+}
+
+// Who an invitation reaches: one line and a note, reserved from the start so the dialog keeps its height.
+.ev-recipients {
+  min-block-size: $spacing-10;
+}
+.ev-recipients .cds--inline-loading {
+  min-block-size: $spacing-08;
+}
+.ev-recipients__line {
+  padding-block: $spacing-04;
+  @include type-style('body-compact-01');
+}
+.ev-recipients .cds--accordion__wrapper .cds--accordion__content {
+  padding-inline-end: $spacing-05;
+}
+.ev-recipients__note {
+  color: theme.$text-secondary;
+  margin-block-start: $spacing-02;
+  @include type-style('helper-text-01');
+}
+.ev-recipients__all {
+  padding-block: $spacing-04;
+  border-block-end: 1px solid theme.$border-subtle;
+}
+.ev-recipients__people {
+  max-block-size: 18rem;
+  overflow-y: auto;
+}
+.ev-recipients__people--long {
+  block-size: 18rem;
+}
+.ev-recipients__people > li {
+  padding-block: $spacing-03;
+}
+// The box stands in the middle beside photo, name and address.
+.ev-recipients__people .cds--checkbox-label {
+  align-items: center;
+}
+.ev-recipients__people .cds--checkbox-label::before {
+  inset-block-start: calc(50% - 0.5rem);
+}
+.ev-recipients__people .cds--checkbox-label::after {
+  inset-block-start: calc(50% - 0.1875rem);
 }
 
 // Meters --------------------------------------------------------------------------------------------------------------
@@ -233,6 +280,9 @@ h3.ev-heading__title {
 // Event list ---------------------------------------------------------------------------------------------------------------
 .ev-cards {
   display: none;
+}
+.evl-date {
+  white-space: nowrap;
 }
 .ev-list-toolbar .cds--toolbar-content {
   flex-wrap: wrap;

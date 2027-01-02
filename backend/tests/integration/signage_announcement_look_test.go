@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/media"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
@@ -24,8 +25,8 @@ func TestSignageAnnouncementLookValidationAndAudit(t *testing.T) {
 	f := newSignageFixture(t)
 	ctx := testContext(t)
 	image := f.uploadImage(t, "Look image")
-	video, err := f.service.UploadAsset(
-		ctx, f.admin, signage.UploadInput{Name: "Clip", ContentType: "video/mp4", Body: bytes.NewReader(signageMP4(64))}, nil,
+	video, err := f.media.Upload(
+		ctx, f.admin, media.UploadInput{Name: "Clip", ContentType: "video/mp4", Body: bytes.NewReader(signageMP4(64))}, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -150,13 +151,13 @@ func TestSignageAssetDeleteIsBlockedByAnnouncementLooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expectInUse(t, f.service.DeleteAsset(ctx, f.admin, usedByTemplate.ID, nil), "template")
+	expectInUse(t, f.media.Delete(ctx, f.admin, usedByTemplate.ID, nil), "template")
 
 	// An announcement that keeps the template's look does not add a reference of its own.
 	if _, err := f.service.StartAnnouncement(ctx, f.admin, signage.AnnouncementInput{TemplateID: template.ID, AllDisplays: true}, nil); err != nil {
 		t.Fatal(err)
 	}
-	expectInUse(t, f.service.DeleteAsset(ctx, f.admin, usedByTemplate.ID, nil), "template")
+	expectInUse(t, f.media.Delete(ctx, f.admin, usedByTemplate.ID, nil), "template")
 
 	// Active and scheduled announcements with their own look block; so does the template.
 	future := time.Now().Add(time.Hour)
@@ -166,25 +167,25 @@ func TestSignageAssetDeleteIsBlockedByAnnouncementLooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expectInUse(t, f.service.DeleteAsset(ctx, f.admin, usedByOwnLook.ID, nil), "announcement")
+	expectInUse(t, f.media.Delete(ctx, f.admin, usedByOwnLook.ID, nil), "template")
 	active, err := f.service.StartAnnouncement(ctx, f.admin, signage.AnnouncementInput{
 		TemplateID: template.ID, AllDisplays: true, OwnLook: true, ImageAssetID: &usedByOwnLook.ID,
 	}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	expectInUse(t, f.service.DeleteAsset(ctx, f.admin, usedByOwnLook.ID, nil), "announcement", "announcement")
+	expectInUse(t, f.media.Delete(ctx, f.admin, usedByOwnLook.ID, nil), "template")
 	if err := f.service.StopAnnouncement(ctx, f.admin, scheduled.ID, scheduled.Version, nil); err != nil {
 		t.Fatal(err)
 	}
-	expectInUse(t, f.service.DeleteAsset(ctx, f.admin, usedByOwnLook.ID, nil), "announcement")
+	expectInUse(t, f.media.Delete(ctx, f.admin, usedByOwnLook.ID, nil), "template")
 
 	// Once it has ended the announcement just loses the image.
 	if _, err := f.pool.Exec(ctx, `UPDATE signage_announcements SET starts_at = now() - interval '2 hours',
 		ends_at = now() - interval '1 hour' WHERE id = $1`, active.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.DeleteAsset(ctx, f.admin, usedByOwnLook.ID, nil); err != nil {
+	if err := f.media.Delete(ctx, f.admin, usedByOwnLook.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	assertCount(t, f.pool, `SELECT count(*) FROM signage_announcements WHERE id = $1 AND image_asset_id IS NULL AND own_look`, 1, active.ID)
@@ -193,24 +194,24 @@ func TestSignageAssetDeleteIsBlockedByAnnouncementLooks(t *testing.T) {
 	if _, err := f.service.UpdateTemplate(ctx, f.admin, template.ID, template.Version, lookTemplate("With image", nil, &unused.ID), nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.service.DeleteAsset(ctx, f.admin, usedByTemplate.ID, nil); err != nil {
+	if err := f.media.Delete(ctx, f.admin, usedByTemplate.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	expectInUse(t, f.service.DeleteAsset(ctx, f.admin, unused.ID, nil), "template")
+	expectInUse(t, f.media.Delete(ctx, f.admin, unused.ID, nil), "template")
 }
 
 // lookEnv is a player display, a second one and a template with an image, for the access tests.
 type lookEnv struct {
 	*signageEnv
 	staff        staffSession
-	templateImg  signage.Asset
-	ownImg       signage.Asset
+	templateImg  media.Item
+	ownImg       media.Item
 	template     signage.Template
 	display      map[string]any
 	player       *http.Client
 	other        map[string]any
 	otherPlayer  *http.Client
-	displayAsset func(a signage.Asset) string
+	displayAsset func(a media.Item) string
 }
 
 func newLookEnv(t *testing.T) lookEnv {
@@ -228,7 +229,7 @@ func newLookEnv(t *testing.T) lookEnv {
 	}
 	l.display, l.player = e.pair(staff, "Entrance", defaults)
 	l.other, l.otherPlayer = e.pair(staff, "Workshop", defaults)
-	l.displayAsset = func(a signage.Asset) string { return "/signage/player/assets/" + a.ID.String() + "/" + a.SHA256 }
+	l.displayAsset = func(a media.Item) string { return "/signage/player/assets/" + a.ID.String() + "/" + a.SHA256 }
 	return l
 }
 
@@ -276,7 +277,7 @@ func TestSignageLiveAnnouncementsCarryTheEffectiveLook(t *testing.T) {
 	if admin["ownLook"] != false || admin["color"] != nil || admin["imageAssetId"] != nil ||
 		rendered["color"] != "#0f62fe" || rendered["textColor"] != "#ffffff" ||
 		image["assetId"] != l.templateImg.ID.String() || image["sha256"] != l.templateImg.SHA256 ||
-		image["url"] != "/api/v1/signage/assets/"+l.templateImg.ID.String()+"/content?v="+l.templateImg.SHA256 {
+		image["url"] != "/api/v1/media/"+l.templateImg.ID.String()+"/content?v="+l.templateImg.SHA256 {
 		t.Fatalf("inherited announcement = %v", admin)
 	}
 	admin = byID[tone.ID.String()]
@@ -356,7 +357,7 @@ func TestSignageLiveAnnouncementsCarryTheEffectiveLook(t *testing.T) {
 func TestSignagePlayerAssetAccessFollowsAnnouncementsInForce(t *testing.T) {
 	l := newLookEnv(t)
 	displayID, otherID := uuid.MustParse(l.display["id"].(string)), uuid.MustParse(l.other["id"].(string))
-	sha := func(a signage.Asset) string { return a.ID.String() + "/" + a.SHA256 }
+	sha := func(a media.Item) string { return a.ID.String() + "/" + a.SHA256 }
 	wrongSHA := l.templateImg.ID.String() + "/" + strings.Repeat("0", 64)
 	player := func(client *http.Client, path string) int { return l.playerGet(client, "/signage/player/assets/"+path) }
 

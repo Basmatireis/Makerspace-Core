@@ -187,6 +187,24 @@ func (s *Server) CancelMachineRun(
 	return openapi.CancelMachineRun200JSONResponse(mlJobDTO(item)), nil
 }
 
+func (s *Server) EndMachineRun(
+	ctx context.Context,
+	r openapi.EndMachineRunRequestObject,
+) (openapi.EndMachineRunResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	item, err := s.machineLogbook.EndSilentRun(ctx, p, r.RunId, r.Body.ExpectedVersion, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return openapi.EndMachineRun200JSONResponse(mlRunBase(item)), nil
+}
+
 func (s *Server) SetMachineRunSignageVisibility(
 	ctx context.Context,
 	r openapi.SetMachineRunSignageVisibilityRequestObject,
@@ -375,7 +393,8 @@ func mlRunBase(item machinelogbook.MachineRun) openapi.MachineRun {
 				Method:                   u.Method,
 				CalculationVersion:       u.CalculationVersion,
 				Quality:                  openapi.MachineRunReportedUsageItemQuality(u.Quality),
-				CustomerFilament:         customerFilamentFlag(u.CustomerAssignmentID),
+				CustomerFilament:         customerFilamentFlag(u.CustomerAssignmentID, u.Unregistered),
+				UnregisteredSpool:        unregisteredSpoolReferenceDTO(u.Unregistered),
 				Segments:                 mlReportedSegmentsDTO(u.Segments),
 			},
 		)
@@ -408,6 +427,7 @@ func mlRunBase(item machinelogbook.MachineRun) openapi.MachineRun {
 		UsagesFromMachine:        item.UsagesFromMachine,
 		HiddenFromSignage:        item.HiddenFromSignage,
 		JobHiddenFromSignage:     item.JobHiddenFromSignage,
+		Silent:                   item.Silent,
 		ReportedUsage:            reported,
 		ReportedUsageItems:       reportedItems,
 		MaterialChangedDuringRun: item.MaterialChangedDuringRun,
@@ -472,6 +492,7 @@ func mlRunDetailDTO(item machinelogbook.RunDetail) openapi.MachineRunDetail {
 		UsagesFromMachine:        base.UsagesFromMachine,
 		HiddenFromSignage:        base.HiddenFromSignage,
 		JobHiddenFromSignage:     base.JobHiddenFromSignage,
+		Silent:                   base.Silent,
 		ReportedUsage:            base.ReportedUsage,
 		ReportedUsageItems:       base.ReportedUsageItems,
 		MaterialChangedDuringRun: base.MaterialChangedDuringRun,
@@ -686,7 +707,8 @@ func mlReportedSegmentsDTO(items []machinelogbook.RunReportedUsageSegment) []ope
 				Split:                  split,
 				SpoolId:                nullableUUIDValue(segment.SpoolID),
 				MaterialId:             nullableUUIDValue(segment.SpoolMaterialID),
-				CustomerFilament:       customerFilamentFlag(segment.CustomerAssignmentID),
+				CustomerFilament:       customerFilamentFlag(segment.CustomerAssignmentID, segment.Unregistered),
+				UnregisteredSpool:      unregisteredSpoolReferenceDTO(segment.Unregistered),
 			},
 		)
 	}
@@ -694,10 +716,22 @@ func mlReportedSegmentsDTO(items []machinelogbook.RunReportedUsageSegment) []ope
 }
 
 // customerFilamentFlag marks a reported line or segment fed from customer filament; it is omitted otherwise.
-func customerFilamentFlag(assignmentID *uuid.UUID) *bool {
-	if assignmentID == nil {
+func customerFilamentFlag(assignmentID *uuid.UUID, unregistered *machinelogbook.UnregisteredSpoolReference) *bool {
+	if assignmentID == nil && (unregistered == nil || unregistered.Status != machinelogbook.UnregisteredSpoolCustomer) {
 		return nil
 	}
 	flag := true
 	return &flag
+}
+
+// unregisteredSpoolReferenceDTO names the spool that waits to be registered; a customer's spool is only flagged.
+func unregisteredSpoolReferenceDTO(
+	item *machinelogbook.UnregisteredSpoolReference,
+) nullable.Nullable[openapi.UnregisteredFilamentSpoolReference] {
+	if item == nil || item.Status != machinelogbook.UnregisteredSpoolOpen {
+		return nullable.NewNullNullable[openapi.UnregisteredFilamentSpoolReference]()
+	}
+	return nullable.NewNullableWithValue(openapi.UnregisteredFilamentSpoolReference{
+		Id: item.ID, Name: item.Name, ColorHex: nullableString(item.ColorHex),
+	})
 }

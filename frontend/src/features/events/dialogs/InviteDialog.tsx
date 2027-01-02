@@ -4,9 +4,11 @@ import { useState } from 'react';
 import { inviteToEvent } from '../../../api/generated/events/events';
 import type { EventRole, InviteToEventResult } from '../../../api/generated/models';
 import { useNotify } from '../../../app/toasts';
-import { PersonCombo, type PersonChoice } from '../components/PersonCombo';
+import { personLabel, type PersonChoice } from '../../users/personAddress';
+import { PersonCombo } from '../components/PersonCombo';
 import { eventMutationMessage } from '../errors';
-import { eventRolesQueryOptions, invalidateEvents } from '../queries';
+import { eventInvitationPreviewQueryOptions, eventRolesQueryOptions, invalidateEvents } from '../queries';
+import { InviteRecipients } from './InviteRecipients';
 
 const summary = (result: InviteToEventResult) => {
   const parts = [result.invited === 1 ? '1 person invited' : `${result.invited} people invited`];
@@ -46,13 +48,15 @@ export function InviteDialog({
   const roles = useQuery(eventRolesQueryOptions());
   const [roleIds, setRoleIds] = useState<string[]>([]);
   const [people, setPeople] = useState<PersonChoice[]>([]);
+  const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState('');
   const send = useMutation({
-    mutationFn: () =>
+    mutationFn: (excludedPersonIds: string[]) =>
       inviteToEvent(eventId, {
         attendanceId: target,
         roleIds,
         personIds: people.map((person) => person.id),
+        excludedPersonIds,
         message: message.trim() || null,
       }),
     onSuccess: async (result) => {
@@ -61,6 +65,18 @@ export function InviteDialog({
       onClose();
     },
   });
+  const picked = roleIds.length + people.length > 0;
+  const preview = useQuery(
+    eventInvitationPreviewQueryOptions(
+      eventId,
+      { attendanceId: target, roleIds, personIds: people.map((person) => person.id) },
+      // Not asked again while sending: everybody would count as invited already until the dialog closes.
+      picked && !send.isPending && !send.isSuccess,
+    ),
+  );
+  // Without a preview (it failed) sending stays possible; the server checks the same things again.
+  const reached = preview.data?.people ?? [];
+  const nobodyNew = preview.isSuccess && reached.every((person) => excluded.has(person.personId));
   // Inviting through the master role is refused: it would show who holds it.
   const roleItems: EventRole[] = (roles.data?.items ?? []).filter((role) => role.name !== 'master');
   return (
@@ -71,9 +87,10 @@ export function InviteDialog({
       modalLabel={label}
       primaryButtonText={send.isPending ? 'Sending…' : 'Send invitations'}
       secondaryButtonText="Cancel"
-      primaryButtonDisabled={send.isPending || roleIds.length + people.length === 0}
+      primaryButtonDisabled={send.isPending || !picked || preview.isLoading || nobodyNew}
       onRequestClose={onClose}
-      onRequestSubmit={() => send.mutate()}
+      // All of them, also without a preview: who was unticked stays out.
+      onRequestSubmit={() => send.mutate([...excluded])}
     >
       <div className="ev-stack">
         {send.isError && (
@@ -109,22 +126,27 @@ export function InviteDialog({
         <PersonCombo
           id="ev-invite-person"
           titleText="People"
+          clearOnPick
+          accepts={(choice) => !people.some((person) => person.id === choice.id)}
           value={null}
           onChange={(choice) => {
-            if (choice && !people.some((person) => person.id === choice.id)) setPeople([...people, choice]);
+            if (!choice) return;
+            setPeople([...people, choice]);
+            // Named after having been left out: wanted after all.
+            setExcluded(new Set([...excluded].filter((personId) => personId !== choice.id)));
           }}
         />
         {people.length > 0 && (
-          <div className="ev-inline" aria-label="People to invite">
+          <div className="ev-inline ev-invitees" aria-label="People to invite">
             {people.map((person) => (
               <Tag
                 key={person.id}
                 type="cool-gray"
                 filter
-                title={`Remove ${person.label}`}
+                title={`Remove ${personLabel(person)}`}
                 onClose={() => setPeople(people.filter((item) => item.id !== person.id))}
               >
-                {person.label}
+                {personLabel(person)}
               </Tag>
             ))}
           </div>
@@ -139,6 +161,7 @@ export function InviteDialog({
           value={message}
           onChange={(change) => setMessage(change.target.value)}
         />
+        <InviteRecipients picked={picked} preview={preview} excluded={excluded} onExcludedChange={setExcluded} />
       </div>
     </Modal>
   );

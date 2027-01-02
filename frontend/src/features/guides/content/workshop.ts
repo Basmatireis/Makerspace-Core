@@ -75,7 +75,7 @@ const tour: GuideDefinition = {
     {
       id: 'machines',
       title: 'Machines',
-      body: "You're now on Machines. Each machine shows its availability, what it is doing now and when it last worked. Click a machine for its panel.",
+      body: "You're now on Machines. Each machine shows whether you can use it, what it is doing now and what has to be done on it. Click a machine for its details.",
       target: '[data-guide="workshop-machines-table"]',
       placement: 'top',
       highlight: 'element',
@@ -83,8 +83,8 @@ const tour: GuideDefinition = {
     },
     {
       id: 'machine-tabs',
-      title: 'Processes and printers',
-      body: 'Processes group machines by the kind of work. Printers holds the 3D printer connections and their notifications.',
+      title: 'Maintenance',
+      body: 'Maintenance lists what has to be done on the machines regularly and what is due next.',
       target: '[data-guide="workshop-machines-tabs"]',
       placement: 'bottom',
       requires: canReadMachines,
@@ -161,7 +161,7 @@ const logJob: GuideDefinition = {
     {
       id: 'recipient',
       title: 'Choose the recipient',
-      body: 'This is who the job is for and who pays for it. Choose Demo Robotics Club.',
+      body: 'This is who the job is for and who pays for it. Type "Demo" and choose Demo Robotics Club.',
       target: '#job-form-customer',
       placement: 'right',
       allowOnly: { field: '#job-form-customer', text: /Demo Robotics Club/ },
@@ -267,7 +267,7 @@ const claimRun: GuideDefinition = {
     {
       id: 'recipient',
       title: 'Choose the recipient',
-      body: 'Choose Demo Robotics Club, the organization the print was for. You are the operator by default.',
+      body: 'Type "Demo" and choose Demo Robotics Club, the organization the print was for. You are the operator by default.',
       target: '#claim-customer',
       placement: 'right',
       allowOnly: { field: '#claim-customer', text: /Demo Robotics Club/ },
@@ -354,7 +354,7 @@ const receiveStock: GuideDefinition = {
     {
       id: 'result',
       title: 'Stock is updated',
-      body: 'The quantity of the article went up. Open the article to see the delivery in its ledger.',
+      body: 'The quantity of the article went up. Select the article and open History to see the delivery.',
       target: '[data-guide="workshop-inventory-list"]',
       placement: 'top',
       highlight: 'element',

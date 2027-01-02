@@ -277,6 +277,8 @@ export const getSearchBillingPartiesUrl = (params?: SearchBillingPartiesParams,)
 }
 
 /**
+ * Matches names and e-mail addresses: a part of an address with `people.read.all`, otherwise only the whole one.
+ * A first or last name that is exactly the search comes first.
  * @summary Search minimal people and organizations usable as customers
  */
 export const searchBillingParties = async (params?: SearchBillingPartiesParams, options?: Parameters<typeof apiFetch>[1]): Promise<BillingPartyList> => {

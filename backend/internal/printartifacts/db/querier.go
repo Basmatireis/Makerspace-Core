@@ -40,6 +40,8 @@ type Querier interface {
 	InsertArtifact(ctx context.Context, arg InsertArtifactParams) (PrintArtifact, error)
 	InsertArtifactFilament(ctx context.Context, arg InsertArtifactFilamentParams) error
 	InsertArtifactPreview(ctx context.Context, arg InsertArtifactPreviewParams) (PrintArtifactPreview, error)
+	// Everything the group is priced by, because the job has no material yet: rates of articles and variants keep their own
+	// entry, so that a print is priced by the most specific one.
 	InsertPricingSnapshotRules(ctx context.Context, arg InsertPricingSnapshotRulesParams) error
 	InsertReportedUsageItem(ctx context.Context, arg InsertReportedUsageItemParams) (MachineRunReportedUsageItem, error)
 	ListArtifactFilaments(ctx context.Context, artifactID uuid.UUID) ([]PrintArtifactFilament, error)

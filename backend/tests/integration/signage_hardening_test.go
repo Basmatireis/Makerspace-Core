@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/httpapi"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/media"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
-	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
 )
 
 // countingBody is an endless body that records how much of it was consumed.
@@ -42,7 +42,7 @@ func TestUnauthenticatedRawUploadsAreRejectedWithoutReadingTheBody(t *testing.T)
 	}{
 		{
 			http.MethodPost,
-			"/api/v1/signage/assets",
+			"/api/v1/media",
 			map[string]string{"X-File-Name": "a.mp4", "X-File-Content-Type": "video/mp4"},
 		},
 		{
@@ -91,7 +91,7 @@ func TestSignageAssetUploadStillValidatesHeaders(t *testing.T) {
 	staff := e.allStaff()
 	image := signageJPEG(t, 64, 64)
 	send := func(headers ...string) *http.Response {
-		return e.doRaw(staff.client, staff.csrf, http.MethodPost, "/signage/assets", image, headers...)
+		return e.doRaw(staff.client, staff.csrf, http.MethodPost, "/media", image, headers...)
 	}
 	e.expectCode(
 		send("X-File-Name", "a.jpg", "X-File-Content-Type", "application/pdf"),
@@ -106,10 +106,10 @@ func TestSignageImageDimensionCaps(t *testing.T) {
 	f := newSignageFixture(t)
 	ctx := testContext(t)
 	for _, size := range [][2]int{{8193, 8}, {7000, 6000}} {
-		_, err := f.service.UploadAsset(
+		_, err := f.media.Upload(
 			ctx,
 			f.admin,
-			signage.UploadInput{
+			media.UploadInput{
 				Name:        "big.jpg",
 				ContentType: "image/jpeg",
 				Body:        bytes.NewReader(signageJPEG(t, size[0], size[1])),

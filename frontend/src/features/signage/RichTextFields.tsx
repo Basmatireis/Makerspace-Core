@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Accordion, AccordionItem, MultiSelect, OperationalTag, Select, SelectItem, TextArea } from '@carbon/react';
-import type { SignageAsset, SignageRichTextFormat } from '../../api/generated/models';
+import type { MediaItem, SignageRichTextFormat } from '../../api/generated/models';
 import { LIMITS, type RichTextWidget, formatOf, withRichText } from './widgets';
 
 const FORMAT_LABELS: Record<SignageRichTextFormat, string> = {
@@ -123,7 +123,7 @@ export function RichTextAdvanced({
 }: {
   id: string;
   widget: RichTextWidget;
-  assets: readonly SignageAsset[];
+  assets: readonly MediaItem[];
   onChange: (widget: RichTextWidget) => void;
 }) {
   const fonts = assets.filter((asset) => asset.kind === 'font');
@@ -141,7 +141,7 @@ export function RichTextAdvanced({
             helperText="Applies inside this zone only. var(--u) is 1 % of the design width."
             onChange={(css) => onChange(withRichText(widget, { css }))}
           />
-          <MultiSelect<SignageAsset>
+          <MultiSelect<MediaItem>
             id={`${id}-fonts`}
             key={fonts.map((font) => font.id).join(',')}
             titleText="Fonts used in CSS"
@@ -173,7 +173,7 @@ export function RichTextOptions({
 }: {
   id: string;
   widget: RichTextWidget;
-  assets: readonly SignageAsset[];
+  assets: readonly MediaItem[];
   onChange: (widget: RichTextWidget) => void;
 }) {
   return (

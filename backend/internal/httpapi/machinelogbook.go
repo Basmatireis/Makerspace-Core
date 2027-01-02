@@ -2,10 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/optional"
+	"github.com/oapi-codegen/nullable"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 func (s *Server) ListProcesses(
@@ -184,12 +187,26 @@ func (s *Server) UpdateMachine(
 		machinelogbook.MachineStatus(r.Body.Status),
 		nullableStringPointer(r.Body.ExternalIdentifier),
 		r.Body.AutomaticCollectionEnabled,
+		machinelogbook.MachineDetails{
+			SerialNumber:    machineChange(r.Body.SerialNumber, func(v string) string { return v }),
+			InventoryNumber: machineChange(r.Body.InventoryNumber, func(v string) string { return v }),
+			BoughtOn:        machineChange(r.Body.BoughtOn, func(v openapi_types.Date) time.Time { return v.Time }),
+			WarrantyUntil:   machineChange(r.Body.WarrantyUntil, func(v openapi_types.Date) time.Time { return v.Time }),
+		},
 		requestIDPointer(ctx),
 	)
 	if err != nil {
 		return nil, err
 	}
 	return openapi.UpdateMachine200JSONResponse(mlMachineDTO(item)), nil
+}
+
+func machineChange[T, V any](value nullable.Nullable[T], convert func(T) V) machinelogbook.Change[V] {
+	if !value.IsSpecified() || value.IsNull() {
+		return machinelogbook.Change[V]{Set: value.IsSpecified()}
+	}
+	converted := convert(value.MustGet())
+	return machinelogbook.Change[V]{Set: true, Value: &converted}
 }
 
 func (s *Server) DeleteMachine(

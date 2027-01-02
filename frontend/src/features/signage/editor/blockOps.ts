@@ -32,6 +32,7 @@ const DEFAULT_SIZES: Record<WidgetType, [number, number]> = {
   calendar: [760, 600],
   announcement: [1400, 360],
   poster: [1080, 1920],
+  workshop: [3840, 1080],
 };
 
 const MAX_NAME = LIMITS.blockName;
@@ -112,8 +113,8 @@ export function addBlock(
     };
   }
   if (!hasRoom(blocks)) return { blocks: [...blocks], id: null };
-  // A poster is a whole screen and goes up to the edges.
-  const { w, h } = fitSize(type, grid, type === 'poster' ? 0 : margin);
+  // A poster and a workshop screen are whole screens and go up to the edges.
+  const { w, h } = fitSize(type, grid, type === 'poster' || type === 'workshop' ? 0 : margin);
   const snap = (value: number) => Math.round(value / 8) * 8;
   const centreX = at ? at.x : grid.width / 2;
   const centreY = at ? at.y : grid.height / 2;

@@ -39,6 +39,8 @@ import {
   delayOptions,
   levels,
   placeholderChoices,
+  hasEmailAction,
+  reachesPeople,
   signageTones,
   tabletModes,
   toastSecondsOptions,
@@ -367,7 +369,7 @@ function DisplayTargets({
 }
 
 /**
- * Displays and groups choose the rules they show themselves (Signage › Displays), so the rule only lists them, as
+ * Displays and groups choose the rules they show themselves (Communication › Signage), so the rule only lists them, as
  * saved: removing the signage action in the editor shows here only after saving.
  */
 function ShownOn({ id, shownOn, links }: { id: string; shownOn?: NotificationRuleSignageShownOn; links: boolean }) {
@@ -375,7 +377,7 @@ function ShownOn({ id, shownOn, links }: { id: string; shownOn?: NotificationRul
     return (
       <p className="nc-note">
         Displays and display groups choose which rules they show. Once the rule is saved, signage managers can select it
-        under Signage › Displays.
+        under Communication › Signage.
       </p>
     );
   const targets = [
@@ -389,7 +391,7 @@ function ShownOn({ id, shownOn, links }: { id: string; shownOn?: NotificationRul
       </h4>
       {targets.length === 0 ? (
         <p className="nc-note">
-          No display shows this rule's notices yet. Signage managers choose them under Signage › Displays.
+          No display shows this rule's notices yet. Signage managers choose them under Communication › Signage.
         </p>
       ) : (
         <UnorderedList aria-labelledby={`${id}-shown-on`}>
@@ -468,7 +470,9 @@ export function ActionCard(props: Props) {
     onRemove,
   } = props;
   const Icon = channelIcons[action.channel] ?? Notification;
-  const people = action.channel === 'in_app' || action.channel === 'email';
+  const people = reachesPeople(action.channel);
+  // Its own e-mail replaces the one to people without push.
+  const mailsAnyway = hasEmailAction(definition);
   return (
     <Tile className="nc-action" aria-label={channelLabel(action.channel)}>
       <div className="nc-action__head">
@@ -527,6 +531,15 @@ export function ActionCard(props: Props) {
             options={action.inApp}
             acknowledgeStops={acknowledgeStops}
             onChange={(inApp) => onChange({ ...action, inApp })}
+          />
+        )}
+        {action.channel === 'push' && !mailsAnyway && (
+          <Checkbox
+            id={`${id}-push-email`}
+            labelText="E-mail to people without push"
+            helperText="Everybody turns push notifications on in their own profile, on their own phone or computer."
+            checked={Boolean(action.push?.emailWithoutDevice)}
+            onChange={(_event, { checked }) => onChange({ ...action, push: { emailWithoutDevice: checked } })}
           />
         )}
         {action.channel === 'signage' && (

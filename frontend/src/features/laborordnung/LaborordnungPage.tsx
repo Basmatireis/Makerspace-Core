@@ -25,7 +25,8 @@ import {
   publishLaborordnungVersion,
 } from '../../api/generated/laborordnung/laborordnung';
 import { apiFetch } from '../../api/http-client';
-import { SettingsLoading, SettingsPageLayout } from '../settings/SettingsPageLayout';
+import { SettingsPageLayout } from '../settings/SettingsPageLayout';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 import { formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
@@ -104,7 +105,7 @@ export function LaborordnungPage() {
       <Tile>
         <Stack gap={5}>
           <h2>Version history</h2>
-          {versions.isPending && <SettingsLoading label="Loading versions" />}
+          {versions.isPending && <LoadingSkeleton kind="table" label="Loading versions" />}
           {versions.isError && (
             <ErrorState message="Unable to load Lab Rules versions." onRetry={() => void versions.refetch()} />
           )}
@@ -123,7 +124,7 @@ export function LaborordnungPage() {
               ]}
             >
               {({ rows, headers, getTableProps, getHeaderProps, getRowProps }) => (
-                <TableContainer>
+                <TableContainer className="list-table">
                   <Table {...getTableProps()}>
                     <TableHead>
                       <TableRow>

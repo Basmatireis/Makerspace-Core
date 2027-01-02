@@ -331,26 +331,7 @@ func (s *Service) consumeUsages(
 		if !current.Active {
 			return apperror.Conflicting("material_inactive", "An inactive material cannot be consumed")
 		}
-		average := decimalFromNumeric(current.AverageUnitCost)
-		_, err = s.applyInventoryMutation(
-			ctx,
-			tx,
-			q,
-			p,
-			*item.MaterialID,
-			current.InventoryVersion,
-			inventoryMutation{
-				Kind:          InventoryMachineConsumption,
-				QuantityDelta: item.Quantity.Neg(),
-				UnitCost:      average,
-				ValueDelta:    item.Quantity.Mul(average).Neg(),
-				OccurredAt:    occurredAt,
-				UsageID:       &item.UsageID,
-				Spool:         item.Spool,
-			},
-			requestID,
-		)
-		if err != nil {
+		if err = s.bookRunConsumption(ctx, tx, q, p, item, occurredAt, requestID); err != nil {
 			return err
 		}
 	}

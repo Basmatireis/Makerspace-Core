@@ -3,6 +3,7 @@ import { RefLink } from '../../app/RefLink';
 import {
   Accordion,
   AccordionItem,
+  ActionableNotification,
   Button,
   Checkbox,
   InlineNotification,
@@ -28,7 +29,10 @@ import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
 import { useCurrentUser } from '../auth/auth';
 import { PermissionId } from '../auth/permissions';
+import { EndRunModal } from './dialogs/EndRunModal';
 import { DeleteJobModal, DeleteRunModal } from './dialogs/DeleteDialogs';
+import { CancelRunModal } from './dialogs/CancelRunModal';
+import { RunFormModal } from './dialogs/RunFormModal';
 import { UsageFormModal } from './dialogs/UsageFormModal';
 import { ClaimRunModal } from './jobs/ClaimRunModal';
 import { MediaCard } from './jobs/MediaCard';
@@ -40,11 +44,12 @@ import { RunFileUpload, UploadMismatchNotice } from './recording/RunFileUpload';
 import { ResolveReportedUsageModal } from './dialogs/ResolveReportedUsageModal';
 import { ApiError } from '../../api/http-client';
 import { saveError } from './dialogs/jobFormHelpers';
+import { runActions } from './jobDetail/jobDetailShared';
 import { artifactQuery, jobQuery, machineLogbookKeys, recordingQuery, runQuery } from './queries';
 import { ConsumptionNotice } from './recording/ConsumptionNotice';
 import { FactsBar } from './recording/FactsBar';
 import { internalStorageMessage, isCommandOpen, isOnInternalStorage } from './recording/recordingText';
-import { formatDateTime, formatDuration, formatQuantity, formatTime } from './shared/format';
+import { formatDateTime, formatQuantity, formatTime } from './shared/format';
 import { machineLogbookPaths } from './shared/paths';
 import { QueryBoundary } from './shared/QueryBoundary';
 import {
@@ -58,6 +63,7 @@ import {
   RunStateTag,
   runStateNow,
   runConsumptionText,
+  runtimeText,
   unresolvedReportedUsageItems,
 } from './shared/status';
 import { useNotify } from './shared/toasts';
@@ -91,7 +97,9 @@ export function RunDetailPage() {
     refetchInterval: (query) => (query.state.data?.commands.some(isCommandOpen) ? COMMAND_REFRESH_MS : false),
   });
   const navigate = useNavigate();
-  const [dialog, setDialog] = useState<'claim' | 'detach' | 'delete' | 'delete-job' | 'usage' | null>(null);
+  const [dialog, setDialog] = useState<
+    'claim' | 'detach' | 'delete' | 'delete-job' | 'edit' | 'usage' | 'cancel' | 'end' | null
+  >(null);
   const [uploaded, setUploaded] = useState<{ result: MachineRunArtifactUploadResult; fileName: string } | null>(null);
   const [resolutionLine, setResolutionLine] = useState<number | null>(null);
   const [resolutionSegment, setResolutionSegment] = useState<MachineRunReportedUsageItem | null>(null);
@@ -133,6 +141,8 @@ export function RunDetailPage() {
     run.usages.some((usage) => usage.staffCorrected) &&
     ((run.reportedUsageItems?.length ?? 0) > 0 || run.reportedUsage != null);
   const live = run !== undefined && isRunLive(run, now);
+  /** Still marked running, but it should be over and the printer no longer reports it. */
+  const silent = live && run.silent;
   // Mirrors the backend rule (job editors, or the job's operator or person customer); the backend decides.
   const canHideFromSignage =
     canEdit ||
@@ -173,6 +183,8 @@ export function RunDetailPage() {
   const onlyRun = job !== undefined && job.runs.filter((item) => item.state !== 'replaced').length === 1;
 
   const canEditUsage = canEdit && run?.state !== 'replaced';
+  // Editing and cancelling follow the same rules as in the job's run menu.
+  const offered = new Set(run ? runActions(run, now, canEdit, canDelete).map((item) => item.action) : []);
   const canDetach = !unassigned && canEdit && job !== undefined && run?.source === 'recorded';
   const canClaim = unassigned && (canCreate || canAttach);
 
@@ -180,6 +192,7 @@ export function RunDetailPage() {
     <>
       {(canEditUsage || canDetach || canDelete) && (
         <OverflowMenu aria-label="More run actions" iconDescription="More run actions" flipped>
+          {offered.has('edit') && <OverflowMenuItem itemText="Edit run" onClick={() => setDialog('edit')} />}
           {canEditUsage && <OverflowMenuItem itemText="Edit material usage" onClick={() => setDialog('usage')} />}
           {canEditUsage &&
             run.usages
@@ -191,6 +204,7 @@ export function RunDetailPage() {
                   onClick={() => setSwitchUsageId(usage.id)}
                 />
               ))}
+          {offered.has('cancel') && <OverflowMenuItem itemText="Cancel run" onClick={() => setDialog('cancel')} />}
           {canDetach && (
             <OverflowMenuItem
               itemText="Detach from job"
@@ -227,11 +241,7 @@ export function RunDetailPage() {
           </span>
         ) : undefined
       }
-      breadcrumbs={[
-        { label: 'Workshop', to: machineLogbookPaths.home() },
-        { label: 'Jobs', to: machineLogbookPaths.jobs() },
-        { label: title },
-      ]}
+      breadcrumbs={[{ label: 'Jobs', to: machineLogbookPaths.jobs() }]}
       actions={actions}
     >
       <QueryBoundary query={query} errorMessage="This run could not be loaded.">
@@ -260,7 +270,22 @@ export function RunDetailPage() {
                 }
               />
             )}
-            {unassigned && live && (
+            {silent && (
+              <ActionableNotification
+                role="status"
+                kind="warning"
+                inline
+                lowContrast
+                hideCloseButton
+                title="The printer no longer reports this run"
+                subtitle={`${end ? `It should have ended on ${formatDateTime(end)}. ` : ''}${
+                  canEdit ? 'If the print is over, end the run here.' : 'Staff who edit jobs can end it.'
+                }`}
+                actionButtonLabel={canEdit ? 'End run' : undefined}
+                onActionButtonClick={() => setDialog('end')}
+              />
+            )}
+            {unassigned && live && !silent && (
               <InlineNotification
                 kind="info"
                 lowContrast
@@ -302,7 +327,7 @@ export function RunDetailPage() {
                   label="Run progress"
                   value={progress}
                   max={100}
-                  helperText={`${progress} %${end ? ` · ends ~${formatTime(end)}` : ''}`}
+                  helperText={`${progress} %${end && !silent ? ` · ends ~${formatTime(end)}` : ''}`}
                 />
               </Tile>
             )}
@@ -343,9 +368,7 @@ export function RunDetailPage() {
                   metrics={[
                     {
                       label: 'Runtime',
-                      value: live
-                        ? `${formatDuration(run.durationSeconds)} so far`
-                        : formatDuration(run.durationSeconds),
+                      value: runtimeText([run], now),
                     },
                     {
                       label: 'Material',
@@ -588,6 +611,11 @@ export function RunDetailPage() {
       )}
       {job && canDeleteJob && <DeleteJobModal open={dialog === 'delete-job'} onClose={close} job={job} />}
 
+      {run && dialog === 'end' && !artifact.isLoading && (
+        <EndRunModal run={run} planned={plannedFilaments} onClose={close} />
+      )}
+      {run && dialog === 'edit' && <RunFormModal open onClose={close} mode="edit" run={run} />}
+      {run && dialog === 'cancel' && <CancelRunModal run={run} onClose={close} />}
       {run && canEdit && <UsageFormModal open={dialog === 'usage'} onClose={close} run={run} />}
       {run && resolutionSegment && (
         <ResolveReportedUsageModal open onClose={() => setResolutionSegment(null)} run={run} item={resolutionSegment} />

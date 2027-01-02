@@ -30,6 +30,18 @@ func (q *Queries) DeleteExcusal(ctx context.Context, arg DeleteExcusalParams) (i
 	return result.RowsAffected(), nil
 }
 
+const deleteRoomAccessEntry = `-- name: DeleteRoomAccessEntry :execrows
+DELETE FROM room_access_entries WHERE id = $1
+`
+
+func (q *Queries) DeleteRoomAccessEntry(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteRoomAccessEntry, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteStaffingRuleExceptions = `-- name: DeleteStaffingRuleExceptions :exec
 DELETE FROM staffing_rule_exceptions
 `
@@ -119,7 +131,7 @@ func (q *Queries) GetSemesterPeriod(ctx context.Context, id uuid.UUID) (GetSemes
 }
 
 const getStaffingRules = `-- name: GetStaffingRules :one
-SELECT singleton, supervisor_minimum, trainee_minimum, trainee_ready_after, warning_window_days, count_by, default_deadline, version, updated_by_account_id, updated_at FROM staffing_rules WHERE singleton = true
+SELECT singleton, supervisor_minimum, trainee_minimum, trainee_ready_after, warning_window_days, count_by, default_deadline, version, updated_by_account_id, updated_at, room_access_trainees, room_access_open_days, room_access_lab_rules, room_access_profile_photo FROM staffing_rules WHERE singleton = true
 `
 
 func (q *Queries) GetStaffingRules(ctx context.Context) (StaffingRule, error) {
@@ -136,12 +148,16 @@ func (q *Queries) GetStaffingRules(ctx context.Context) (StaffingRule, error) {
 		&i.Version,
 		&i.UpdatedByAccountID,
 		&i.UpdatedAt,
+		&i.RoomAccessTrainees,
+		&i.RoomAccessOpenDays,
+		&i.RoomAccessLabRules,
+		&i.RoomAccessProfilePhoto,
 	)
 	return i, err
 }
 
 const getStaffingRulesForUpdate = `-- name: GetStaffingRulesForUpdate :one
-SELECT singleton, supervisor_minimum, trainee_minimum, trainee_ready_after, warning_window_days, count_by, default_deadline, version, updated_by_account_id, updated_at FROM staffing_rules WHERE singleton = true FOR UPDATE
+SELECT singleton, supervisor_minimum, trainee_minimum, trainee_ready_after, warning_window_days, count_by, default_deadline, version, updated_by_account_id, updated_at, room_access_trainees, room_access_open_days, room_access_lab_rules, room_access_profile_photo FROM staffing_rules WHERE singleton = true FOR UPDATE
 `
 
 func (q *Queries) GetStaffingRulesForUpdate(ctx context.Context) (StaffingRule, error) {
@@ -158,8 +174,38 @@ func (q *Queries) GetStaffingRulesForUpdate(ctx context.Context) (StaffingRule, 
 		&i.Version,
 		&i.UpdatedByAccountID,
 		&i.UpdatedAt,
+		&i.RoomAccessTrainees,
+		&i.RoomAccessOpenDays,
+		&i.RoomAccessLabRules,
+		&i.RoomAccessProfilePhoto,
 	)
 	return i, err
+}
+
+const insertRoomAccessEntry = `-- name: InsertRoomAccessEntry :exec
+INSERT INTO room_access_entries (id, person_id, has_access, note, recorded_by_account_id, recorded_at)
+VALUES ($1, $2, $3, $4, $5,
+    clock_timestamp())
+`
+
+type InsertRoomAccessEntryParams struct {
+	ID                  uuid.UUID
+	PersonID            uuid.UUID
+	HasAccess           bool
+	Note                string
+	RecordedByAccountID *uuid.UUID
+}
+
+// clock_timestamp() instead of now(): a transaction that waited for the lock must sort after the one it waited for.
+func (q *Queries) InsertRoomAccessEntry(ctx context.Context, arg InsertRoomAccessEntryParams) error {
+	_, err := q.db.Exec(ctx, insertRoomAccessEntry,
+		arg.ID,
+		arg.PersonID,
+		arg.HasAccess,
+		arg.Note,
+		arg.RecordedByAccountID,
+	)
+	return err
 }
 
 const insertStaffingRuleException = `-- name: InsertStaffingRuleException :exec
@@ -174,6 +220,115 @@ type InsertStaffingRuleExceptionParams struct {
 func (q *Queries) InsertStaffingRuleException(ctx context.Context, arg InsertStaffingRuleExceptionParams) error {
 	_, err := q.db.Exec(ctx, insertStaffingRuleException, arg.RoleID, arg.Minimum)
 	return err
+}
+
+const listCountedDays = `-- name: ListCountedDays :many
+SELECT d.id AS open_day_id,
+    min(t.starts_at)::timestamptz AS starts_at,
+    (max(t.ends_at) <= $1::timestamptz)::boolean AS ended,
+    bool_or(r.kind = 'trainee')::boolean AS as_trainee
+FROM open_day_assignments a
+JOIN open_days d ON d.id = a.open_day_id AND d.status = 'scheduled' AND d.period_id = $2
+JOIN open_day_timeslots t ON t.id = a.timeslot_id
+JOIN open_day_staff_requirements r ON r.id = a.requirement_id
+WHERE a.person_id = $3
+GROUP BY d.id, CASE WHEN $4::text = 'open_day' THEN a.open_day_id ELSE a.timeslot_id END
+ORDER BY min(t.starts_at), d.id
+`
+
+type ListCountedDaysParams struct {
+	Now      time.Time
+	PeriodID uuid.UUID
+	PersonID uuid.UUID
+	CountBy  string
+}
+
+type ListCountedDaysRow struct {
+	OpenDayID uuid.UUID
+	StartsAt  time.Time
+	Ended     bool
+	AsTrainee bool
+}
+
+// What ListStaffingCounts counts for one person in one period, one row each in the order they start.
+func (q *Queries) ListCountedDays(ctx context.Context, arg ListCountedDaysParams) ([]ListCountedDaysRow, error) {
+	rows, err := q.db.Query(ctx, listCountedDays,
+		arg.Now,
+		arg.PeriodID,
+		arg.PersonID,
+		arg.CountBy,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCountedDaysRow{}
+	for rows.Next() {
+		var i ListCountedDaysRow
+		if err := rows.Scan(
+			&i.OpenDayID,
+			&i.StartsAt,
+			&i.Ended,
+			&i.AsTrainee,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEndedPeriods = `-- name: ListEndedPeriods :many
+SELECT id, name, status, starts_on, ends_on, sign_up_deadline
+FROM open_day_periods
+WHERE status <> 'draft' AND ends_on < $1::date
+ORDER BY ends_on DESC, id DESC
+LIMIT $2
+`
+
+type ListEndedPeriodsParams struct {
+	Before  pgtype.Date
+	MaxRows int32
+}
+
+type ListEndedPeriodsRow struct {
+	ID             uuid.UUID
+	Name           string
+	Status         string
+	StartsOn       pgtype.Date
+	EndsOn         pgtype.Date
+	SignUpDeadline pgtype.Date
+}
+
+// The latest ended semesters before a date, newest first; drafts never were a semester.
+func (q *Queries) ListEndedPeriods(ctx context.Context, arg ListEndedPeriodsParams) ([]ListEndedPeriodsRow, error) {
+	rows, err := q.db.Query(ctx, listEndedPeriods, arg.Before, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEndedPeriodsRow{}
+	for rows.Next() {
+		var i ListEndedPeriodsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Status,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.SignUpDeadline,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listExcusals = `-- name: ListExcusals :many
@@ -261,11 +416,52 @@ func (q *Queries) ListLastStaffed(ctx context.Context, arg ListLastStaffedParams
 	return items, nil
 }
 
+const listLatestRoomAccess = `-- name: ListLatestRoomAccess :many
+SELECT DISTINCT ON (person_id) person_id, id, has_access, recorded_at
+FROM room_access_entries
+WHERE $1::uuid[] IS NULL OR person_id = ANY($1::uuid[])
+ORDER BY person_id, recorded_at DESC, id DESC
+`
+
+type ListLatestRoomAccessRow struct {
+	PersonID   uuid.UUID
+	ID         uuid.UUID
+	HasAccess  bool
+	RecordedAt time.Time
+}
+
+// The state each person has right now: their latest entry. People without an entry are absent.
+func (q *Queries) ListLatestRoomAccess(ctx context.Context, personIds []uuid.UUID) ([]ListLatestRoomAccessRow, error) {
+	rows, err := q.db.Query(ctx, listLatestRoomAccess, personIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLatestRoomAccessRow{}
+	for rows.Next() {
+		var i ListLatestRoomAccessRow
+		if err := rows.Scan(
+			&i.PersonID,
+			&i.ID,
+			&i.HasAccess,
+			&i.RecordedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listNextAssignments = `-- name: ListNextAssignments :many
 SELECT DISTINCT ON (a.person_id) a.person_id, d.id AS open_day_id, t.starts_at, t.ends_at
 FROM open_day_assignments a
 JOIN open_days d ON d.id = a.open_day_id AND d.status = 'scheduled'
 JOIN open_day_timeslots t ON t.id = a.timeslot_id
+JOIN open_day_periods p ON p.id = d.period_id AND p.status <> 'draft'
 WHERE t.ends_at > $1
   AND ($2::uuid IS NULL OR a.person_id = $2)
 ORDER BY a.person_id, t.starts_at, d.id
@@ -283,7 +479,7 @@ type ListNextAssignmentsRow struct {
 	EndsAt    time.Time
 }
 
-// The next upcoming timeslot each person is assigned to, in any semester.
+// The next upcoming timeslot each person is assigned to, in any semester that is not a draft.
 func (q *Queries) ListNextAssignments(ctx context.Context, arg ListNextAssignmentsParams) ([]ListNextAssignmentsRow, error) {
 	rows, err := q.db.Query(ctx, listNextAssignments, arg.Now, arg.OnlyPersonID)
 	if err != nil {
@@ -340,6 +536,79 @@ func (q *Queries) ListPersonExceptions(ctx context.Context, onlyPersonID *uuid.U
 			&i.RoleID,
 			&i.RoleName,
 			&i.Minimum,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRoomAccessEntryPeople = `-- name: ListRoomAccessEntryPeople :many
+SELECT id, person_id FROM room_access_entries WHERE id = ANY($1::uuid[])
+`
+
+type ListRoomAccessEntryPeopleRow struct {
+	ID       uuid.UUID
+	PersonID uuid.UUID
+}
+
+func (q *Queries) ListRoomAccessEntryPeople(ctx context.Context, ids []uuid.UUID) ([]ListRoomAccessEntryPeopleRow, error) {
+	rows, err := q.db.Query(ctx, listRoomAccessEntryPeople, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRoomAccessEntryPeopleRow{}
+	for rows.Next() {
+		var i ListRoomAccessEntryPeopleRow
+		if err := rows.Scan(&i.ID, &i.PersonID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRoomAccessHistory = `-- name: ListRoomAccessHistory :many
+SELECT e.id, e.has_access, e.note, e.recorded_at,
+    btrim(COALESCE(p.first_name || ' ' || p.last_name, ''))::text AS recorded_by
+FROM room_access_entries e
+LEFT JOIN accounts a ON a.id = e.recorded_by_account_id
+LEFT JOIN people p ON p.id = a.person_id
+WHERE e.person_id = $1
+ORDER BY e.recorded_at DESC, e.id DESC
+`
+
+type ListRoomAccessHistoryRow struct {
+	ID         uuid.UUID
+	HasAccess  bool
+	Note       string
+	RecordedAt time.Time
+	RecordedBy string
+}
+
+func (q *Queries) ListRoomAccessHistory(ctx context.Context, personID uuid.UUID) ([]ListRoomAccessHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listRoomAccessHistory, personID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRoomAccessHistoryRow{}
+	for rows.Next() {
+		var i ListRoomAccessHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.HasAccess,
+			&i.Note,
+			&i.RecordedAt,
+			&i.RecordedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -497,6 +766,31 @@ func (q *Queries) ListStaffingRuleExceptions(ctx context.Context) ([]ListStaffin
 	return items, nil
 }
 
+const lockPeopleForRoomAccess = `-- name: LockPeopleForRoomAccess :many
+SELECT id FROM people WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE
+`
+
+// Serializes changes of the same people's room access, so the latest entry cannot change while one is written.
+func (q *Queries) LockPeopleForRoomAccess(ctx context.Context, personIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockPeopleForRoomAccess, personIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateStaffingRules = `-- name: UpdateStaffingRules :one
 UPDATE staffing_rules SET
     supervisor_minimum = $1,
@@ -505,22 +799,30 @@ UPDATE staffing_rules SET
     warning_window_days = $4,
     count_by = $5,
     default_deadline = $6,
+    room_access_trainees = $7,
+    room_access_open_days = $8,
+    room_access_lab_rules = $9,
+    room_access_profile_photo = $10,
     version = version + 1,
-    updated_by_account_id = $7,
+    updated_by_account_id = $11,
     updated_at = now()
-WHERE singleton = true AND version = $8
-RETURNING singleton, supervisor_minimum, trainee_minimum, trainee_ready_after, warning_window_days, count_by, default_deadline, version, updated_by_account_id, updated_at
+WHERE singleton = true AND version = $12
+RETURNING singleton, supervisor_minimum, trainee_minimum, trainee_ready_after, warning_window_days, count_by, default_deadline, version, updated_by_account_id, updated_at, room_access_trainees, room_access_open_days, room_access_lab_rules, room_access_profile_photo
 `
 
 type UpdateStaffingRulesParams struct {
-	SupervisorMinimum  int32
-	TraineeMinimum     int32
-	TraineeReadyAfter  int32
-	WarningWindowDays  int32
-	CountBy            string
-	DefaultDeadline    string
-	UpdatedByAccountID *uuid.UUID
-	ExpectedVersion    int64
+	SupervisorMinimum      int32
+	TraineeMinimum         int32
+	TraineeReadyAfter      int32
+	WarningWindowDays      int32
+	CountBy                string
+	DefaultDeadline        string
+	RoomAccessTrainees     bool
+	RoomAccessOpenDays     bool
+	RoomAccessLabRules     bool
+	RoomAccessProfilePhoto bool
+	UpdatedByAccountID     *uuid.UUID
+	ExpectedVersion        int64
 }
 
 func (q *Queries) UpdateStaffingRules(ctx context.Context, arg UpdateStaffingRulesParams) (StaffingRule, error) {
@@ -531,6 +833,10 @@ func (q *Queries) UpdateStaffingRules(ctx context.Context, arg UpdateStaffingRul
 		arg.WarningWindowDays,
 		arg.CountBy,
 		arg.DefaultDeadline,
+		arg.RoomAccessTrainees,
+		arg.RoomAccessOpenDays,
+		arg.RoomAccessLabRules,
+		arg.RoomAccessProfilePhoto,
 		arg.UpdatedByAccountID,
 		arg.ExpectedVersion,
 	)
@@ -546,6 +852,10 @@ func (q *Queries) UpdateStaffingRules(ctx context.Context, arg UpdateStaffingRul
 		&i.Version,
 		&i.UpdatedByAccountID,
 		&i.UpdatedAt,
+		&i.RoomAccessTrainees,
+		&i.RoomAccessOpenDays,
+		&i.RoomAccessLabRules,
+		&i.RoomAccessProfilePhoto,
 	)
 	return i, err
 }

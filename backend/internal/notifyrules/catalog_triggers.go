@@ -134,10 +134,10 @@ var activityTriggers = []Trigger{
 		Key: "notification_settings_changed", Area: "People", Label: "Someone's notification settings change",
 		Help: "Fires once per save that changes a person's channel choices or their " +
 			"consents, whether they saved it themselves or staff did. Consents given while enrolling at the kiosk stay " +
-			"quiet. {changes} lists one line per change, labels only. Only in-app and e-mail actions are possible. " +
+			"quiet. {changes} lists one line per change, labels only. Only in-app, push and e-mail actions are possible. " +
 			"Besides the person themselves, only people allowed to see everyone's notification settings are told.",
 		Subject: SubjectLab, Permission: authorization.NotificationSettingsReadAll,
-		Channels:                 []Channel{ChannelInApp, ChannelEmail},
+		Channels:                 []Channel{ChannelInApp, ChannelEmail, ChannelPush},
 		RecipientsNeedPermission: true,
 		Fields: []Field{
 			{Key: "bySelf", Label: "Changed by the person themselves", Type: FieldBool},
@@ -185,10 +185,25 @@ var activityTriggers = []Trigger{
 		},
 	},
 	{
+		Key: "privacy_request_due", Area: "Security", Label: "The answer to a privacy request is due",
+		Help: "Fires once for each open request, seven days before the deadline, or right away when less time is left. " +
+			"It never says who asked.",
+		Subject: SubjectLab, Permission: authorization.PrivacyRequestsManage,
+		Fields: []Field{
+			{Key: "type", Label: "Request", Type: FieldEnum, Options: options("access", "Access", "erasure", "Deletion")},
+		},
+		Recipients: triggerSubjects("managers", "Everyone who handles privacy requests"),
+		Placeholders: []Placeholder{
+			{"type", "\"access\" or \"deletion\"", "deletion"},
+			{"due", "Date the answer is due", "Sat 6 Feb"},
+			{"remaining", "Time left (\"today\" and \"overdue\" at the end)", "7 days"},
+		},
+	},
+	{
 		Key: "open_day_signup", Area: "Open Days", Label: "Someone signs up for an open day",
 		Help: "Fires when a person gets a supervisor or trainee place on an open day, by signing up or because somebody " +
 			"assigned them.",
-		Subject: SubjectLab, Permission: authorization.OpenDaysRead,
+		Subject: SubjectLab, Permission: authorization.OpenDaysRead, SelfStaffs: true,
 		Fields: []Field{
 			{Key: "placeType", Label: "Place", Type: FieldEnum, Options: options("supervisor", "Supervisor place", "trainee", "Trainee place")},
 			{Key: "daysUntil", Label: "Days until the open day", Type: FieldNumber, Unit: "days"},
@@ -212,7 +227,7 @@ var activityTriggers = []Trigger{
 		Help: "Fires once for each person an organizer invites to attend an event or one of its programme items, by name " +
 			"or through a role they hold when the invitation is sent. People who join a role later are not invited. The " +
 			"invited person is the recipient.",
-		Subject: SubjectSelf, Permission: authorization.EventsRead,
+		Subject: SubjectSelf, Permission: authorization.EventsRead, SelfNeedsPermission: true,
 		Fields: []Field{
 			{Key: "daysUntil", Label: "Days until the event", Type: FieldNumber, Unit: "days"},
 			{Key: "byRole", Label: "Invited through a role", Type: FieldBool},

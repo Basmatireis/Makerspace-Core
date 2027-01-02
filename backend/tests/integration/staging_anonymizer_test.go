@@ -117,6 +117,12 @@ func seedStagingPersonalData(t *testing.T, pool *pgxpool.Pool) (master, plain, o
 			'canary_secret_part.gcode.3mf')`, ids.New(), machineID, jobID)
 	exec(`UPDATE machine_runs SET file_name = 'Zebracanary_secret_part.gcode.3mf' WHERE job_id = $1`, jobID)
 
+	// A print that was running on production when the copy was made.
+	exec(`INSERT INTO machine_runs (id, display_id, machine_id, source, state, first_observed_at, last_observed_at,
+			started_at, history_complete)
+		VALUES ($1, 'R-2030-900002', $2, 'recorded', 'running', now() - interval '2 hours', now() - interval '1 hour',
+			now() - interval '2 hours', true)`, ids.New(), machineID)
+
 	// Inventory note on a spool and on its material.
 	typeID, materialID := ids.New(), ids.New()
 	exec(`INSERT INTO material_types (id, name, unit, kind, code, machine_use)
@@ -207,6 +213,8 @@ func TestStagingAnonymizerLeavesNoPersonalData(t *testing.T) {
 	}
 	assertCount(t, pool, `SELECT count(*) FROM audit_events`, 1)
 	assertCount(t, pool, `SELECT count(*) FROM audit_events WHERE action = 'system.anonymized_for_staging'`, 1)
+	assertCount(t, pool, `SELECT count(*) FROM machine_runs WHERE state = 'running'`, 0)
+	assertCount(t, pool, `SELECT count(*) FROM machine_runs WHERE state = 'unknown' AND ended_at = last_observed_at`, 1)
 	assertCount(t, pool, `SELECT count(*) FROM auth_identities WHERE kind <> 'password'`, 0)
 
 	assertCount(t, pool, `SELECT count(*) FROM people WHERE email IS NULL OR email NOT LIKE '%@example.invalid'`, 0)

@@ -16,13 +16,15 @@ SELECT * FROM notification_categories WHERE id = sqlc.arg(id) FOR UPDATE;
 SELECT count(*) FROM notification_categories;
 
 -- name: InsertCategory :exec
-INSERT INTO notification_categories (id, name, description, basis, position)
-VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(description), sqlc.arg(basis), sqlc.arg(position));
+INSERT INTO notification_categories (id, name, description, name_de, description_de, basis, position)
+VALUES (sqlc.arg(id), sqlc.arg(name), sqlc.arg(description), sqlc.arg(name_de), sqlc.arg(description_de),
+        sqlc.arg(basis), sqlc.arg(position));
 
 -- name: UpdateCategory :execrows
 -- Asking again bumps the text version: answers to an older text stop counting.
 UPDATE notification_categories
-SET name = sqlc.arg(name), description = sqlc.arg(description), position = sqlc.arg(position),
+SET name = sqlc.arg(name), description = sqlc.arg(description), name_de = sqlc.arg(name_de),
+    description_de = sqlc.arg(description_de), position = sqlc.arg(position),
     text_version = text_version + sqlc.arg(version_bump)::int,
     text_changed_at = CASE WHEN sqlc.arg(version_bump)::int > 0 THEN now() ELSE text_changed_at END,
     version = version + 1, updated_at = now()
@@ -120,9 +122,11 @@ ORDER BY lower(r.name), r.id;
 SELECT * FROM notification_rule_preferences WHERE account_id = sqlc.arg(account_id);
 
 -- name: UpsertPreference :exec
-INSERT INTO notification_rule_preferences (account_id, rule_id, in_app, email, updated_at)
-VALUES (sqlc.arg(account_id), sqlc.arg(rule_id), sqlc.arg(in_app), sqlc.arg(email), sqlc.arg(now))
+-- A choice that says nothing about push (the website's) leaves the stored one.
+INSERT INTO notification_rule_preferences (account_id, rule_id, in_app, email, push, updated_at)
+VALUES (sqlc.arg(account_id), sqlc.arg(rule_id), sqlc.arg(in_app), sqlc.arg(email), sqlc.narg(push), sqlc.arg(now))
 ON CONFLICT (account_id, rule_id) DO UPDATE SET in_app = EXCLUDED.in_app, email = EXCLUDED.email,
+    push = COALESCE(EXCLUDED.push, notification_rule_preferences.push),
     updated_at = EXCLUDED.updated_at;
 
 -- name: GetNotificationSettingsTarget :one
@@ -239,7 +243,7 @@ WHERE category_id = sqlc.arg(category_id) AND granted AND text_version = sqlc.ar
   AND person_id = ANY(sqlc.arg(person_ids)::text[]::uuid[]);
 
 -- name: ListPreferencesOfRule :many
-SELECT account_id, in_app, email FROM notification_rule_preferences
+SELECT account_id, in_app, email, push FROM notification_rule_preferences
 WHERE rule_id = sqlc.arg(rule_id) AND account_id = ANY(sqlc.arg(account_ids)::text[]::uuid[]);
 
 -- name: AccountHasPermission :one
@@ -302,8 +306,9 @@ SELECT sqlc.arg(notification_id)::uuid, account_id FROM unnest(sqlc.arg(account_
 ON CONFLICT DO NOTHING;
 
 -- name: InsertRuleMail :exec
-INSERT INTO notification_mail_outbox (id, kind, person_id, organization_id, subject, body, link, firing_id)
-VALUES (sqlc.arg(id), 'rule', sqlc.narg(person_id), sqlc.narg(organization_id), sqlc.arg(subject), sqlc.arg(body), sqlc.narg(link), sqlc.arg(firing_id));
+INSERT INTO notification_mail_outbox (id, kind, person_id, organization_id, subject, body, link, details, firing_id)
+VALUES (sqlc.arg(id), 'rule', sqlc.narg(person_id), sqlc.narg(organization_id), sqlc.arg(subject), sqlc.arg(body),
+        sqlc.narg(link), sqlc.narg(details)::text::jsonb, sqlc.arg(firing_id));
 
 -- name: ListMembershipsOfPeople :many
 SELECT DISTINCT ON (pr.person_id) pr.person_id, r.system_key::text AS membership
@@ -859,7 +864,7 @@ WHERE pay.id = sqlc.arg(id);
 
 -- name: GetCashCountEventFacts :one
 SELECT c.reference, c.counted_amount::float8 AS counted, c.expected_amount::float8 AS expected,
-       c.difference::float8 AS difference, c.recorded_by_person_id
+       c.difference::float8 AS difference, c.recorded_by_person_id, c.counted_at, c.reason, c.note
 FROM cash_counts c
 WHERE c.id = sqlc.arg(id);
 
@@ -1067,3 +1072,78 @@ WITH ended AS (
 )
 UPDATE notification_firing_recipients r SET status = 'skipped_offline'
 FROM ended WHERE r.id = ended.log_id AND r.status = 'waiting';
+
+-- name: ListPushSubscriptionsOfPeople :many
+-- The browsers that show push notifications of the people's enabled accounts.
+SELECT a.person_id, s.id FROM push_subscriptions s JOIN accounts a ON a.id = s.account_id
+WHERE a.status = 'enabled' AND a.person_id = ANY(sqlc.arg(person_ids)::text[]::uuid[])
+ORDER BY a.person_id, s.id;
+
+-- name: InsertRulePush :exec
+INSERT INTO push_outbox (id, subscription_id, firing_id, title, body, link, next_attempt_at, created_at)
+VALUES (sqlc.arg(id), sqlc.arg(subscription_id), sqlc.arg(firing_id), sqlc.arg(title), sqlc.arg(body), sqlc.narg(link),
+    sqlc.arg(now), sqlc.arg(now));
+
+-- What the mails about open days show.
+
+-- name: GetOpenDayMailFacts :one
+SELECT starts_at, ends_at, status FROM open_days WHERE id = sqlc.arg(id);
+
+-- name: ListOpenDaySlotPlaces :many
+-- The timeslots of an open day with their free supervisor places.
+SELECT t.id, t.starts_at, t.ends_at,
+       COALESCE((SELECT sum(GREATEST(0, r.required_count
+                - (SELECT count(*) FROM open_day_assignments a WHERE a.requirement_id = r.id)))
+        FROM open_day_staff_requirements r WHERE r.timeslot_id = t.id AND r.kind = 'supervisor'), 0)::int AS free
+FROM open_day_timeslots t
+WHERE t.open_day_id = sqlc.arg(open_day_id)
+ORDER BY t.starts_at, t.position;
+
+-- name: ListOpenDaySlotPeople :many
+-- Who holds a place in the timeslots of an open day, supervisors first.
+SELECT a.timeslot_id, a.person_id, r.kind, p.first_name, p.last_name
+FROM open_day_assignments a
+JOIN open_day_staff_requirements r ON r.id = a.requirement_id
+JOIN people p ON p.id = a.person_id
+WHERE a.open_day_id = sqlc.arg(open_day_id)
+ORDER BY r.kind, a.created_at, a.id;
+
+-- name: ListNextDuties :many
+-- The next timeslot of each person that has not started.
+SELECT DISTINCT ON (a.person_id) a.person_id, t.starts_at, t.ends_at
+FROM open_day_assignments a
+JOIN open_days d ON d.id = a.open_day_id AND d.status = 'scheduled'
+JOIN open_day_timeslots t ON t.id = a.timeslot_id
+WHERE a.person_id = ANY(sqlc.arg(person_ids)::text[]::uuid[]) AND t.starts_at > sqlc.arg(now)
+ORDER BY a.person_id, t.starts_at;
+
+-- name: GetPeriodScheduleFacts :one
+SELECT count(*)::int AS days, min(starts_at)::timestamptz AS first_starts_at
+FROM open_days WHERE period_id = sqlc.arg(period_id) AND status = 'scheduled' HAVING count(*) > 0;
+
+-- name: HasEnabledRuleFor :one
+SELECT EXISTS (
+    SELECT 1 FROM notification_rules WHERE enabled AND trigger_type = 'event' AND trigger_event = sqlc.arg(trigger_event)
+)::boolean;
+
+-- name: ClaimDueSubjectRequest :one
+-- Takes an open data request whose answer is due before the horizon and that nobody was reminded of yet.
+UPDATE privacy_subject_requests SET due_reminder_at = sqlc.arg(now)
+WHERE id = (
+    SELECT x.id FROM privacy_subject_requests x
+    WHERE x.due_reminder_at IS NULL AND x.due_at <= sqlc.arg(horizon)
+      AND x.status NOT IN ('completed', 'partially_completed', 'rejected')
+    ORDER BY x.due_at, x.id LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+RETURNING id, kind, status, reference, channel, received_at, due_at, created_by_account_id;
+
+-- name: ListPeopleHoldingPermission :many
+-- Everyone with an enabled account that holds the permission through a role (master holds all).
+SELECT DISTINCT a.person_id
+FROM accounts a
+JOIN person_roles pr ON pr.person_id = a.person_id
+JOIN roles r ON r.id = pr.role_id
+WHERE a.status = 'enabled'
+  AND (r.system_key = 'master' OR EXISTS (
+      SELECT 1 FROM role_permission_grants g WHERE g.role_id = r.id AND g.permission_id = sqlc.arg(permission_id)::text))
+ORDER BY a.person_id;

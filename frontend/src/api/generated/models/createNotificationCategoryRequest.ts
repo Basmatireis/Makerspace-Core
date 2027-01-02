@@ -28,6 +28,16 @@ export interface CreateNotificationCategoryRequest {
   /** @maxLength 600 */
   description?: string;
   /**
+     * German name for the website.
+     * @maxLength 80
+     */
+  nameDe?: string;
+  /**
+     * German description for the website.
+     * @maxLength 600
+     */
+  descriptionDe?: string;
+  /**
      * One of required, consent.
      * @maxLength 40
      */

@@ -21,6 +21,7 @@
 import type { Money } from './money';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
+import type { WorkingGroupForm } from './workingGroupForm';
 import type { WorkingGroupLinkedTask } from './workingGroupLinkedTask';
 import type { WorkingGroupPerson } from './workingGroupPerson';
 import type { WorkingGroupPurchaseHow } from './workingGroupPurchaseHow';
@@ -28,12 +29,15 @@ import type { WorkingGroupPurchaseStatus } from './workingGroupPurchaseStatus';
 
 export interface WorkingGroupPurchase {
   id: UUIDv7;
-  groupId: UUIDv7;
+  /** The group it belongs to; empty in a project without a group. The project decides whose budget pays. */
+  groupId?: UUIDv7 | null;
+  /** Empty without a group. */
   groupName: string;
   periodId: UUIDv7;
   periodName: string;
   periodClosed: boolean;
   projectId?: UUIDv7 | null;
+  projectTitle?: string;
   projectItemId?: UUIDv7 | null;
   /**
      * @minLength 1
@@ -46,18 +50,24 @@ export interface WorkingGroupPurchase {
   quantity: number;
   unitPrice: Money;
   estimatedTotal: Money;
-  /** The amount of the receipt; present from `bought` on. */
+  /** The share of the invoice; present once an invoice was handed in. */
   actualTotal?: Money;
   how: WorkingGroupPurchaseHow;
   status: WorkingGroupPurchaseStatus;
-  /** @maxLength 200 */
+  /**
+     * Why it was declined or sent back.
+     * @maxLength 500
+     */
   declineReason?: string;
   /** Absent when the requester's person record was deleted. */
   requester?: WorkingGroupPerson;
-  /** The estimated total reaches the project threshold: the purchase can only be declined or deleted. */
+  /** The estimated total reaches the project threshold: the purchase has to become part of a project before it can be approved. */
   needsProject: boolean;
   hasAttachment: boolean;
+  /** There is a file of the invoice. */
   hasReceipt: boolean;
+  /** The form for HTU its invoice is on. */
+  form?: WorkingGroupForm | null;
   orderId?: UUIDv7;
   createdAt: string;
   approvedAt?: string;
@@ -72,6 +82,7 @@ export interface WorkingGroupPurchase {
   canMarkArrived: boolean;
   canMarkRefunded: boolean;
   canDelete: boolean;
+  canEdit: boolean;
   version: Version;
   /** Tickets and to-dos linked to it; only for people inside the group (empty otherwise). */
   linkedTasks?: WorkingGroupLinkedTask[];

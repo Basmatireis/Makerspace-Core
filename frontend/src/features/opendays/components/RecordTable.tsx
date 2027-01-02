@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import {
   Table,
   TableBody,
@@ -25,6 +25,8 @@ export type RecordColumn<T> = {
 type RecordTableProps<T> = {
   label: string;
   rows: T[];
+  /** More rows of the same table, set apart by a grey band with a heading. Left out while it has no rows. */
+  section?: { heading: string; note?: string; rows: T[] };
   columns: RecordColumn<T>[];
   getId: (row: T) => string;
   selectedId: string | null;
@@ -38,6 +40,7 @@ type RecordTableProps<T> = {
 export function RecordTable<T>({
   label,
   rows,
+  section,
   columns,
   getId,
   selectedId,
@@ -46,8 +49,9 @@ export function RecordTable<T>({
   toolbar,
   empty,
 }: RecordTableProps<T>) {
+  const parts = [{ rows }, ...(section?.rows.length ? [section] : [])];
   return (
-    <TableContainer className="od-record-table">
+    <TableContainer className="od-record-table list-table">
       <TableToolbar aria-label={`${label} toolbar`}>
         <TableToolbarContent>
           <TableToolbarSearch
@@ -71,27 +75,46 @@ export function RecordTable<T>({
           </TableRow>
         </TableHead>
         <TableBody>
-          {rows.map((row) => {
-            const id = getId(row);
-            return (
-              <TableRow key={id} isSelected={id === selectedId} onClick={() => onSelect(id)}>
-                {columns.map((column) => (
-                  <TableCell key={column.key} className={column.className}>
-                    {column.primary ? (
-                      <button type="button" className="od-row-button" aria-pressed={id === selectedId}>
-                        {column.render(row)}
-                      </button>
-                    ) : (
-                      column.render(row)
-                    )}
+          {parts.map((part) => (
+            <Fragment key={'heading' in part ? part.heading : ''}>
+              {'heading' in part && (
+                <TableRow className="mj-group-row">
+                  <TableCell colSpan={columns.length}>
+                    <strong>{part.heading}</strong>
+                    {part.note && <span className="od-section-note">{part.note}</span>}
                   </TableCell>
-                ))}
-              </TableRow>
-            );
-          })}
+                </TableRow>
+              )}
+              {part.rows.map((row) => {
+                const id = getId(row);
+                return (
+                  <TableRow key={id} isSelected={id === selectedId} onClick={() => onSelect(id)}>
+                    {columns.map((column) => (
+                      <TableCell
+                        key={column.key}
+                        className={
+                          [column.primary && 'list-name', column.className].filter(Boolean).join(' ') || undefined
+                        }
+                      >
+                        {column.primary ? (
+                          <button type="button" className="od-row-button" aria-pressed={id === selectedId}>
+                            {column.render(row)}
+                          </button>
+                        ) : (
+                          column.render(row)
+                        )}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                );
+              })}
+            </Fragment>
+          ))}
         </TableBody>
       </Table>
-      {rows.length === 0 && <EmptyState title={empty.title} description={empty.description} />}
+      {parts.every((part) => part.rows.length === 0) && (
+        <EmptyState title={empty.title} description={empty.description} />
+      )}
     </TableContainer>
   );
 }

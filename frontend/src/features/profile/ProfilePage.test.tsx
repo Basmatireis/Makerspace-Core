@@ -34,20 +34,15 @@ describe('Profile page', () => {
     const user = userEvent.setup();
     renderRoute(<App />, '/profile');
 
-    const personalInformationCard = (await screen.findByRole('heading', { name: 'Personal information' })).closest(
-      '.person-detail-card',
-    ) as HTMLElement;
-    await user.click(within(personalInformationCard).getByRole('button', { name: 'Edit' }));
-    const firstName = screen.getByLabelText('First name');
+    const firstName = await screen.findByLabelText('First name');
     await user.clear(firstName);
     await user.type(firstName, 'Augusta');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(submitted).toEqual({ expectedVersion: 1, firstName: 'Augusta' }));
-    expect(await screen.findByRole('cell', { name: 'Augusta' })).toBeInTheDocument();
-    expect(screen.getByText('Matriculation number')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Account access' })).toBeInTheDocument();
-    expect(screen.queryByText('Login email')).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Augusta Lovelace' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Matriculation number')).toBeInTheDocument();
+    expect(screen.getByLabelText('First name')).toHaveValue('Augusta');
   });
 
   it('does not render the sensitive matriculation field without read permission', async () => {
@@ -57,12 +52,18 @@ describe('Profile page', () => {
 
     renderRoute(<App />, '/profile');
 
-    expect(await screen.findByRole('heading', { name: 'Profile' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Your details' })).toBeInTheDocument();
     expect(screen.queryByText('Matriculation number')).not.toBeInTheDocument();
     expect(screen.queryByText('SECRET-42')).not.toBeInTheDocument();
   });
 
-  it('uses the same profile-picture card action as the People detail page', async () => {
+  it('opens sign-in and security after coming back from the sign-in provider', async () => {
+    server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture())));
+    renderRoute(<App />, '/profile?oidc=linked');
+    expect(await screen.findByRole('tab', { name: 'Sign-in & security', selected: true })).toBeInTheDocument();
+  });
+
+  it('changes the picture at the picture', async () => {
     let currentUser = currentUserFixture([
       PermissionId.peopleprofile_imageupdateself,
       PermissionId.peopleprofile_imageremoveself,
@@ -84,11 +85,7 @@ describe('Profile page', () => {
     const user = userEvent.setup();
     renderRoute(<App />, '/profile');
 
-    const profilePictureCard = (await screen.findByRole('heading', { name: 'Profile picture' })).closest(
-      '.person-detail-card',
-    ) as HTMLElement;
-    await user.click(within(profilePictureCard).getByRole('button', { name: 'Edit' }));
-
+    await user.click(await screen.findByRole('button', { name: 'Change picture' }));
     const dialog = screen.getByRole('dialog', { name: 'Edit profile picture' });
     expect(dialog).toBeInTheDocument();
     expect(screen.queryByText('Drag an image here or click to upload')).not.toBeInTheDocument();
@@ -100,7 +97,7 @@ describe('Profile page', () => {
     await waitFor(() => expect(removed).toBe(true));
   });
 
-  it('shows an active account without login methods as a valid separate state', async () => {
+  it('says when no way to sign in is set up', async () => {
     const currentUser = currentUserFixture();
     currentUser.account.authIdentities = [];
     currentUser.account.loginEmail = null;
@@ -108,22 +105,22 @@ describe('Profile page', () => {
     currentUser.person.account = currentUser.account;
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUser)));
 
-    renderRoute(<App />, '/profile');
+    renderRoute(<App />, '/profile?tab=security');
 
-    expect((await screen.findAllByText('Active')).length).toBeGreaterThan(0);
-    expect(screen.getByText('No login methods')).toBeInTheDocument();
+    expect(await screen.findByText('No way to sign in is set up')).toBeInTheDocument();
   });
 
   it('allows the only password method to be removed', async () => {
     const currentUser = currentUserFixture([PermissionId.accountspasswordremoveself]);
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUser)));
 
-    renderRoute(<App />, '/profile');
+    renderRoute(<App />, '/profile?tab=security');
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Actions for Local password' }));
-    await user.click(await screen.findByText('Remove password method'));
-    expect(screen.getByRole('dialog', { name: 'Remove password method' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'More for the password' }));
+    const entries = await screen.findAllByText('Remove password');
+    await user.click(entries.find((entry) => entry.closest('.cds--overflow-menu-options'))!);
+    expect(screen.getByRole('dialog', { name: 'Remove password' })).toBeInTheDocument();
   });
 });
 
@@ -138,10 +135,10 @@ describe('Profile email code sign-in', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    renderRoute(<App />, '/profile');
+    renderRoute(<App />, '/profile?tab=security');
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Turn on' }));
+    await user.click(await screen.findByRole('switch', { name: 'Code by email' }));
     await waitFor(() => expect(enabled).toBe(true));
   });
 
@@ -153,19 +150,19 @@ describe('Profile email code sign-in', () => {
         HttpResponse.json({ code: 'fresh_authentication_required', message: 'Sign in again' }, { status: 403 }),
       ),
     );
-    renderRoute(<App />, '/profile');
+    renderRoute(<App />, '/profile?tab=security');
 
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Turn on' }));
+    await user.click(await screen.findByRole('switch', { name: 'Code by email' }));
     expect(await screen.findByText(/Sign in again with your password/)).toBeInTheDocument();
   });
 
   it('shows no switch without the self permission', async () => {
     server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture())));
-    renderRoute(<App />, '/profile');
+    renderRoute(<App />, '/profile?tab=security');
 
-    expect(await screen.findByRole('heading', { name: 'Profile' })).toBeInTheDocument();
-    expect(screen.queryByText('Email code sign-in')).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'How you sign in' })).toBeInTheDocument();
+    expect(screen.queryByText('Code by email')).not.toBeInTheDocument();
   });
 });
 
@@ -210,16 +207,15 @@ it('lets an OIDC-only account request reauthentication and link without a passwo
     }),
   );
   const user = userEvent.setup();
-  renderRoute(<App />, '/profile');
-  await user.click(await screen.findByRole('button', { name: 'Actions for Linked provider' }));
-  await user.click(await screen.findByText('Reauthenticate with Linked provider'));
-  expect(await screen.findByText('Reauthentication failed')).toBeInTheDocument();
+  renderRoute(<App />, '/profile?tab=security');
+  await user.click(await screen.findByRole('button', { name: 'More for Linked provider' }));
+  await user.click(await screen.findByText('Sign in again'));
+  expect(await screen.findByText('Signing in again failed')).toBeInTheDocument();
   expect(reauthenticated).toBe(true);
-  expect(screen.queryByLabelText('Current local password (optional)')).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Actions for OIDC / SSO' }));
-  await user.click(await screen.findByText('Link Another provider'));
-  const linkDialog = screen.getByRole('dialog', { name: 'Link Another provider' });
-  await user.click(within(linkDialog).getByRole('button', { name: 'Link provider' }));
+  expect(screen.queryByLabelText('Current password (optional)')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Connect Another provider' }));
+  const linkDialog = screen.getByRole('dialog', { name: 'Connect Another provider' });
+  await user.click(within(linkDialog).getByRole('button', { name: 'Connect' }));
   await waitFor(() => expect(linkBody).toEqual({}));
   expect(await screen.findByText('Authenticate again before linking')).toBeInTheDocument();
 });
@@ -247,22 +243,30 @@ it('confirms unlinking an OIDC identity before changing sign-in access', async (
     }),
   );
   const user = userEvent.setup();
-  renderRoute(<App />, '/profile');
+  renderRoute(<App />, '/profile?tab=security');
 
-  await user.click(await screen.findByRole('button', { name: 'Actions for Linked provider' }));
-  await user.click(await screen.findByText('Unlink identity'));
-  let dialog = screen.getByRole('alertdialog', { name: 'Unlink external identity?' });
+  await user.click(await screen.findByRole('button', { name: 'More for Linked provider' }));
+  await user.click(await screen.findByText('Disconnect'));
+  let dialog = screen.getByRole('alertdialog', { name: 'Disconnect Linked provider?' });
   expect(within(dialog).getByText(/other authentication methods remain unchanged/i)).toBeInTheDocument();
   expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
   expect(removed).toBe(false);
   await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-  const launcher = screen.getByRole('button', { name: 'Actions for Linked provider' });
+  const launcher = screen.getByRole('button', { name: 'More for Linked provider' });
   await waitFor(() => expect(launcher).toHaveFocus());
   await user.click(launcher);
-  await user.click(await screen.findByText('Unlink identity'));
-  dialog = screen.getByRole('alertdialog', { name: 'Unlink external identity?' });
+  await user.click(await screen.findByText('Disconnect'));
+  dialog = screen.getByRole('alertdialog', { name: 'Disconnect Linked provider?' });
 
-  await user.click(within(dialog).getByRole('button', { name: 'Unlink identity' }));
+  await user.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
   await waitFor(() => expect(removed).toBe(true));
   await waitFor(() => expect(screen.queryByText('Linked provider')).not.toBeInTheDocument());
+});
+
+it('leads old addresses of the notifications to their tab', async () => {
+  server.use(http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture())));
+  const { router } = renderRoute(<App />, '/profile/notifications');
+
+  expect(await screen.findByRole('tab', { name: 'Notifications' })).toHaveAttribute('aria-selected', 'true');
+  expect(router.state.location.search).toBe('?tab=notifications');
 });

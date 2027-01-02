@@ -1,7 +1,8 @@
 import { Tag } from '@carbon/react';
 import type { SignageDisplay } from '../../api/generated/models';
+import { Overlay } from './render/Overlay';
 import { SceneRenderer, ScreenFrame } from './render/SceneRenderer';
-import { pluralize, relativeTime } from './helpers';
+import { relativeTime } from './helpers';
 import type { PublishedView } from './publishedView';
 
 export function StatusTag({
@@ -35,26 +36,6 @@ export function StatusTag({
   );
 }
 
-export function PublicationTag({ display }: { display: Pick<SignageDisplay, 'publishedRevision' | 'pendingChanges'> }) {
-  if (display.publishedRevision === null)
-    return (
-      <Tag type="warm-gray" size="md">
-        Not published
-      </Tag>
-    );
-  if (display.pendingChanges.length === 0)
-    return (
-      <Tag type="green" size="md">
-        Up to date
-      </Tag>
-    );
-  return (
-    <Tag type="warm-gray" size="md">
-      {pluralize(display.pendingChanges.length, 'unpublished change')}
-    </Tag>
-  );
-}
-
 /** The scene on screen, in a frame of the display's aspect ratio. */
 export function PublishedScreen({
   view,
@@ -70,6 +51,7 @@ export function PublishedScreen({
       <div className={`sg-screen${view.transition === 'fade' ? ' sg-fade' : ''}`} key={view.itemKey}>
         <SceneRenderer scene={view.scene} data={view.data} />
       </div>
+      <Overlay announcements={view.overlay} />
     </ScreenFrame>
   );
 }

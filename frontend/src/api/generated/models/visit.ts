@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { KioskNotice } from './kioskNotice';
+import type { Membership } from './membership';
 import type { TerminalConsentCategory } from './terminalConsentCategory';
 import type { TerminalSurveyOffer } from './terminalSurveyOffer';
 import type { UUIDv7 } from './uUIDv7';
@@ -44,6 +45,13 @@ export interface Visit {
      */
   correctionReason: string | null;
   version: Version;
+  /** Only in the list of open visits, for a person who holds a membership role. */
+  membership?: Membership;
+  /**
+     * Only in the list of open visits, with `laborordnung.confirmations.read`. True while the person still has to
+     * confirm the current Lab Rules.
+     */
+  labRulesOpen?: boolean;
   /**
      * Only the answer of a tablet check-in carries notices; they are for that person at that tablet and are returned once.
      * @maxItems 20

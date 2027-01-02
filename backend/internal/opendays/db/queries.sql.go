@@ -482,6 +482,32 @@ func (q *Queries) DeleteAssignment(ctx context.Context, id uuid.UUID) (OpenDayAs
 	return i, err
 }
 
+const deleteExpiredAcademicBreaks = `-- name: DeleteExpiredAcademicBreaks :many
+DELETE FROM open_day_academic_breaks
+WHERE ends_on + interval '6 months' < $1::date RETURNING id
+`
+
+// Breaks whose last day is more than six months before today.
+func (q *Queries) DeleteExpiredAcademicBreaks(ctx context.Context, today pgtype.Date) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, deleteExpiredAcademicBreaks, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteOpenDay = `-- name: DeleteOpenDay :one
 DELETE FROM open_days WHERE id = $1 AND version = $2 RETURNING id
 `
@@ -1086,15 +1112,20 @@ WHERE EXISTS (
           WHERE rr.requirement_id = r.id AND pr.person_id = p.id
       )
   )
-  AND ($2::text = '' OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($2::text) || '%')
+  AND ($2::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($2::text) || '%'
+       OR lower(btrim(p.email)) = lower($2::text)
+       OR ($3::boolean
+           AND strpos(lower(p.email), lower($2::text)) > 0))
 ORDER BY p.last_name, p.first_name, p.id
-LIMIT $3
+LIMIT $4
 `
 
 type ListEligiblePeopleParams struct {
-	RequirementID uuid.UUID
-	Search        string
-	PageLimit     int32
+	RequirementID  uuid.UUID
+	Search         string
+	MatchEmailPart bool
+	PageLimit      int32
 }
 
 type ListEligiblePeopleRow struct {
@@ -1105,7 +1136,12 @@ type ListEligiblePeopleRow struct {
 
 // The same eligibility as PersonEligibleForRequirement.
 func (q *Queries) ListEligiblePeople(ctx context.Context, arg ListEligiblePeopleParams) ([]ListEligiblePeopleRow, error) {
-	rows, err := q.db.Query(ctx, listEligiblePeople, arg.RequirementID, arg.Search, arg.PageLimit)
+	rows, err := q.db.Query(ctx, listEligiblePeople,
+		arg.RequirementID,
+		arg.Search,
+		arg.MatchEmailPart,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1242,8 +1278,9 @@ func (q *Queries) ListOverlappingScheduledDays(ctx context.Context, periodID uui
 
 const listOwnComingUpOpenDays = `-- name: ListOwnComingUpOpenDays :many
 SELECT a.id AS assignment_id, d.id AS open_day_id, a.timeslot_id, d.period_id, p.name AS period_name,
-       t.starts_at, t.ends_at, COALESCE(sup.open_places, 0)::bigint AS open_supervisor_places
+       r.kind, t.starts_at, t.ends_at, COALESCE(sup.open_places, 0)::bigint AS open_supervisor_places
 FROM open_day_assignments a
+JOIN open_day_staff_requirements r ON r.id = a.requirement_id
 JOIN open_days d ON d.id = a.open_day_id AND d.status = 'scheduled'
 JOIN open_day_timeslots t ON t.id = a.timeslot_id
 JOIN open_day_periods p ON p.id = d.period_id AND p.status IN ('staffing', 'published')
@@ -1269,6 +1306,7 @@ type ListOwnComingUpOpenDaysRow struct {
 	TimeslotID           uuid.UUID
 	PeriodID             uuid.UUID
 	PeriodName           string
+	Kind                 string
 	StartsAt             time.Time
 	EndsAt               time.Time
 	OpenSupervisorPlaces int64
@@ -1291,6 +1329,7 @@ func (q *Queries) ListOwnComingUpOpenDays(ctx context.Context, arg ListOwnComing
 			&i.TimeslotID,
 			&i.PeriodID,
 			&i.PeriodName,
+			&i.Kind,
 			&i.StartsAt,
 			&i.EndsAt,
 			&i.OpenSupervisorPlaces,

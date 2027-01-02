@@ -67,8 +67,8 @@
 
   @media (min-width: 1056px) {
     position: sticky;
-    inset-block-start: $spacing-09;
-    max-block-size: calc(100vh - #{$spacing-11});
+    inset-block-start: calc(var(--app-top) + #{$spacing-05});
+    max-block-size: calc(100vh - var(--app-top) - #{$spacing-05} * 2);
     overflow-y: auto;
   }
 }
@@ -428,6 +428,9 @@
   margin-block-end: $spacing-03;
 }
 
+.nc-recipients__tag {
+  max-inline-size: 100%;
+}
 .nc-recipients__tags {
   display: flex;
   flex-wrap: wrap;
@@ -448,6 +451,14 @@
 }
 
 // Mock-ups of what a message looks like on each surface.
+.nc-mock-push.cds--tile {
+  display: grid;
+  padding: $spacing-04;
+  border-radius: $spacing-04;
+  background: theme.$layer-02;
+  gap: $spacing-01;
+}
+
 .nc-mock-signage {
   display: flex;
   flex-direction: column;

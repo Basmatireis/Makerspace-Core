@@ -157,6 +157,8 @@ function item(
     quantity,
     unit: kind === 'machine_job' ? 'job' : kind === 'inventory_item' ? 'piece' : 'piece',
     unitPrice,
+    baseAmount: amount,
+    change: null,
     amount,
     sourceChanged: false,
     createdAt: at(20),
@@ -173,6 +175,10 @@ function order(orderId: string, reference: string, overrides: Partial<Order>): O
     customer: { kind: 'organization', id: ids.institute },
     customerName: 'Institute of Design',
     totalAmount: '0.00',
+    itemsAmount: overrides.totalAmount ?? '0.00',
+    change: null,
+    pricingGroupId: null,
+    automaticPricingGroupName: 'Members',
     netCharge: '0.00',
     settledAmount: '0.00',
     outstandingAmount: '0.00',
@@ -203,6 +209,14 @@ function order(orderId: string, reference: string, overrides: Partial<Order>): O
 
 export type SalesWorld = ReturnType<typeof createSalesWorld>;
 
+/** An amount after a price change, for the kinds the specs use. */
+function withChange(amount: string, change: Order['change']) {
+  const value = Number(change?.value ?? 0);
+  if (change?.kind === 'percent_off') return (Number(amount) * (1 - value / 100)).toFixed(2);
+  if (change?.kind === 'amount_off') return (Number(amount) - value).toFixed(2);
+  return Number(amount).toFixed(2);
+}
+
 export function createSalesWorld(permissions: string[] = salesPermissions) {
   const plaRule = rule(3, ids.members, 'material', '0.025', {
     materialTypeId: ids.pla,
@@ -223,13 +237,13 @@ export function createSalesWorld(permissions: string[] = salesPermissions) {
     materialUnit: 'piece',
   });
   const groups = [
+    group(ids.external, 'External', false, [rule(2, ids.external, 'machine_runtime', '4.00', { processId: ids.fdm })]),
     group(ids.members, 'Members', true, [
       rule(1, ids.members, 'machine_runtime', '2.00', { processId: ids.fdm }),
       plaRule,
       silkRule,
       insertRule,
     ]),
-    group(ids.external, 'External', false, [rule(2, ids.external, 'machine_runtime', '4.00', { processId: ids.fdm })]),
   ];
   const materials = [
     article(ids.plaBlack, 'A-0001', 'Prusament PLA Galaxy Black', {
@@ -638,6 +652,7 @@ export async function installSalesApi(page: Page, world: SalesWorld = createSale
     let match: RegExpMatchArray | null;
 
     if (path === '/api/v1/auth/me') return ok(route, currentUser(world.permissions));
+    if (path === '/api/v1/auth/devices') return ok(route, { items: [] });
     if (path === '/api/v1/auth/activity') return ok(route, currentUser(world.permissions).session);
     if (path === '/api/v1/notifications/unread-count') return ok(route, { unreadCount: 0, fresh: [], pinned: [] });
     if (path === '/api/v1/laborordnung/status/me') return ok(route, currentUser(world.permissions).laborordnungStatus);
@@ -736,12 +751,31 @@ export async function installSalesApi(page: Page, world: SalesWorld = createSale
       }
       const total = sumAmounts(found.items).toFixed(2);
       Object.assign(found, {
+        itemsAmount: total,
         totalAmount: total,
         netCharge: total,
         outstandingAmount: total,
         version: found.version + 1,
       });
       return ok(route, found, 201);
+    }
+
+    // Price changes of a draft: items first, then the total.
+    if ((match = path.match(/^\/api\/v1\/orders\/([^/]+)(?:\/items\/([^/]+))?\/price-change$/)) && method === 'PUT') {
+      const found = world.orders.find((entry) => entry.id === match![1])!;
+      const change = (body!.change ?? null) as Order['change'];
+      const changedItem = found.items.find((entry) => entry.id === match![2]);
+      if (changedItem) Object.assign(changedItem, { change, amount: withChange(changedItem.baseAmount, change) });
+      else found.change = change;
+      found.itemsAmount = sumAmounts(found.items).toFixed(2);
+      const total = withChange(found.itemsAmount, found.change);
+      Object.assign(found, {
+        totalAmount: total,
+        netCharge: total,
+        outstandingAmount: total,
+        version: found.version + 1,
+      });
+      return ok(route, found);
     }
 
     // Cash register: journal, counts, cashbook export
@@ -920,8 +954,11 @@ export async function installSalesApi(page: Page, world: SalesWorld = createSale
       });
 
     // Pricing and inventory
+    if (path === '/api/v1/printers/detected-spool-tags') return ok(route, { items: [] });
+    if (path === '/api/v1/filament-spools/unregistered') return ok(route, { items: [] });
+    if (/^\/api\/v1\/materials\/[^/]+\/transactions$/.test(path)) return ok(route, pageOf([]));
     if (path === '/api/v1/pricing-groups' && method === 'GET') return ok(route, { items: world.groups });
-    if (path === '/api/v1/pricing-role-groups') return ok(route, { items: [] });
+    if (path === '/api/v1/pricing-members') return ok(route, { roles: [], organizationKinds: [], organizations: [] });
     if (path === '/api/v1/roles') return ok(route, { items: [], nextCursor: null });
     if (path === '/api/v1/organizations') return ok(route, pageOf([]));
     if ((match = path.match(/^\/api\/v1\/pricing-groups\/([^/]+)\/rules$/)) && method === 'POST') {

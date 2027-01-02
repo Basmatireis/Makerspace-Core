@@ -5,9 +5,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fragment, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { deleteEventInvitation } from '../../../api/generated/events/events';
 import type { Event, EventInvitation, EventInvitationResponse } from '../../../api/generated/models';
+import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { DetailPanel, DetailPanelHead, DetailPanelSection } from '../../../app/components/DetailPanel';
 import { PanelFrame } from '../../../app/components/PanelFrame';
-import { ErrorState, InlineLoadingState } from '../../../app/PageState';
+import { ErrorState } from '../../../app/PageState';
+import { addressLine } from '../../users/personAddress';
+import { PersonPhoto } from '../../users/PersonPhoto';
 import { InviteDialog } from '../dialogs/InviteDialog';
 import { eventMutationMessage } from '../errors';
 import { fmtDate } from '../format';
@@ -67,7 +70,8 @@ export function InvitationsTab({ event }: { event: Event }) {
   const shown = items.filter(
     (item) =>
       (!response || item.response === response) &&
-      (!needle || `${item.firstName} ${item.lastName} ${item.roleName ?? ''}`.toLowerCase().includes(needle)),
+      (!needle ||
+        `${item.firstName} ${item.lastName} ${item.email ?? ''} ${item.roleName ?? ''}`.toLowerCase().includes(needle)),
   );
   const groups = targets
     .map((target) => ({ ...target, items: shown.filter((item) => item.attendanceId === target.id) }))
@@ -115,7 +119,7 @@ export function InvitationsTab({ event }: { event: Event }) {
             first.
           </p>
         )}
-        {invitations.isPending && <InlineLoadingState label="Loading invitations" />}
+        {invitations.isPending && <LoadingSkeleton kind="table" label="Loading invitations" />}
         {invitations.isError && (
           <ErrorState
             title="Unable to load invitations"
@@ -174,7 +178,12 @@ export function InvitationsTab({ event }: { event: Event }) {
               title={`${selected.firstName} ${selected.lastName}`}
               meta={targets.find((target) => target.id === selected.attendanceId)?.label ?? 'Registration'}
               secondary={selected.roleName ? `Invited through ${selected.roleName}` : 'Invited by name'}
-              helper={<AnswerTag item={selected} />}
+              helper={
+                <>
+                  {addressLine(selected)} <AnswerTag item={selected} />
+                </>
+              }
+              media={<PersonPhoto person={selected} personId={selected.personId} />}
               actions={
                 <IconButton kind="ghost" size="sm" label="Close" onClick={() => setSelectedId(null)}>
                   <Close />

@@ -1,17 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- the shared article fields and their value helpers belong together */
 import { useRef, useState } from 'react';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
-import {
-  Button,
-  ComboBox,
-  InlineNotification,
-  Link as CarbonLink,
-  Select,
-  SelectItem,
-  TextArea,
-  TextInput,
-} from '@carbon/react';
-import { Link } from 'react-router-dom';
+import { Button, ComboBox, InlineNotification, Select, SelectItem, TextArea, TextInput } from '@carbon/react';
 import { useStableItems } from '../../../app/useStableItems';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createMaterialType } from '../../../api/generated/inventory/inventory';
@@ -568,13 +558,7 @@ export function ArticleFields({
       />
       {showPricingNote && (
         <p className="mj-secondary">
-          {kind === 'part'
-            ? 'Sale prices per pricing group are set under '
-            : 'Machine runs use the material type rate. Sale prices per pricing group for selling from stock are set under '}
-          <CarbonLink as={Link} to="/pricing" inline>
-            Sales → Pricing
-          </CarbonLink>
-          .
+          The article shares the price of its category. A price of its own is set in the article list, under Price.
         </p>
       )}
       {showNotes && (

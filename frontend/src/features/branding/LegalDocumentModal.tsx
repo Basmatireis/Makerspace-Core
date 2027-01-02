@@ -4,7 +4,8 @@ import { lazy, Suspense } from 'react';
 import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import { getPublicLegalDocument } from '../../api/generated/branding/branding';
-import { ErrorState, InlineLoadingState } from '../../app/PageState';
+import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { ErrorState } from '../../app/PageState';
 
 const QrCode = lazy(() => import('../auth/mfa/QrCode'));
 
@@ -30,7 +31,7 @@ export default function LegalDocumentModal({ kind, onClose }: { kind: LegalDocum
     <ComposedModal open size="lg" onClose={onClose} aria-label={title} className="legal-document-modal">
       <ModalHeader title={title} />
       <ModalBody className="legal-document-modal__body">
-        {documentQuery.isPending && <InlineLoadingState label={`Loading ${fallbackTitle.toLowerCase()}`} />}
+        {documentQuery.isPending && <LoadingSkeleton label={`Loading ${fallbackTitle.toLowerCase()}`} />}
         {documentQuery.isError && (
           <ErrorState
             title={`${fallbackTitle} unavailable`}
