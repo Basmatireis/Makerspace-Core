@@ -702,8 +702,9 @@ const workflows: DemoGuide[] = [
           .click();
       },
       'Create the draft': click('[data-guide="orders-ready-create"]'),
-      'Finalize and take payment': click('[data-guide="order-primary"]'),
-      'Record it': click('[data-guide="pay-modal"] .cds--modal-footer .cds--btn--primary'),
+      'Check the price': click('[data-guide="order-next"]'),
+      'On to the payment': click('[data-guide="order-next"]'),
+      'Record it': click('[data-guide="order-next"]'),
     },
   },
   {

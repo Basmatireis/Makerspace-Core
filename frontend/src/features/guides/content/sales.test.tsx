@@ -73,7 +73,7 @@ describe('sales guides', () => {
     await waitFor(() => expect(found(step('order-open')) ?? found(step('order-facts'))).not.toBeNull());
     if (found(step('order-open'))) await click('order-open');
     await target(step('order-facts'));
-    await target(step('order-primary'));
+    await target(step('order-flow'));
     await click('nav-payments');
     await target(step('payments'));
     await click('nav-inventory');
@@ -89,10 +89,10 @@ describe('sales guides', () => {
     const create = await target(step('create'));
     await waitFor(() => expect(create).toBeEnabled());
     await user.click(create);
-    await user.click(await target(step('finalize')));
+    await user.click(await target(step('price')));
     await target(step('method'));
+    await user.click(await target(step('method-next')));
     await target(step('amount'));
-    await target(step('covered'));
     await user.click(await target(step('submit')));
     await target(step('paid'));
     await target(step('receipt'));

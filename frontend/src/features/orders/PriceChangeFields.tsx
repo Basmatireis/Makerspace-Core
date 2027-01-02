@@ -1,120 +1,126 @@
-import { useState, type FocusEvent, type KeyboardEvent } from 'react';
-import { Select, SelectItem, TextInput } from '@carbon/react';
-import type { OrderPriceChange, OrderPriceChangeKind } from '../../api/generated/models';
+import type { ReactNode } from 'react';
+import { Button, InlineNotification, Select, SelectItem, TextInput } from '@carbon/react';
+import { ArrowRight, Checkmark, Close } from '@carbon/icons-react';
+import type { Order, OrderPriceChange, OrderPriceChangeKind } from '../../api/generated/models';
 import { DecimalField } from '../../app/DecimalField';
-import { decimalText, parseDecimalText } from '../../app/decimalInput';
-import { priceChangeKinds, priceChangeText, priceChangeValueError } from './priceChange';
+import { RichNotification } from '../../app/RichNotification';
+import { formatCents } from './money';
+import { OrderErrorText } from './OrderErrorText';
+import { priceChangeKinds, priceChangeText, priceChangeValueError, type PriceDraft } from './priceChange';
 
-type Draft = { kind: OrderPriceChangeKind; value: string; reason: string };
-
-/**
- * Changes a price where it stands: how much, how, and why. It is saved when the fields are left or on Enter, once it
- * has a reason; an empty amount takes the change away. Until then `onUnsavedChange` says that something is typed.
- */
+/** How much a price changes, how, and why. The caller applies or drops it with an `EditBar`. */
 export function PriceChangeFields({
   id,
-  name,
-  change,
-  onSave,
-  onUnsavedChange,
+  label,
+  draft,
+  checked,
+  onChange,
 }: {
   id: string;
-  /** What the price belongs to, for the labels of the fields. */
-  name: string;
-  change: OrderPriceChange | null;
-  onSave: (change: OrderPriceChange | null) => Promise<unknown>;
-  onUnsavedChange: (id: string, unsaved: boolean) => void;
+  label: string;
+  draft: PriceDraft;
+  /** Someone tried to apply it, so a missing reason is shown. */
+  checked: boolean;
+  onChange: (draft: PriceDraft) => void;
 }) {
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const saved: Draft = change
-    ? { kind: change.kind, value: decimalText(change.value), reason: change.reason }
-    : { kind: 'percent_off', value: '', reason: '' };
-  const shown = draft ?? saved;
-  const empty = shown.value.trim() === '';
-  const valueError = empty ? null : priceChangeValueError(shown.kind, shown.value);
-  const needsReason = !empty && shown.reason.trim() === '';
-
-  const edit = (part: Partial<Draft>) => {
-    const next = { ...shown, ...part };
-    const same =
-      next.value === saved.value && next.reason === saved.reason && (next.kind === saved.kind || !next.value);
-    // The kind alone changes no price, so without an amount it is only remembered here.
-    setDraft(same && next.kind === saved.kind ? null : next);
-    onUnsavedChange(id, !same);
-  };
-  const save = async () => {
-    if (!draft || valueError || needsReason || (empty && !change)) return;
-    try {
-      await onSave(
-        empty
-          ? null
-          : {
-              kind: draft.kind,
-              value: parseDecimalText(draft.value, { places: 2 }) ?? draft.value,
-              reason: draft.reason.trim(),
-            },
-      );
-    } catch {
-      return; // The page shows the error; what was typed stays.
-    }
-    // Something typed while it was saving stays and is saved when the fields are left the next time.
-    setDraft((current) => (current === draft ? null : current));
-    onUnsavedChange(id, false);
-  };
-  const leave = (event: FocusEvent<HTMLDivElement>) => {
-    if (!event.currentTarget.contains(event.relatedTarget)) void save();
-  };
-  const press = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) void save();
-    if (event.key === 'Escape' && draft) {
-      setDraft(null);
-      onUnsavedChange(id, false);
-    }
-  };
-
+  const typed = draft.value.trim() !== '';
+  const error = typed ? priceChangeValueError(draft.kind, draft.value) : null;
   return (
-    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- one listener for the fields inside, the group itself is never focused
-    <div className="sales-change" role="group" aria-label={`Price of ${name}`} onBlur={leave} onKeyDown={press}>
-      <div className="sales-change__amount">
-        <DecimalField
-          id={`${id}-value`}
-          size="sm"
-          labelText={`Change the price of ${name}`}
-          hideLabel
-          placeholder="–"
-          value={shown.value}
-          invalid={!!valueError}
-          invalidText={valueError}
-          onChange={(value) => edit({ value })}
-        />
-        <Select
-          id={`${id}-kind`}
-          size="sm"
-          labelText={`How to change ${name}`}
-          hideLabel
-          value={shown.kind}
-          onChange={(event) => edit({ kind: event.target.value as OrderPriceChangeKind })}
-        >
-          {priceChangeKinds.map((kind) => (
-            <SelectItem key={kind.value} value={kind.value} text={kind.label} />
-          ))}
-        </Select>
-      </div>
-      {!empty && (
-        <TextInput
-          id={`${id}-reason`}
-          size="sm"
-          labelText={`Reason for ${name}`}
-          hideLabel
-          placeholder="Reason"
-          maxLength={500}
-          value={shown.reason}
-          warn={needsReason}
-          warnText="Needed to change the price"
-          onChange={(event) => edit({ reason: event.target.value })}
+    <div className="order-edit__price">
+      <DecimalField
+        size="sm"
+        id={`${id}-value`}
+        labelText={label}
+        placeholder="No change"
+        value={draft.value}
+        invalid={!!error}
+        invalidText={error}
+        onChange={(value) => onChange({ ...draft, value })}
+      />
+      <Select
+        size="sm"
+        id={`${id}-kind`}
+        labelText="How"
+        value={draft.kind}
+        onChange={(event) => onChange({ ...draft, kind: event.target.value as OrderPriceChangeKind })}
+      >
+        {priceChangeKinds.map((kind) => (
+          <SelectItem key={kind.value} value={kind.value} text={kind.label} />
+        ))}
+      </Select>
+      <TextInput
+        size="sm"
+        id={`${id}-reason`}
+        labelText="Reason"
+        placeholder={typed ? 'Why, for example voucher' : ''}
+        maxLength={500}
+        value={draft.reason}
+        invalid={checked && typed && !draft.reason.trim()}
+        invalidText="Say why the price changes"
+        onChange={(event) => onChange({ ...draft, reason: event.target.value })}
+      />
+    </div>
+  );
+}
+
+/** Apply and Cancel below the fields of a change, with the amount it leads to. */
+export function EditBar({
+  order,
+  before,
+  after,
+  asked,
+  pending,
+  error,
+  onApply,
+  onCancel,
+  children,
+}: {
+  order: Order;
+  before: number;
+  after: number;
+  /** Someone tried to go on without applying the change. */
+  asked: boolean;
+  pending: boolean;
+  error: Error | null;
+  onApply: () => void;
+  onCancel: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      {error && (
+        <RichNotification kind="error" title="Not saved">
+          <OrderErrorText error={error} order={order} />
+        </RichNotification>
+      )}
+      {asked && (
+        <InlineNotification
+          className="order-edit__asked"
+          kind="warning"
+          lowContrast
+          hideCloseButton
+          title="Not applied yet"
+          subtitle="Apply or cancel this change first."
         />
       )}
-    </div>
+      <div className="order-edit__bar">
+        <Button size="sm" renderIcon={Checkmark} onClick={onApply}>
+          {pending ? 'Saving…' : 'Apply'}
+        </Button>
+        <Button size="sm" kind="secondary" renderIcon={Close} onClick={onCancel}>
+          Cancel
+        </Button>
+        <span className="order-edit__result" aria-live="polite">
+          {before !== after && (
+            <>
+              <span className="sales-secondary">New amount</span> {formatCents(before)}{' '}
+              <ArrowRight aria-label="becomes" /> <strong>{formatCents(after)}</strong>
+            </>
+          )}
+        </span>
+        {children}
+      </div>
+    </>
   );
 }
 

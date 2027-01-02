@@ -1,82 +1,44 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Button, Link as CarbonLink, NotificationActionButton } from '@carbon/react';
-import {
-  Add,
-  ArrowRight,
-  Currency,
-  Document as DocumentIcon,
-  Edit,
-  Printer,
-  Renew,
-  TrashCan,
-} from '@carbon/icons-react';
+import { ArrowRight, Document as DocumentIcon, Edit, Printer, Renew, TrashCan } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import {
-  finalizeOrder,
-  refreshOrderItem,
-  removeOrderItem,
-  setOrderItemPriceChange,
-  setOrderPriceChange,
-  setOrderPricingGroup,
-} from '../../api/generated/orders/orders';
-import type { Order, OrderItem, OrderPriceChange } from '../../api/generated/models';
+import { refreshOrderItem } from '../../api/generated/orders/orders';
+import type { Order, OrderItem } from '../../api/generated/models';
 import { FactTiles } from '../../app/components/Facts';
-import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
 import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
 import { ErrorState } from '../../app/PageState';
 import { RefLink } from '../../app/RefLink';
 import { RichNotification } from '../../app/RichNotification';
-import { formatDate, formatDateTime, formatTime } from '../../app/dateTime';
+import { formatDate, formatTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { useNotify } from '../machinelogbook/shared/toasts';
-import { AddItemModal, type AddItemKind } from './AddItemModal';
 import { CorrectOrderModal } from './CorrectOrderModal';
 import { DiscardReplacementDialog, useStartReplacement } from './OrderActions';
-import { FinalizeOrderModal } from './FinalizeOrderModal';
 import { addressLine } from '../users/personAddress';
 import { PersonPhoto } from '../users/PersonPhoto';
-import { InventoryItemModal } from './InventoryItemModal';
 import { InvoiceSection } from './InvoiceSection';
-import { customerKindLabel, methodLabel, requestStateLabel } from './labels';
-import {
-  acceptsCashAndCard,
-  activeItems,
-  canPrintReceipt,
-  customerIdentity,
-  customerLabel,
-  invoiceRequestBlocker,
-} from './logic';
-import { formatCents, toCents } from './money';
+import { customerKindLabel, requestStateLabel } from './labels';
+import { acceptsCashAndCard, activeItems, canPrintReceipt, customerIdentity, customerLabel } from './logic';
+import { toCents } from './money';
 import { useOperationKeys } from './operations';
-import { BalanceCard } from './OrderCards';
-import { AddJobsModal, CustomItemModal, EditOrderModal } from './OrderDialogs';
+import { ClosedOrderCard } from './OrderCards';
+import { EditOrderModal } from './OrderDialogs';
 import { OrderErrorText } from './OrderErrorText';
-import { OrderItemsTable } from './OrderItemsTable';
+import { OrderFlow } from './OrderFlow';
+import { OrderItems, type Unapplied } from './OrderItems';
 import { useOrderPaymentRows } from './paymentRows';
 import { PaymentsSection } from './PaymentsSection';
 import { orderQuery, useFinanceMutation } from './queries';
-import { RecordPaymentModal } from './RecordPaymentModal';
 import { RequestInvoiceModal } from './RequestInvoiceModal';
 import { OrderStatusTag, RequestStateTag } from './status';
 import './sales.scss';
+import './orderPage.scss';
 import '../machinelogbook/shared/shared.scss';
 
-type Dialog =
-  | 'edit'
-  | 'add'
-  | 'jobs'
-  | 'stock'
-  | 'custom'
-  | 'finalize'
-  | 'pay'
-  | 'checkout'
-  | 'correct'
-  | 'invoice'
-  | 'discard'
-  | null;
+type Dialog = 'edit' | 'correct' | 'invoice' | 'discard' | null;
 const crumbs = [{ label: 'Orders', to: '/orders' }];
 
 export function OrderDetailPage() {
@@ -102,9 +64,8 @@ function OrderDetail({ order }: { order: Order }) {
   const notify = useNotify();
   const key = useOperationKeys();
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [editing, setEditing] = useState<OrderItem | null>(null);
-  const [removing, setRemoving] = useState<OrderItem | null>(null);
-  const [unsaved, setUnsaved] = useState<string[]>([]);
+  const [unappliedIds, setUnappliedIds] = useState<string[]>([]);
+  const [asked, setAsked] = useState(false);
   const close = () => setDialog(null);
   const can = (permission: PermissionId) => hasPermission(user, permission);
   const draft = order.status === 'draft';
@@ -112,7 +73,6 @@ function OrderDetail({ order }: { order: Order }) {
   const canWrite = can(PermissionId.orderswrite);
   const canChangePrices = draft && canWrite && can(PermissionId.machine_jobsoverride_price);
   const canReadInventory = can(PermissionId.inventoryread);
-  const canReadJobs = can(PermissionId.machine_jobsread);
   const canFinalize = can(PermissionId.ordersfinalize);
   const canReadPayments = can(PermissionId.paymentsread);
   const recorded = can(PermissionId.paymentsrecord) && canReadPayments;
@@ -134,16 +94,27 @@ function OrderDetail({ order }: { order: Order }) {
     const input = { expectedVersion: version, ...extra };
     return { ...input, operationKey: key(action, input) };
   };
-  const mutation = useFinanceMutation(
-    async (run: () => Promise<unknown>) => run(),
-    () => close(),
-  );
-  const markUnsaved = (id: string, open: boolean) =>
-    setUnsaved((current) => [...current.filter((entry) => entry !== id), ...(open ? [id] : [])]);
-  const changeItemPrice = (item: OrderItem, change: OrderPriceChange | null) =>
-    mutation.mutateAsync(() => setOrderItemPriceChange(order.id, item.id, { expectedVersion: order.version, change }));
-  const changeTotal = (change: OrderPriceChange | null) =>
-    mutation.mutateAsync(() => setOrderPriceChange(order.id, { expectedVersion: order.version, change }));
+  const mutation = useFinanceMutation(async (run: () => Promise<unknown>) => run());
+  const mark = useCallback((id: string, unapplied: boolean) => {
+    setUnappliedIds((current) =>
+      current.includes(id) === unapplied
+        ? current
+        : unapplied
+          ? [...current, id]
+          : current.filter((entry) => entry !== id),
+    );
+    if (!unapplied) setAsked(false);
+  }, []);
+  const unapplied: Unapplied = { ids: unappliedIds, asked, mark };
+  /** Whether the order can go on; otherwise the page shows and scrolls to what is not applied or refreshed yet. */
+  const ready = () => {
+    if (unappliedIds.length === 0 && changed.length === 0) return true;
+    setAsked(unappliedIds.length > 0);
+    requestAnimationFrame(() =>
+      document.querySelector('.order-edit__asked')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }),
+    );
+    return false;
+  };
   const refreshChanged = () =>
     mutation.mutate(async () => {
       // Each refresh moves the order version on, so the next one is sent with the version the last one returned.
@@ -157,57 +128,6 @@ function OrderDetail({ order }: { order: Order }) {
       });
     });
 
-  const draftBlockers = draft
-    ? [
-        items.length === 0 && 'Add at least one item.',
-        changed.length > 0 &&
-          `${changed.map((item) => item.snapshot?.displayId).join(', ')} changed since ${changed.length === 1 ? 'it was' : 'they were'} added. Refresh ${changed.length === 1 ? 'it' : 'them'} first.`,
-        unsaved.some((id) => id === order.id || items.some((item) => item.id === id)) &&
-          'Finish the changed price: it needs an amount and a reason.',
-      ].filter((value): value is string => !!value)
-    : [];
-
-  // The primary action depends on where the order is in its life.
-  let primary: { label: string; icon?: typeof Currency; disabled?: boolean; run: () => void } | null = null;
-  if (draft && order.replacesOrderId)
-    primary =
-      canFinalize && can(PermissionId.ordersreverse) && original.data
-        ? { label: 'Commit replacement…', disabled: draftBlockers.length > 0, run: () => setDialog('correct') }
-        : null;
-  else if (draft && canFinalize && recorded)
-    primary = {
-      label: 'Finalize and take payment',
-      icon: Currency,
-      disabled: draftBlockers.length > 0,
-      run: () => setDialog('checkout'),
-    };
-  else if (draft && canFinalize)
-    primary = { label: 'Finalize', disabled: draftBlockers.length > 0, run: () => setDialog('finalize') };
-  else if (order.status === 'finalized' && outstanding > 0 && recorded && accepts)
-    primary = { label: 'Record payment', icon: Currency, run: () => setDialog('pay') };
-  else if (order.status === 'reversed' && order.replacedByOrderId)
-    primary = {
-      label: `Open ${order.replacedByOrderReference}`,
-      run: () => void navigate(`/orders/${order.replacedByOrderId}`),
-    };
-
-  // Taking payment is optional: with payment rights "Finalize" stays available next to "Finalize and take payment".
-  const finalizeWithoutPayment =
-    draft && !order.replacesOrderId && canFinalize && recorded
-      ? { label: 'Finalize', disabled: draftBlockers.length > 0, run: () => setDialog('finalize') }
-      : null;
-  const canPay = order.status === 'finalized' && outstanding > 0 && recorded && accepts;
-
-  const blocker = invoiceRequestBlocker(order);
-  const canRequestInvoice = order.status === 'finalized' && canInvoiceManage && blocker === null;
-  const invoiceAction =
-    order.status !== 'finalized'
-      ? null
-      : order.latestExternalRequestId
-        ? { label: 'View invoice', run: scrollToInvoice }
-        : canRequestInvoice && outstanding === 0
-          ? { label: 'Request invoice', run: () => setDialog('invoice') }
-          : null;
   const state = order.activeExternalRequestState;
   const stateLabel = (requestStateLabel[state as keyof typeof requestStateLabel] ?? state ?? '').toLowerCase();
   const notice =
@@ -215,15 +135,11 @@ function OrderDetail({ order }: { order: Order }) {
       ? `${order.activeExternalRequestReference} is ${stateLabel}: cash and card can no longer be added. An issued invoice settles the balance by itself.`
       : null;
 
-  const lastPayment = paymentRows.find((row) => row.payment && !row.reversal)?.payment;
   const attention = order.attention ?? [];
   const sourceChanged = attention.some((entry) => entry.code === 'source_changed');
   const invoiceOpen = attention.some((entry) => entry.code === 'invoice_request_open');
-  const addable = draft && canWrite;
-  const openAdd = (kind: AddItemKind) => {
-    setEditing(null);
-    setDialog(kind === 'job' ? 'jobs' : kind === 'stock' ? 'stock' : 'custom');
-  };
+  const print = () => void navigate(`/orders/${order.id}/receipt`);
+  const closed = order.status === 'cancelled' || order.status === 'reversed';
 
   return (
     <PageShell
@@ -246,7 +162,7 @@ function OrderDetail({ order }: { order: Order }) {
           )}
           {draft && canWrite && (
             <Button kind="secondary" renderIcon={Edit} onClick={() => setDialog('edit')}>
-              Edit order
+              Edit customer
             </Button>
           )}
           {replaceable && canWrite && (
@@ -259,35 +175,20 @@ function OrderDetail({ order }: { order: Order }) {
               Replace
             </Button>
           )}
-          {canPrintReceipt(order) && canReadPayments && (
-            <Button
-              kind="tertiary"
-              renderIcon={Printer}
-              data-guide="order-receipt"
-              onClick={() => void navigate(`/orders/${order.id}/receipt`)}
-            >
+          {/* Once everything is paid the last step of the flow prints the receipt. */}
+          {canPrintReceipt(order) && canReadPayments && outstanding > 0 && accepts && (
+            <Button kind="tertiary" renderIcon={Printer} onClick={print}>
               Print receipt
             </Button>
           )}
-          {invoiceAction && (
-            <Button kind="secondary" renderIcon={DocumentIcon} onClick={invoiceAction.run}>
-              {invoiceAction.label}
+          {order.status === 'finalized' && order.latestExternalRequestId && (
+            <Button kind="secondary" renderIcon={DocumentIcon} onClick={scrollToInvoice}>
+              View invoice
             </Button>
           )}
-          {finalizeWithoutPayment && (
-            <Button kind="secondary" disabled={finalizeWithoutPayment.disabled} onClick={finalizeWithoutPayment.run}>
-              {finalizeWithoutPayment.label}
-            </Button>
-          )}
-          {primary && (
-            <Button
-              kind="primary"
-              renderIcon={primary.icon}
-              disabled={primary.disabled}
-              data-guide="order-primary"
-              onClick={primary.run}
-            >
-              {primary.label}
+          {order.status === 'reversed' && order.replacedByOrderId && (
+            <Button renderIcon={ArrowRight} onClick={() => void navigate(`/orders/${order.replacedByOrderId}`)}>
+              Open {order.replacedByOrderReference}
             </Button>
           )}
         </>
@@ -335,7 +236,7 @@ function OrderDetail({ order }: { order: Order }) {
             {sourceChanged &&
               !draft &&
               ' The order keeps the original charge; to change it, use Correct order in the order’s menu on the Orders list.'}
-            {((sourceChanged && draft && canWrite) || canPay || invoiceOpen) && (
+            {((sourceChanged && draft && canWrite) || invoiceOpen) && (
               <span className="sales-notice-actions">
                 {sourceChanged && draft && canWrite && (
                   <Button
@@ -348,11 +249,6 @@ function OrderDetail({ order }: { order: Order }) {
                     Refresh prices from the jobs
                   </Button>
                 )}
-                {canPay && (
-                  <Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setDialog('pay')}>
-                    Take payment
-                  </Button>
-                )}
                 {invoiceOpen && (
                   <Button kind="ghost" size="sm" renderIcon={ArrowRight} onClick={scrollToInvoice}>
                     Review invoice
@@ -362,53 +258,16 @@ function OrderDetail({ order }: { order: Order }) {
             )}
           </RichNotification>
         )}
-        {draftBlockers.length > 0 && (
-          <RichNotification kind="warning" title="Before you can continue">
-            {draftBlockers.join(' ')}
-          </RichNotification>
-        )}
         {mutation.error && (
           <RichNotification kind="error" title="That did not work">
             <OrderErrorText error={mutation.error} order={order} />
           </RichNotification>
         )}
 
-        <div data-guide="order-facts">
+        <div className="order-facts" data-guide="order-facts">
           <FactTiles
             label="Order facts"
             items={[
-              {
-                label: order.status === 'reversed' ? 'Total (reversed)' : 'Total',
-                value: formatCents(toCents(order.totalAmount)),
-                helper:
-                  order.netCharge !== order.totalAmount
-                    ? `Net charge ${formatCents(toCents(order.netCharge))} after reversal`
-                    : `${items.length} ${items.length === 1 ? 'item' : 'items'}${draft ? ' · prices not frozen yet' : ''}`,
-              },
-              {
-                label: 'Paid',
-                value: formatCents(toCents(order.settledAmount)),
-                helper: lastPayment
-                  ? `${methodLabel(lastPayment.method)} · ${formatDateTime(lastPayment.occurredAt)}`
-                  : 'No payment yet',
-              },
-              {
-                label: 'Outstanding',
-                value: draft ? '—' : formatCents(outstanding),
-                helper: draft ? 'Finalize to charge' : outstanding > 0 ? 'Net charge minus payments' : 'Settled',
-              },
-              {
-                label: 'Created',
-                value: formatDate(order.createdAt),
-                helper: [
-                  [formatTime(order.createdAt), order.createdBy && `by ${order.createdBy.displayName}`]
-                    .filter(Boolean)
-                    .join(' '),
-                  order.updatedAt !== order.createdAt && `changed ${formatDateTime(order.updatedAt)}`,
-                ]
-                  .filter(Boolean)
-                  .join(' · '),
-              },
               {
                 label: 'Customer',
                 media: order.customer?.kind === 'person' && (
@@ -423,27 +282,28 @@ function OrderDetail({ order }: { order: Order }) {
                 ),
                 helper: addressLine(customerIdentity(order)) ?? customerKindLabel(order.customerKind),
               },
+              {
+                label: 'Created',
+                value: formatDate(order.createdAt),
+                helper: [formatTime(order.createdAt), order.createdBy && `by ${order.createdBy.displayName}`]
+                  .filter(Boolean)
+                  .join(' '),
+              },
+              { label: 'Last changed', value: formatDate(order.updatedAt), helper: formatTime(order.updatedAt) },
             ]}
           />
         </div>
 
         <div className="sales-detail">
           <div className="sales-stack">
-            <OrderItemsTable
+            <OrderItems
               order={order}
-              editable={addable}
-              busy={mutation.isPending}
+              editable={draft && canWrite}
+              canChangePrices={canChangePrices}
               canReadInventory={canReadInventory}
-              action={
-                addable ? (
-                  <Button kind="primary" size="md" renderIcon={Add} onClick={() => setDialog('add')}>
-                    Add item
-                  </Button>
-                ) : undefined
-              }
-              onChangePrice={canChangePrices ? changeItemPrice : undefined}
-              onUnsavedChange={markUnsaved}
-              onRefresh={(item) =>
+              canReadJobs={can(PermissionId.machine_jobsread)}
+              refreshing={mutation.isPending}
+              onRefresh={(item: OrderItem) =>
                 mutation.mutate(async () => {
                   await refreshOrderItem(order.id, item.id, command(`refresh-${item.id}`));
                   notify({
@@ -453,106 +313,46 @@ function OrderDetail({ order }: { order: Order }) {
                   });
                 })
               }
-              onRemove={(item) => {
-                mutation.reset();
-                setRemoving(item);
-              }}
-              onEdit={(item) => {
-                setEditing(item);
-                setDialog(item.kind === 'inventory_item' ? 'stock' : 'custom');
-              }}
+              unapplied={unapplied}
             />
-            {canReadPayments && (
-              <PaymentsSection
-                order={order}
-                rows={paymentRows}
-                notice={notice}
-                action={
-                  canPay ? (
-                    <Button kind="primary" size="md" renderIcon={Add} onClick={() => setDialog('pay')}>
-                      Record
-                    </Button>
-                  ) : undefined
-                }
-              />
+            {canReadPayments && (paymentRows.length > 0 || notice) && (
+              <PaymentsSection order={order} rows={paymentRows} notice={notice} />
             )}
             <InvoiceSection order={order} />
           </div>
-          <div className="sales-stack">
-            <BalanceCard
+          {closed ? (
+            <ClosedOrderCard order={order} rows={paymentRows} />
+          ) : (
+            <OrderFlow
+              key={order.status}
               order={order}
               rows={paymentRows}
-              canReadPrices={can(PermissionId.pricingread)}
-              busy={mutation.isPending}
-              onPaysAs={
-                canChangePrices
-                  ? (pricingGroupId) =>
-                      mutation.mutate(() =>
-                        setOrderPricingGroup(order.id, { expectedVersion: order.version, pricingGroupId }),
-                      )
-                  : undefined
-              }
-              onChangeTotal={canChangePrices ? changeTotal : undefined}
-              onUnsavedChange={markUnsaved}
-              action={
-                canPay ? (
-                  <Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setDialog('pay')}>
-                    Take payment
-                  </Button>
-                ) : canRequestInvoice && outstanding === 0 && !order.latestExternalRequestId ? (
-                  <Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setDialog('invoice')}>
-                    Request an invoice
-                  </Button>
-                ) : undefined
-              }
+              rights={{
+                changePrices: canChangePrices,
+                readPrices: can(PermissionId.pricingread),
+                finalize: canFinalize,
+                readPayments: canReadPayments,
+                recordPayments: recorded,
+                requestInvoices: canInvoiceManage,
+                commitReplacement: canFinalize && can(PermissionId.ordersreverse) && !!original.data,
+              }}
+              unapplied={unapplied}
+              ready={ready}
+              onCommitReplacement={() => setDialog('correct')}
+              onRequestInvoice={() => setDialog('invoice')}
+              onPrint={print}
             />
-          </div>
+          )}
         </div>
       </div>
 
       {dialog === 'edit' && <EditOrderModal order={order} onClose={close} onSaved={() => undefined} />}
-      {dialog === 'add' && (
-        <AddItemModal
-          order={order}
-          canJobs={canReadJobs}
-          canStock={canReadInventory}
-          onClose={close}
-          onChoose={openAdd}
-        />
-      )}
-      {dialog === 'jobs' && <AddJobsModal order={order} onClose={close} />}
-      {dialog === 'stock' && <InventoryItemModal order={order} item={editing} onClose={close} />}
-      {dialog === 'custom' && <CustomItemModal order={order} item={editing} onClose={close} />}
-      {dialog === 'pay' && (
-        <RecordPaymentModal
-          order={order}
-          mode="record"
-          onClose={close}
-          onRequestInvoice={canRequestInvoice ? () => setDialog('invoice') : undefined}
-        />
-      )}
-      {dialog === 'checkout' && (
-        <RecordPaymentModal
-          order={order}
-          mode="checkout"
-          onClose={close}
-          onRequestInvoice={canInvoiceManage ? () => setDialog('invoice') : undefined}
-        />
-      )}
       {dialog === 'invoice' && <RequestInvoiceModal order={order} onClose={close} />}
       <DiscardReplacementDialog
         draft={dialog === 'discard' ? (draft ? order : (pending.data ?? null)) : null}
         leave={draft}
         onClose={close}
       />
-      {dialog === 'correct' && !order.replacesOrderId && (
-        <CorrectOrderModal
-          order={order}
-          canReversePayments={can(PermissionId.paymentsreverse) && canReadPayments}
-          canCarry={canFinalize && recorded}
-          onClose={close}
-        />
-      )}
       {dialog === 'correct' && order.replacesOrderId && original.data && (
         <CorrectOrderModal
           order={original.data}
@@ -561,43 +361,6 @@ function OrderDetail({ order }: { order: Order }) {
           onClose={close}
         />
       )}
-      {dialog === 'finalize' && (
-        <FinalizeOrderModal
-          order={order}
-          pending={mutation.isPending}
-          error={mutation.error}
-          onClose={close}
-          onConfirm={() =>
-            mutation.mutate(async () => {
-              await finalizeOrder(order.id, command('finalize'));
-              notify({ kind: 'success', title: `${order.reference} finalized` });
-            })
-          }
-        />
-      )}
-      <DestructiveActionDialog
-        open={!!removing}
-        title="Remove item from draft?"
-        fate="permanent"
-        confirmLabel="Remove item"
-        pending={mutation.isPending}
-        error={mutation.error?.message}
-        onClose={() => {
-          setRemoving(null);
-          mutation.reset();
-        }}
-        onConfirm={() =>
-          mutation.mutate(async () => {
-            await removeOrderItem(order.id, removing!.id, command(`remove-${removing!.id}`));
-            setRemoving(null);
-          })
-        }
-      >
-        <p>
-          {removing?.description} will be removed from this draft and excluded from its total. Other items are
-          unchanged.
-        </p>
-      </DestructiveActionDialog>
     </PageShell>
   );
 }

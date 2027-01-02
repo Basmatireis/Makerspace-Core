@@ -412,13 +412,6 @@
     display: block;
   }
 }
-// Next to the fields for a price change the name of the item needs the room more than its kind.
-@media (max-width: 98.98rem) {
-  .sales-items:has(.sales-items__change) .sales-items__kind {
-    display: none;
-  }
-}
-
 // A table with a title row (Items, Payments) on a layer; wide tables scroll inside it.
 .sales-table-card {
   display: grid;
@@ -591,84 +584,8 @@
   @include type-style('heading-compact-01');
   color: theme.$text-primary;
 }
-// The change of the total needs the width of the card for its fields.
-.sales-summary--amounts > .sales-summary__change {
-  grid-template-columns: minmax(0, 1fr);
-  gap: $spacing-03;
-}
-.sales-summary--amounts .sales-summary__change dd {
-  text-align: start;
-}
 .sales-summary > .sales-summary__field {
   align-items: center;
-}
-
-// Items of an order with the fields that change a price ----------------------------------------------------------------
-.sales-change {
-  display: grid;
-  gap: $spacing-02;
-}
-.sales-change__amount {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 7.5rem;
-}
-.sales-change .cds--select-input__wrapper,
-.sales-change .cds--select-input {
-  inline-size: 100%;
-}
-.sales-items .sales-change {
-  inline-size: 13rem;
-}
-.sales-items .cds--text-input,
-.sales-items .cds--select-input,
-.sales-summary__change .cds--text-input,
-.sales-summary__change .cds--select-input {
-  background: theme.$field-02;
-}
-.cds--data-table.sales-items td {
-  padding-block: $spacing-04;
-  vertical-align: top;
-}
-.cds--data-table.sales-items td.sales-num {
-  white-space: nowrap;
-}
-@media (max-width: 42rem) {
-  .sales-items thead {
-    display: none;
-  }
-  .cds--data-table.sales-items tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    block-size: auto;
-    padding-block: $spacing-03;
-    border-block-end: 1px solid theme.$border-subtle-01;
-  }
-  .cds--data-table.sales-items td {
-    padding-block: $spacing-02;
-    border: 0;
-    &:first-child {
-      grid-column: 1 / -1;
-    }
-    &.sales-items__change {
-      grid-row: 2 / 4;
-      grid-column: 1;
-    }
-    &.sales-items__base {
-      grid-row: 2;
-      grid-column: 2;
-    }
-    &.sales-items__amount {
-      grid-row: 3;
-      grid-column: 2;
-    }
-    &.sales-row-actions {
-      grid-row: 2;
-      grid-column: 3;
-    }
-  }
-}
-.sales-choice .cds--tile--selectable {
-  margin-block-end: $spacing-03;
 }
 
 // Receipt: a paper-like page of Carbon tables; printing leaves only the receipt --------------------------------------------
@@ -754,44 +671,6 @@
   .sales-receipt a {
     color: inherit;
     text-decoration: none;
-  }
-}
-
-// The order's job picker, laid out like the material picker of a job: the table scrolls inside the wide dialog.
-.sales-picker__table .cds--data-table-content {
-  max-block-size: 24rem;
-  overflow: auto;
-}
-.sales-picker__table .cds--data-table thead th {
-  // Carbon positions sortable headers relative.
-  position: sticky !important;
-  inset-block-start: 0;
-  z-index: 1;
-}
-.sales-picker__row {
-  cursor: pointer;
-}
-.sales-picker__nowrap {
-  white-space: nowrap;
-}
-// The chosen article of a stock item, or the button that opens the article picker.
-.sales-article {
-  display: grid;
-  justify-items: start;
-  gap: $spacing-03;
-}
-.sales-article > .jobs-usage__material {
-  justify-self: stretch;
-}
-.sales-picker__folded {
-  display: none;
-}
-@media (max-width: 41.98rem) {
-  .sales-picker__wide {
-    display: none;
-  }
-  .sales-picker__folded {
-    display: block;
   }
 }
 

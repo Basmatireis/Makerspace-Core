@@ -78,7 +78,7 @@ test.describe('sales and payments', () => {
     await expect(page.getByRole('menuitem', { name: 'Cancel draft' })).toBeVisible();
     await page.keyboard.press('Escape');
     await page.goto(`/orders/${salesIds.draft}`);
-    await expect(page.getByRole('button', { name: 'Edit order' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Edit customer' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'More order actions' })).toHaveCount(0);
   });
 
@@ -147,37 +147,27 @@ test.describe('sales and payments', () => {
     await page.goto(`/orders/${salesIds.draft}`);
     await expect(page.getByRole('heading', { name: 'O-2026-000105', level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Add item' }).click();
-    const choice = dialogTitled(page, 'Add to order');
-    await expect(choice.getByText('1 ready for Institute of Design')).toBeVisible();
-    await choice.getByText('Something from inventory').click();
-    await choice.getByRole('button', { name: 'Continue' }).click();
-    // A new stock item starts in the article picker of the material dialog of a job.
-    const picker = dialogTitled(page, 'Select article');
-    await picker.getByRole('searchbox', { name: 'Search article' }).fill('insert');
-    await expectNoAccessibilityViolations(page, '.jobs-picker');
-    await page.screenshot({ path: testInfo.outputPath('order-article-picker.png') });
-    await picker
-      .getByRole('table', { name: 'Articles in stock' })
-      .getByText('M3 heat-set insert', { exact: true })
-      .click();
-    const stock = dialogTitled(page, 'Add from inventory');
-    await expect(stock.getByText('M3 heat-set insert')).toBeVisible();
-    await expect(stock.getByLabel(/^Unit price/)).toHaveValue('0.12');
-    await stock.getByLabel(/^Quantity/).fill('10');
-    await expect(stock.getByText('€1.20')).toBeVisible();
-    await stock.getByRole('button', { name: 'Add item' }).click();
-    await expect(stock).toBeHidden();
+    const search = page.getByRole('searchbox', { name: 'Search what to add' });
+    const found = page.getByRole('table', { name: 'What can be added' });
+    await expect(found).toContainText('J-2026-000421');
+    await search.fill('insert');
+    await expect(found.getByRole('row').filter({ hasText: 'M3 heat-set insert' })).toContainText('Stock');
+    await expectNoAccessibilityViolations(page, '#main-content');
+    await page.screenshot({ path: testInfo.outputPath('order-add-item.png') });
+    await page.getByRole('button', { name: 'Add M3 heat-set insert' }).click();
     await expect(page.getByRole('table', { name: 'Order items' })).toContainText('M3 heat-set insert');
+    // Its row opens, because the quantity is the next thing to say.
+    await expect(page.getByRole('group', { name: 'Change M3 heat-set insert' }).getByLabel(/^Unit price/)).toHaveValue(
+      '0.12',
+    );
 
-    await page.getByRole('button', { name: 'Add item' }).click();
-    await choice.getByText('Something from inventory').click();
-    await choice.getByRole('button', { name: 'Continue' }).click();
-    await picker.getByRole('searchbox', { name: 'Search article' }).fill('acrylic');
-    await picker.getByRole('table', { name: 'Articles in stock' }).getByRole('row').nth(1).click();
-    await expect(stock.getByText(/This article has no price in any group/)).toBeVisible();
-    await stock.getByRole('button', { name: 'Add item' }).click();
-    await expect(stock.getByText('No price for this customer')).toBeVisible();
-    await expect(stock.getByRole('link', { name: 'Inventory' })).toHaveAttribute(
+    await search.fill('acrylic');
+    await found
+      .getByRole('button', { name: /^Add .*acrylic/i })
+      .first()
+      .click();
+    await expect(page.getByText('No price for this customer')).toBeVisible();
+    await expect(page.locator('#main-content').getByRole('link', { name: 'Inventory' })).toHaveAttribute(
       'href',
       /^\/workshop\/inventory\?tab=articles&selected=/,
     );
@@ -185,7 +175,7 @@ test.describe('sales and payments', () => {
   });
 
   for (const width of [1440, 375]) {
-    test(`adds finished jobs of the customer from the jobs table at ${width}px`, async ({ page, world }, testInfo) => {
+    test(`adds finished jobs of the customer at ${width}px`, async ({ page, world }, testInfo) => {
       const [first] = world.readyJobs;
       world.readyJobs.push(
         { ...first, id: '01995ea6-6d00-7000-8000-0000000009a1', displayId: 'J-2026-000422', title: 'Lamp shade' },
@@ -194,34 +184,27 @@ test.describe('sales and payments', () => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(`/orders/${salesIds.draft}`);
       await page.getByRole('button', { name: 'Add item' }).click();
-      const choice = dialogTitled(page, 'Add to order');
-      await choice.getByText('Finished jobs').click();
-      await choice.getByRole('button', { name: 'Continue' }).click();
-      const dialog = dialogTitled(page, 'Add jobs');
-      const table = dialog.getByRole('table', { name: 'Jobs of this customer' });
-      await expect(table.getByRole('row')).toHaveCount(4);
-      await expect(dialog.getByRole('button', { name: 'Add jobs' })).toBeDisabled();
-      await table.getByRole('row').nth(1).click();
-      await table.getByRole('row').nth(3).click();
-      const add = dialog.getByRole('button', { name: 'Add 2 jobs' });
-      await expect(add).toBeEnabled();
+      const found = page.getByRole('table', { name: 'What can be added' });
+      await expect(found.getByRole('row')).toHaveCount(3);
       await expectNoHorizontalScroll(page);
-      await expectNoAccessibilityViolations(page, '.sales-picker');
-      await page.screenshot({ path: testInfo.outputPath(`order-job-picker-${width}.png`) });
-      await add.click();
-      await expect(dialog).toBeHidden();
+      await expectNoAccessibilityViolations(page, '#main-content');
+      await page.screenshot({ path: testInfo.outputPath(`order-jobs-${width}.png`) });
+      await page.getByRole('button', { name: 'Add Lamp shade' }).click();
       const items = page.getByRole('table', { name: 'Order items' });
+      await expect(items).toContainText('J-2026-000422');
+      await page.getByRole('button', { name: 'Add all 2 jobs' }).click();
       await expect(items).toContainText('J-2026-000421');
       await expect(items).toContainText('J-2026-000423');
-      await expect(items).not.toContainText('J-2026-000422');
     });
   }
 
-  test('the order page shows attention, balance and customer', async ({ page }, testInfo) => {
+  test('the order page shows attention, what is to pay and the customer', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`/orders/${salesIds.open}`);
     await expect(page.getByText('The balance has been open for more than 14 days.')).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Balance' })).toContainText('€19.30');
+    const flow = page.getByRole('region', { name: 'From price to receipt' });
+    await expect(flow).toContainText('€19.30');
+    await expect(flow.getByRole('listitem').filter({ hasText: 'Method' })).toHaveAttribute('aria-current', 'step');
     await expect(page.locator('.fact-tiles')).toContainText('Sara Novak');
     await expectNoAccessibilityViolations(page, '#main-content');
     await page.screenshot({ path: testInfo.outputPath('order-page.png'), fullPage: true });
@@ -252,39 +235,65 @@ test.describe('sales and payments', () => {
     world.permissions = [...world.permissions, 'machine_jobs.override_price'];
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`/orders/${salesIds.draft}`);
-    const items = page.getByRole('table', { name: 'Order items' });
-    await items
-      .getByLabel(/^Change the price of/)
+    const sent = () => world.requests.filter((request) => request.method === 'PUT');
+    await page
+      .getByRole('table', { name: 'Order items' })
+      .getByRole('button', { name: /^Edit / })
       .first()
-      .fill('10');
-    await items
-      .getByLabel(/^Reason for/)
-      .first()
-      .fill('Member of the board');
-    await items
-      .getByLabel(/^Reason for/)
-      .first()
-      .press('Enter');
-    await expect
-      .poll(() => world.requests.filter((request) => request.method === 'PUT').at(-1))
-      .toMatchObject({
-        method: 'PUT',
-        body: { change: { kind: 'percent_off', value: '10', reason: 'Member of the board' } },
-      });
-    const balance = page.getByRole('region', { name: 'Balance' });
-    await balance.getByLabel('Change the price of the total').fill('1');
-    await balance.getByLabel('How to change the total').selectOption('amount_off');
-    await balance.getByLabel('Reason for the total').fill('Rounded');
-    await balance.getByLabel('Reason for the total').press('Enter');
-    await expect
-      .poll(() => world.requests.filter((request) => request.method === 'PUT').at(-1))
-      .toMatchObject({
-        method: 'PUT',
-        body: { change: { kind: 'amount_off', value: '1', reason: 'Rounded' } },
-      });
+      .click();
+    const item = page.getByRole('group', { name: /^Change / });
+    await item.getByLabel('Discount or extra').fill('10');
+    await item.getByLabel('Reason').fill('Member of the board');
+    // Leaving the fields saves nothing, and Next says what is missing.
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page.getByText('A change is not applied yet')).toBeVisible();
+    expect(sent()).toEqual([]);
+    await expectNoAccessibilityViolations(page, '#main-content');
+    await item.getByRole('button', { name: 'Apply' }).click();
+    await expect(item).toHaveCount(0);
+    expect(sent().at(-1)).toMatchObject({
+      body: { change: { kind: 'percent_off', value: '10', reason: 'Member of the board' } },
+    });
+    await page.getByRole('button', { name: 'Change the total' }).click();
+    const total = page.getByRole('group', { name: 'Change the total' });
+    await total.getByLabel('Discount or extra').fill('1');
+    await total.getByLabel('How').selectOption('amount_off');
+    await total.getByLabel('Reason').fill('Rounded');
+    await total.getByRole('button', { name: 'Apply' }).click();
+    await expect(total).toHaveCount(0);
+    expect(sent().at(-1)).toMatchObject({ body: { change: { kind: 'amount_off', value: '1', reason: 'Rounded' } } });
     await expectNoAccessibilityViolations(page, '#main-content');
     await page.screenshot({ path: testInfo.outputPath('order-price-change.png'), fullPage: true });
   });
+
+  for (const width of [1440, 375])
+    test(`leads from the price to the receipt with Next at ${width}px`, async ({ page, world }, testInfo) => {
+      world.permissions = [...world.permissions, 'machine_jobs.override_price'];
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/orders/${salesIds.draft}`);
+      const flow = page.getByRole('region', { name: 'From price to receipt' });
+      const next = flow.getByRole('button', { name: 'Next' });
+      const shot = async (name: string) => {
+        await expectNoHorizontalScroll(page);
+        await expectNoAccessibilityViolations(page, '#main-content');
+        await page.screenshot({ path: testInfo.outputPath(`flow-${name}-${width}.png`), fullPage: true });
+      };
+      await shot('price');
+      await next.click();
+      // The keyboard goes on where the step begins.
+      await expect(flow.getByRole('radio', { name: /^Cash/ })).toBeFocused();
+      await shot('method');
+      await next.click();
+      await expect(flow.getByLabel(/^Handed over/)).toBeFocused();
+      await page.keyboard.type('200');
+      await expect(flow.getByText('Change to give back')).toBeVisible();
+      await shot('payment');
+      await next.click();
+      await expect(flow.getByText('Paid', { exact: true })).toBeVisible();
+      await shot('receipt');
+      await flow.getByRole('button', { name: 'Print receipt' }).click();
+      await expect(page).toHaveURL(/\/receipt$/);
+    });
 
   test('the cash register shows the journal by day and the register next to it', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 1000 });

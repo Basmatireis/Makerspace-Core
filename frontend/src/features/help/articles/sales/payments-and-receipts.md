@@ -2,20 +2,20 @@ Core records what was paid. It does not handle the money itself: the cash goes i
 
 ## Taking a payment
 
-Open the order and choose **Finalize and take payment** on a draft, or **Record payment** on a finalized order with an open amount. A window asks how the customer pays:
+Open the order and press **Next** until you are at **Method**. Choose how the customer pays and press **Next** again:
 
-- **Cash.** Enter the amount. If you type what the customer handed over, Core shows the change.
-- **Card.** Enter the terminal or provider and the transaction reference from the terminal slip. Each reference can be used once.
-- **Split.** Use this when one customer pays with cash and card together. Add as many payments as you need; **Fill remaining** completes the last one.
+- **Cash.** If you type what the customer handed over, Core shows the change.
+- **Card.** Enter the terminal or provider and the reference from the terminal slip. Each reference can be used once.
 - **Invoice.** No payment now; see _Invoices through wiRef_.
+- **Pay later.** The order is finalized and stays open. You see this only on a draft.
 
-The window shows how much is covered. A partial payment is fine: the rest stays outstanding and you can record it later. The time defaults to now; use **Change time** if the payment happened earlier.
+**Pay only a part** records less than the total. The rest stays open and you can record it later, also with the other method: that is how one customer pays with cash and card together. The time is now; use **Paid earlier** if the payment happened before.
 
-You need permission to record payments and to read them. Without it the order page shows the total but offers no payment button.
+You need permission to record payments and to read them. Without it the order page offers only **Pay later**.
 
 ## Receipts
 
-Once an order has received money, **Print receipt** appears on the order page. It opens a receipt you can print or save for the customer. If an order has several payments, you can print the receipt of a single payment from the payment's page.
+Once an order has received money, **Print receipt** appears on the order page, as the last step or, while a part is still open, at the top. It opens a receipt you can print or save for the customer. If an order has several payments, you can print the receipt of a single payment from the payment's page.
 
 ## The Payments page
 

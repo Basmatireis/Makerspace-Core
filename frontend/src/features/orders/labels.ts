@@ -4,6 +4,7 @@ import type {
   CreateCashMovementRequestReason,
   ExternalInvoiceRequestState,
   InvoiceRequestCommandReconciliationKind,
+  OrderItem,
   OrderPayment,
   OrderPaymentMethod,
   PaymentReversalInputReasonKind,
@@ -135,3 +136,10 @@ export const cashbookKindOptions = [
   { id: 'withdrawal', label: cashMovementKindLabel('withdrawal') },
   { id: 'deposit', label: cashMovementKindLabel('deposit') },
 ];
+
+/** The tag of an item's kind in the lists of an order. */
+export const itemKindTag: Record<OrderItem['kind'], { label: string; type: 'teal' | 'gray' | 'outline' }> = {
+  machine_job: { label: 'Job', type: 'teal' },
+  inventory_item: { label: 'Stock', type: 'gray' },
+  manual: { label: 'Custom', type: 'outline' },
+};

@@ -5,7 +5,7 @@ Every charge in the makerspace is an **order**. This page explains how an order 
 There are no counter sales. A sale always belongs to an order, and an order usually starts from a finished job.
 
 - On the **Orders** page, **Review jobs** lists finished jobs that are on no order yet, grouped by customer. Tick the jobs and create the orders; you get one draft per customer.
-- On a draft order, **Add item** › **Finished jobs** lists the jobs of its customer that are on no order yet. Tick one or several and add them together.
+- On a draft order, **Add item** shows the finished jobs of its customer that are on no order yet; add one or all. Type to search them and the inventory together. What you typed can also become a custom line with your own price.
 - **New order** starts an empty draft by hand. Use it for something sold from stock or a custom item.
 
 You need the permission to write orders to create and change them. Review jobs also needs access to jobs.
@@ -20,15 +20,24 @@ A draft can also be cancelled. You find **Cancel draft** in the menu at the end 
 
 ## Discounts and other price changes
 
-On a draft you can change the price of each item in the **Change** column, and the price of the whole order in the **Balance** card. Choose a percentage, an amount or a fixed price, and enter a reason; without one the change is not saved. The items come first, then the total.
+On a draft, click an item to open it. There you change its quantity and price and give a discount or an extra. **Change the total** in the **Price** step does the same for the whole order. Choose a percentage, an amount or a fixed price, and enter a reason.
 
-**Pays as** in the **Balance** card picks another price group for this one order.
+Core shows the new amount while you type, but nothing is saved until you press **Apply**. **Cancel** drops what you typed. The items come first, then the total.
+
+**Price group** in the **Price** step picks another price group for this one order.
 
 You need the permission to change prices for this. Once the order is finalized, nothing changes any more.
 
-## Finalize with or without payment
+## From price to receipt
 
-On a draft the main button is **Finalize and take payment** if you may record payments. It finalizes and records the payment in one step. **Finalize** alone leaves the total open, so the customer can pay later with **Record payment**.
+The card next to the items leads from top to bottom, always with **Next**:
+
+1. **Price.** Check the total. Everything can still be changed.
+2. **Method.** Cash, card, an invoice, or **Pay later**.
+3. **Payment.** The line above the button says what Next does. Here the order is finalized, together with the payment if there is one.
+4. **Receipt.** Print the receipt for the customer.
+
+A finished step folds to one line; **Change** goes back to it. After **Pay later** or a part payment, the order waits at **Method** until the rest is paid.
 
 ## Changing a finalized order
 
