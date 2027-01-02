@@ -5,8 +5,8 @@ import { addDays, dayMonthLabel, daysBetween, weekStart } from '../src/features/
 import { MACHINES, OUTAGES, TODAY, weekdayOf } from './data';
 import { bucketsOf, busyWhileOpen, count, decimal, dimension, hoursText, measure, percent, printersAtOnce, stepOf, sum, WEEKDAYS, within } from './compute';
 import { Bars, Columns, Heat, Legend } from './charts';
-import { Day, Week } from './Timeline';
-import { at, byHour, hoursOn, machinesDuring, openHoursOf, openOn, overOpenDays, runsIn, startOf, weekOf } from './runs';
+import { Timeline, weekOf } from './Timeline';
+import { at, byHour, machinesDuring, openHoursOf, openOn, overOpenDays, runsIn, startOf } from './runs';
 import { Board, Picture, Ranking, type TabProps } from './Board';
 import { Change, Panel, Part } from './parts';
 import { useStats } from './store';
@@ -26,11 +26,10 @@ export function Machines({ go, figure, pick }: TabProps) {
   const lastOpen = now.days[now.days.length - 1]?.day ?? range.from;
   const [days, setDays] = useState<string[]>(() => (figure === 'timeline' && pick ? [pick] : weekOf(lastOpen)));
   const shown = days[0] >= weekStart(range.from) && days[days.length - 1] <= addDays(weekStart(range.to), 6) ? days : weekOf(lastOpen);
-  const perDay = shown.map((day) => { const ran = hoursOn(now.jobs, day); return { day, opening: openOn(day), inside: ran.open, outside: ran.outside }; }); const shownHours = { open: sum(perDay.map((item) => item.inside)), outside: sum(perDay.map((item) => item.outside)) };
   const over = useMemo(() => overOpenDays(now.jobs), [now]); const all = over.open + over.around + over.closed;
   const grid = useMemo(() => byHour(now.jobs), [now]); const peak = grid.flatMap((row, weekday) => row.map((value, hour) => ({ weekday, hour, value }))).sort((a, b) => b.value - a.value)[0];
   const figures = [
-    { id: 'timeline', group: 'When', label: shown.length === 1 ? 'Day by day' : 'Week by week', value: hoursText(shownHours.open + shownHours.outside), change: <span className="st-change">{shown.length === 1 ? dayMonthLabel(shown[0]) : `${dayMonthLabel(shown[0])} – ${dayMonthLabel(shown[6])}`}</span> },
+    { id: 'timeline', group: 'When', label: 'Timeline', value: `${runsIn(shown[0], shown[shown.length - 1], now.jobs).length} runs`, change: <span className="st-change">{shown.length === 1 ? dayMonthLabel(shown[0]) : `${dayMonthLabel(shown[0])} – ${dayMonthLabel(shown[6])}`}</span> },
     { id: 'clock', group: 'When', label: 'By weekday and hour', value: all ? `${WEEKDAYS[peak.weekday].slice(0, 3)} ${peak.hour}:00` : '–', change: <span className="st-change">most machines running</span> },
     { id: 'open', group: 'When', label: 'During open days', value: percent(all ? (over.open / all) * 100 : 0), change: <span className="st-change">of the running time</span> },
     { id: 'hours', group: 'How much', label: 'Running time', value: hours.format(hours.value(now)), change: <Change by={hours} now={hours.value(now)} then={then && hours.value(then)} suffix={false} /> },
@@ -45,30 +44,18 @@ export function Machines({ go, figure, pick }: TabProps) {
   if (chosen === 'timeline') {
     const one = shown.length === 1; const move = (by: number) => { setPicked(undefined); setDays(one ? [addDays(shown[0], by)] : weekOf(addDays(shown[0], by * 7))); };
     const first = weekStart(range.from); const last = addDays(weekStart(range.to), 6); const runs = runsIn(shown[0], shown[shown.length - 1], now.jobs); const run = runs.find((job) => String(job.no) === picked);
-    const open = one ? openOn(shown[0]) : undefined; const during = open ? machinesDuring(open) : []; const all = shownHours.open + shownHours.outside;
-    const [cellMachine, cellDay] = !one && picked?.includes('|') ? picked.split('|') : []; const cellRuns = cellDay ? runsIn(cellDay, cellDay, now.jobs).filter((job) => job.machine === cellMachine) : []; const cellHours = cellDay ? hoursOn(cellRuns, cellDay) : null; const cellOpen = cellDay ? openOn(cellDay) : undefined;
-    const show = (day: string, job?: number) => { setPicked(job === undefined ? undefined : String(job)); setDays([day]); };
-    const span = (job: (typeof runs)[0]) => `${clock(job.start)} – ${clock(startOf(job) + job.hours)}${startOf(job) + job.hours >= at(job.day, 24) ? ', another day' : ''}`;
-    const inOut = (inside: number, outside: number) => <Bars rows={[{ key: 'open', name: 'While the lab was open', value: inside, text: hoursText(inside) }, { key: 'outside', name: 'Outside opening hours', value: outside, text: hoursText(outside), color: 'var(--st-2)' }]} />;
+    const opens = shown.flatMap((day) => openOn(day) ?? []); const open = one ? opens[0] : undefined; const during = open ? machinesDuring(open) : [];
     return <Board {...board}
-      picture={<Picture title={one ? `Machines on ${long(shown[0])}` : `Machines, ${dayMonthLabel(shown[0])} – ${dayMonthLabel(shown[6])} ${shown[6].slice(0, 4)}`} note={one ? 'Select a run to see it.' : 'Select hours to see the runs behind them, or a day to see it by the clock.'} actions={<>
+      picture={<Picture title={one ? long(shown[0]) : `${dayMonthLabel(shown[0])} – ${dayMonthLabel(shown[6])} ${shown[6].slice(0, 4)}`} note={one ? 'Select a run to see it.' : 'Select a run to see it, or a day to look at it alone.'} actions={<>
         {one && <Button kind="ghost" size="md" onClick={() => { setPicked(undefined); setDays(weekOf(shown[0])); }}>Whole week</Button>}
         <IconButton kind="ghost" size="md" align="bottom" label="Earlier" disabled={shown[0] <= first} onClick={() => move(-1)}><ChevronLeft /></IconButton><IconButton kind="ghost" size="md" align="bottom" label="Later" disabled={shown[shown.length - 1] >= last} onClick={() => move(1)}><ChevronRight /></IconButton></>}
-        legend={<ul className="st-legend"><li><i style={{ background: 'var(--st-1)' }} />While the lab was open</li><li><i style={{ background: 'var(--st-2)' }} />Outside opening hours</li>{one && <li><i className="st-time__failed" />Failed</li>}</ul>}
+        legend={<ul className="st-legend"><li><i style={{ background: 'var(--st-solo)' }} />Run</li><li><i style={{ background: 'var(--st-3)' }} />Failed</li><li><i className="st-time__key" />Open day</li><li><i className="st-heat__none" />Out of order</li></ul>}
         data={{ head: ['Machine', 'Day', 'Start', 'Hours', 'Outcome', 'Hours while open'], rows: runs.map((job) => [dimension('machine').name(job.machine), job.day, clock(job.start), job.hours, job.outcome, overOpenDays([job]).open]) }} format={(value) => value.toFixed(1)}>
-        {one ? <Day day={shown[0]} jobs={now.jobs} machines={rows} selected={run?.no} onRun={(job) => setPicked(String(job.no))} /> : <Week days={shown} jobs={now.jobs} machines={rows} selected={picked} onCell={(id) => setPicked(id === picked ? undefined : id)} onDay={(day) => show(day)} />}</Picture>}
-      panel={run && one ? <Panel title={dimension('machine').name(run.machine)} meta={`${long(run.day)}, ${span(run)}`}><div className="st-big"><strong>{hoursText(run.hours)}</strong><span className="st-change">{run.outcome}{run.reason && `, ${run.reason}`}</span></div>
-          <Part title="When it ran">{inOut(overOpenDays([run]).open, run.hours - overOpenDays([run]).open)}</Part>
-          <dl className="st-facts"><dt>Material</dt><dd>{dimension('material').name(run.material)}</dd><dt>Charged</dt><dd>{measure('charged').format(run.charged)}</dd></dl><Button kind="tertiary" size="md" onClick={() => setPicked(undefined)}>Back to the day</Button></Panel>
-        : cellHours && cellDay ? <Panel title={dimension('machine').name(cellMachine)} meta={`${long(cellDay)}, ${cellOpen ? `open ${cellOpen.from}:00 – ${cellOpen.to}:00` : 'no open day'}`}><div className="st-big"><strong>{hoursText(cellHours.open + cellHours.outside)}</strong><span className="st-change">on this day</span></div>
-          <Part title="When it ran">{inOut(cellHours.open, cellHours.outside)}</Part>
-          <Part title={cellRuns.length === 1 ? '1 run' : `${cellRuns.length} runs`}><ul className="st-lined">{cellRuns.map((job) => <li key={job.no}><button type="button" onClick={() => show(cellDay, job.no)}>{span(job)}<small>{hoursText(job.hours)}, {job.outcome.toLowerCase()}</small></button></li>)}</ul></Part></Panel>
-        : one ? <Panel title={open ? `Open ${open.from}:00 – ${open.to}:00` : 'No open day'} meta={open ? `${open.visitors} visits` : 'The lab was closed.'}><div className="st-big"><strong>{hoursText(all)}</strong><span className="st-change">all machines together</span></div>
-          <Part title="When they ran">{inOut(shownHours.open, shownHours.outside)}</Part>
-          {open && <Part title="Share of the opening hours in use">{during.length ? <Bars limit={4} rows={during.map((item) => ({ key: item.id, name: item.name, value: item.hours, text: percent((item.hours / (open.to - open.from)) * 100) }))} /> : <p className="st-quiet">No machine ran.</p>}</Part>}{open && <Button kind="tertiary" size="md" onClick={() => go('visitors', 'each', open.day)}>Visitors of this day</Button>}</Panel>
-          : <Panel title="The whole week" meta={`${runs.length} runs on ${perDay.filter((item) => item.opening).length} open days and the days between`}><div className="st-big"><strong>{hoursText(all)}</strong><span className="st-change">all machines together</span></div>
-            <Part title="When they ran">{inOut(shownHours.open, shownHours.outside)}</Part>
-            <Part title="Open days"><ul className="st-lined">{perDay.map(({ day, opening, inside, outside }) => opening && <li key={day}><button type="button" onClick={() => show(day)}>{WEEKDAYS[opening.weekday]}, {opening.from}:00 – {opening.to}:00<small>{hoursText(inside)} while open, {hoursText(outside)} outside, {opening.visitors} visits</small></button></li>)}</ul></Part></Panel>} />;
+        <Timeline days={shown} jobs={now.jobs} machines={rows} selected={run?.no} onRun={(job) => setPicked(String(job.no))} onDay={(day) => { setPicked(undefined); setDays([day]); }} /></Picture>}
+      panel={run ? <Panel title={dimension('machine').name(run.machine)} meta={`${long(run.day)}, ${clock(run.start)}`}><div className="st-big"><strong>{hoursText(run.hours)}</strong><span className="st-change">until {clock(startOf(run) + run.hours)}{startOf(run) + run.hours >= at(run.day, 24) ? ', another day' : ''}</span></div>
+          <dl className="st-facts"><dt>While the lab was open</dt><dd>{hoursText(overOpenDays([run]).open)}</dd><dt>Outcome</dt><dd>{run.outcome}</dd>{run.reason && <><dt>Reason</dt><dd>{run.reason}</dd></>}<dt>Material</dt><dd>{dimension('material').name(run.material)}</dd><dt>Charged</dt><dd>{measure('charged').format(run.charged)}</dd></dl><Button kind="tertiary" size="md" onClick={() => setPicked(undefined)}>{one ? 'Back to the day' : 'Back to the week'}</Button></Panel>
+        : one ? <Panel title={open ? 'Open day' : 'No open day'} meta={open ? `${open.from}:00 – ${open.to}:00, ${open.visitors} visits` : `${runs.length} runs`}>{open && <Part title="Running while open">{during.length ? <Bars rows={during.map((item) => ({ key: item.id, name: item.name, value: item.hours, text: percent((item.hours / (open.to - open.from)) * 100), note: hoursText(item.hours) }))} /> : <p className="st-quiet">No machine ran.</p>}</Part>}{open && <Button kind="tertiary" size="md" onClick={() => go('visitors', 'each', open.day)}>Visitors of this day</Button>}</Panel>
+          : <Panel title="Open days this week" meta={`${opens.length} open days, ${runs.length} runs`}>{opens.length ? <ul className="st-lined">{opens.map((item) => { const ran = machinesDuring(item); return <li key={item.day}><button type="button" onClick={() => setDays([item.day])}><strong>{WEEKDAYS[item.weekday]}, {item.from}:00 – {item.to}:00</strong><small>{ran.length} machines, {hoursText(sum(ran.map((entry) => entry.hours)))} while open, {item.visitors} visits</small></button></li>; })}</ul> : <p className="st-quiet">The lab was closed this week.</p>}</Panel>} />;
   }
   if (chosen === 'clock') {
     const machine = rows.find((item) => item.id === picked); const own = machine ? byHour(machine.own.jobs) : grid; const open = openHoursOf(now);

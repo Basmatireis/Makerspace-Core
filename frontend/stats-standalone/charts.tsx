@@ -108,7 +108,7 @@ export function Legend({ items, before, events }: { items: string[]; before?: st
   );
 }
 
-export type Bar = { key: string; name: string; value: number; text: string; note?: string; on?: boolean; color?: string };
+export type Bar = { key: string; name: string; value: number; text: string; note?: string; on?: boolean };
 /** Bars on one line each; a row is a button where it leads somewhere. */
 export function Bars({ rows, onPick, hint, limit = 6 }: { rows: Bar[]; onPick?: (row: Bar) => void; hint?: (row: Bar) => string; limit?: number }) {
   const [all, setAll] = useState(false);
@@ -117,7 +117,7 @@ export function Bars({ rows, onPick, hint, limit = 6 }: { rows: Bar[]; onPick?: 
   const line = (row: Bar) => (
     <>
       <span className="st-bars__name">{row.name}</span><span className="st-bars__value">{row.text}</span>
-      <span className="st-bars__track"><i style={{ background: row.color, inlineSize: `${Math.max(0, row.value / top) * 100}%` }} /></span>
+      <span className="st-bars__track"><i style={{ inlineSize: `${Math.max(0, row.value / top) * 100}%` }} /></span>
       {row.note && <small>{row.note}</small>}
     </>
   );

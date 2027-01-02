@@ -1,11 +1,11 @@
 // PROTOTYPE: when machines ran, and how that lies over the open days. Core has start and end of every run.
-import { addDays, weekStart } from '../src/features/machinelogbook/statistics/period';
+import { addDays } from '../src/features/machinelogbook/statistics/period';
 import { JOBS, MACHINES, OPEN_DAYS, weekdayOf, type Job, type OpenDay } from './data';
 import { sum, type Slice } from './compute';
 
 export const at = (day: string, hour: number) => Date.parse(`${day}T00:00:00Z`) / 3_600_000 + hour;
 export const startOf = (job: Job) => at(job.day, job.start);
-export const overlap = (a: number, b: number, c: number, d: number) => Math.max(0, Math.min(b, d) - Math.max(a, c));
+const overlap = (a: number, b: number, c: number, d: number) => Math.max(0, Math.min(b, d) - Math.max(a, c));
 const byDay = new Map(OPEN_DAYS.map((open) => [open.day, open]));
 export const openOn = (day: string) => byDay.get(day);
 /** Hours of a run on each open day it touches; prints can run for days. */
@@ -14,13 +14,6 @@ function onOpenDays(job: Job) {
   for (let day = job.day; at(day, 0) < from + job.hours; day = addDays(day, 1)) { const open = byDay.get(day); const hours = open ? overlap(from, from + job.hours, at(day, open.from), at(day, open.to)) : 0; if (open && hours) found.push({ open, hours }); }
   return found;
 }
-/** Running hours on one day, while the lab was open and outside. */
-export function hoursOn(jobs: Job[], day: string) {
-  const open = byDay.get(day); let inside = 0; let all = 0;
-  for (const job of jobs) { const from = startOf(job); const to = from + job.hours; all += overlap(from, to, at(day, 0), at(day, 24)); if (open) inside += overlap(from, to, at(day, open.from), at(day, open.to)); }
-  return { open: inside, outside: Math.max(0, all - inside) };
-}
-export const weekOf = (day: string) => { const monday = weekStart(day); return Array.from({ length: 7 }, (_, index) => addDays(monday, index)); };
 /** Every run that touches the days, also those started before. */
 export const runsIn = (from: string, to: string, jobs = JOBS) => jobs.filter((job) => job.day <= to && job.day >= addDays(from, -3) && startOf(job) + job.hours > at(from, 0));
 export function machinesDuring(open: OpenDay) {
