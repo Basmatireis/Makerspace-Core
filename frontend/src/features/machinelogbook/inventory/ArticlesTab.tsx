@@ -1,7 +1,7 @@
 import { LoadingSkeleton } from '../../../app/LoadingSkeleton';
 import { useState } from 'react';
 import { Button, TableCell } from '@carbon/react';
-import { Add } from '@carbon/icons-react';
+import { Add, DocumentPdf } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { Material, MaterialUnit } from '../../../api/generated/models';
@@ -23,6 +23,7 @@ import { colorsOf, Swatch } from './colour';
 import { Figure } from './Figure';
 import { ListAndSide } from './ListAndSide';
 import { MaterialArt } from './MaterialArt';
+import { PriceListModal } from './PriceListModal';
 import { priceDecimals, PriceFigure } from './PriceLines';
 import { articleCount, BELOW_COST, isLow, stockSum, useArticlePrices } from './stock';
 import { TodoSide } from './TodoSide';
@@ -51,6 +52,7 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
   const [selected, select] = useSelectedRow();
   // The tab stays while one goes through several articles.
   const [tab, setTab] = useState<ArticleTab>('price');
+  const [printing, setPrinting] = useState(false);
   const [dialog, setDialog] = useState<ArticleDialog | null>(null);
   // Plain parameters (q, stock, type, ...) so a link can name a filter without knowing the tab.
   const url = useUrlState('');
@@ -224,11 +226,18 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
             rank: (row) => typeOrder.get(row.materialTypeId) ?? typeOrder.size,
           }}
           toolbarAction={
-            allowed.receive ? (
-              <Button renderIcon={Add} onClick={onReceive} data-guide="workshop-receive-stock">
-                Receive stock
-              </Button>
-            ) : undefined
+            <>
+              {can('pricing.read') && (
+                <Button kind="ghost" renderIcon={DocumentPdf} onClick={() => setPrinting(true)}>
+                  Price list
+                </Button>
+              )}
+              {allowed.receive && (
+                <Button renderIcon={Add} onClick={onReceive} data-guide="workshop-receive-stock">
+                  Receive stock
+                </Button>
+              )}
+            </>
           }
           filterCategories={[
             SHOW_FILTER,
@@ -257,6 +266,12 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
           }}
         />
       </ListAndSide>
+      {printing && (
+        <PriceListModal
+          unpriced={articles.filter((row) => row.active && prices.priceOf(row) === null).map((row) => row.name)}
+          onClose={() => setPrinting(false)}
+        />
+      )}
       {current && (
         <ArticleDialogs
           material={current}

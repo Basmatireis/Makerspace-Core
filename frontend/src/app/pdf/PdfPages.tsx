@@ -34,6 +34,8 @@ export function PdfPages({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
+        // Pages of the document before would pass for this one.
+        container.replaceChildren();
         setStatus(error instanceof NotAPdfError ? 'intercepted' : 'failed');
         done.current?.(false);
       });

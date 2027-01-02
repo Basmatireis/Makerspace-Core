@@ -11983,6 +11983,36 @@ paths:
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /price-list.pdf:
+    get:
+      tags: [Pricing]
+      operationId: getPriceListPdf
+      summary: Download the price list as PDF
+      description: |
+        Requires pricing.read and inventory.read. `notice` is a sheet for the wall with one line per material type, `full`
+        lists every article with its number. Both are A4 and continue on further pages when they are long. Articles without
+        a price in the chosen groups are left out, and so are machine prices without machines.read. No stock levels, costs
+        or people.
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: layout, in: query, required: true, schema: {$ref: "#/components/schemas/PriceListLayout"}}
+        - {name: language, in: query, required: true, schema: {$ref: "#/components/schemas/PriceListLanguage"}}
+        - name: groupIds
+          in: query
+          description: "Active price groups, one column each, in the order of the groups with the normal price first. At most 3 for `notice`. Without it only the normal price is listed."
+          style: form
+          explode: false
+          schema: {type: array, maxItems: 5, uniqueItems: true, items: {$ref: "#/components/schemas/UUIDv7"}}
+      responses:
+        "200":
+          description: The price list.
+          headers: {Cache-Control: {$ref: "#/components/headers/NoStore"}, Content-Disposition: {schema: {type: string}}, X-Content-Type-Options: {schema: {type: string, enum: [nosniff]}}}
+          content: {application/pdf: {schema: {type: string, format: binary}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /pricing-groups/order:
     put:
       tags: [Pricing]
@@ -31128,6 +31158,12 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/TerminalStaffMachine"}}
+    PriceListLayout:
+      type: string
+      enum: [notice, full]
+    PriceListLanguage:
+      type: string
+      enum: [de, en]
     TerminalPriceCatalogue:
       type: object
       additionalProperties: false
