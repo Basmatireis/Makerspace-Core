@@ -14,7 +14,7 @@ import (
 func (f financeFixture) newTodo(t *testing.T, p authorization.Principal, title string) workinggroups.TodoDetail {
 	t.Helper()
 	detail, err := f.service.CreateTodo(testContext(t), p, workinggroups.CreateTodoInput{
-		GroupID: f.group.ID, Title: title, DueOn: time.Now().UTC().AddDate(0, 0, 3),
+		GroupID: &f.group.ID, Title: title, DueOn: ptr(time.Now().UTC().AddDate(0, 0, 3)),
 	}, nil)
 	if err != nil {
 		t.Fatal(err)

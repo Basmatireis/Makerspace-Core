@@ -26,6 +26,7 @@ import type { SignagePlayerOpenDay } from './signagePlayerOpenDay';
 import type { SignagePlayerRuleNotice } from './signagePlayerRuleNotice';
 import type { SignagePlayerStream } from './signagePlayerStream';
 import type { SignagePlayerTimelapse } from './signagePlayerTimelapse';
+import type { SignagePlayerTodo } from './signagePlayerTodo';
 
 export interface SignagePlayerLive {
   serverTime: string;
@@ -47,7 +48,7 @@ export interface SignagePlayerLive {
   openDays: SignagePlayerOpenDay[];
   /** @maxItems 20 */
   events: SignagePlayerEvent[];
-  /** Present only while the display's publication contains a calendar widget; holds only the categories a published calendar widget shows. */
+  /** Present only while the display's publication contains a calendar widget, a poster with a calendar scene or a workshop screen; holds only the categories a published calendar widget shows. */
   calendar: SignagePlayerCalendar | null;
   /**
      * Camera streams the device may watch right now: machines used by a camera widget of the published scene whose assignment has camera streaming on, respecting the display's `allowCameraOutside` setting.
@@ -60,4 +61,9 @@ export interface SignagePlayerLive {
      * @nullable
      */
   timelapses: SignagePlayerTimelapse[] | null;
+  /**
+     * Present only while the display's publication contains a workshop screen: the open to-dos of the whole makerspace, soonest first, a repeating one from two days before its date. To-dos of working groups never appear.
+     * @maxItems 50
+     */
+  todos?: SignagePlayerTodo[];
 }

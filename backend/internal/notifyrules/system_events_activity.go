@@ -624,7 +624,7 @@ func (e *SystemEvents) WorkingGroupTicketUpdated(ctx context.Context, tx pgx.Tx,
 		ExcludedPeople: []uuid.UUID{change.ActorID},
 		Restricted:     true,
 		Subjects:       map[string]string{"ticket": change.TicketID.String()},
-		Link:           "/working-groups/tasks",
+		Link:           "/working-groups/tasks?group=all&item=ticket:" + change.TicketID.String(),
 	})
 }
 

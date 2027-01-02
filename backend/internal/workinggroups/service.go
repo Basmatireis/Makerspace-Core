@@ -350,7 +350,7 @@ func (s *Service) RemoveMember(
 			return err
 		}
 		if err := q.ClearWorkingGroupTodoAssignments(ctx, workinggroupsdb.ClearWorkingGroupTodoAssignmentsParams{
-			GroupID: groupID, PersonID: &personID,
+			GroupID: &groupID, PersonID: &personID,
 		}); err != nil {
 			return err
 		}

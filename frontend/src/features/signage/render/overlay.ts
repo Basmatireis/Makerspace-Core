@@ -20,15 +20,18 @@ export function overlayOf(
   announcements: readonly RenderAnnouncement[],
   now: number,
 ): RenderAnnouncement[] {
-  const widgets = (scene?.blocks ?? [])
-    .filter((block) => !block.hidden)
-    .flatMap((block) => (block.widget.type === 'announcement' ? [block.widget] : []));
+  const visible = (scene?.blocks ?? []).filter((block) => !block.hidden);
+  const widgets = visible.flatMap((block) => (block.widget.type === 'announcement' ? [block.widget] : []));
+  // The workshop screen has an area for notices, where they take turns.
+  const takesAll = visible.some((block) => block.widget.type === 'workshop');
   // A widget that shows only the newest one has no place for the others.
   const placed = widgets.flatMap((widget) => {
     const matching = announcements.filter((item) => inWidget(item, widget));
     return widget.whenMany === 'newest' ? matching.slice(0, 1) : matching;
   });
-  const over = announcements.filter((item) => item.showAs && !placed.includes(item));
+  const over = announcements.filter(
+    (item) => item.showAs && !placed.includes(item) && !(takesAll && item.showAs !== 'full'),
+  );
   const full = over.filter((item) => item.showAs === 'full');
   const shown = full[Math.floor(now / FULL_MS) % Math.max(1, full.length)];
   return over.filter((item) => item.showAs !== 'full' || item === shown);

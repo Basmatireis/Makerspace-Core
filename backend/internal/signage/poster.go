@@ -108,25 +108,19 @@ func (w *posterW) validate(block string, refs *WidgetRefs) error {
 	if w.Colors == nil || w.Texts == nil {
 		return blockError(block, "a poster needs colors and texts")
 	}
-	for _, color := range []string{w.Colors.Primary, w.Colors.Secondary, w.Colors.Accent} {
-		if !colorPattern.MatchString(color) {
-			return blockError(block, "poster colours must be lowercase #rrggbb")
-		}
+	if err := w.Colors.validate(block); err != nil {
+		return err
 	}
-	if !inSet(w.Languages, PosterLanguagesDe, PosterLanguagesEn, PosterLanguagesBoth) ||
-		!inSet(w.Appearance, PosterAppearanceLight, PosterAppearanceDark, PosterAppearanceSchedule) {
-		return blockError(block, "poster languages or appearance is invalid")
+	if !inSet(w.Languages, PosterLanguagesDe, PosterLanguagesEn, PosterLanguagesBoth) {
+		return blockError(block, "poster languages is invalid")
 	}
 	if w.LanguageSeconds < minPosterLanguageSeconds || w.LanguageSeconds > maxPosterLanguageSeconds {
 		return blockError(
 			block, "languageSeconds must be between %d and %d", minPosterLanguageSeconds, maxPosterLanguageSeconds,
 		)
 	}
-	if !posterClockPattern.MatchString(w.DarkFrom) || !posterClockPattern.MatchString(w.DarkUntil) {
-		return blockError(block, "darkFrom and darkUntil must be times like 17:00")
-	}
-	if w.Appearance == PosterAppearanceSchedule && w.DarkFrom == w.DarkUntil {
-		return blockError(block, "darkFrom and darkUntil must differ")
+	if err := validateAppearance(block, w.Appearance, w.DarkFrom, w.DarkUntil); err != nil {
+		return err
 	}
 	if err := w.validateScenes(block); err != nil {
 		return err
@@ -173,6 +167,29 @@ func (w *posterW) validate(block string, refs *WidgetRefs) error {
 		}
 	}
 	w.fillLists()
+	return nil
+}
+
+func (c *posterColors) validate(block string) error {
+	for _, color := range []string{c.Primary, c.Secondary, c.Accent} {
+		if !colorPattern.MatchString(color) {
+			return blockError(block, "colours must be lowercase #rrggbb")
+		}
+	}
+	return nil
+}
+
+// validateAppearance checks when a poster or workshop screen is dark.
+func validateAppearance(block string, appearance PosterAppearance, darkFrom, darkUntil string) error {
+	if !inSet(appearance, PosterAppearanceLight, PosterAppearanceDark, PosterAppearanceSchedule) {
+		return blockError(block, "appearance is invalid")
+	}
+	if !posterClockPattern.MatchString(darkFrom) || !posterClockPattern.MatchString(darkUntil) {
+		return blockError(block, "darkFrom and darkUntil must be times like 17:00")
+	}
+	if appearance == PosterAppearanceSchedule && darkFrom == darkUntil {
+		return blockError(block, "darkFrom and darkUntil must differ")
+	}
 	return nil
 }
 

@@ -319,9 +319,11 @@ func (s *Server) CreateWorkingGroupTodo(
 		GroupID:          r.Body.GroupId,
 		Title:            r.Body.Title,
 		AssigneePersonID: r.Body.AssigneePersonId,
-		DueOn:            r.Body.DueOn.Time,
 		ColumnID:         r.Body.ColumnId,
 		MachineID:        r.Body.MachineId,
+	}
+	if r.Body.DueOn != nil {
+		input.DueOn = &r.Body.DueOn.Time
 	}
 	input.RepeatEveryDays = intFromInt32(r.Body.RepeatEveryDays)
 	detail, err := s.workingGroups.CreateTodo(ctx, p, input, requestIDPointer(ctx))
@@ -361,12 +363,9 @@ func (s *Server) UpdateWorkingGroupTodo(
 		ExpectedVersion: r.Body.ExpectedVersion,
 		Title:           r.Body.Title,
 		Assignee:        optionalID(r.Body.AssigneePersonId),
+		DueOn:           optionalDate(r.Body.DueOn),
 		ColumnID:        r.Body.ColumnId,
 		Machine:         optionalID(r.Body.MachineId),
-	}
-	if r.Body.DueOn != nil {
-		due := r.Body.DueOn.Time
-		input.DueOn = &due
 	}
 	input.RepeatEveryDays = optionalInt(r.Body.RepeatEveryDays)
 	detail, err := s.workingGroups.UpdateTodo(ctx, p, r.TodoId, input, requestIDPointer(ctx))
@@ -570,11 +569,9 @@ func workingGroupTodoDTO(item workinggroups.Todo) openapi.WorkingGroupTodo {
 	result := openapi.WorkingGroupTodo{
 		Id:           item.ID,
 		GroupId:      item.GroupID,
-		GroupName:    item.GroupName,
 		Title:        item.Title,
 		Assignee:     workingGroupPersonDTO(item.Assignee),
 		CreatedBy:    workingGroupPersonDTO(item.CreatedBy),
-		DueOn:        openapi_types.Date{Time: item.DueOn},
 		ColumnId:     item.ColumnID,
 		Done:         item.Done,
 		DoneAt:       item.DoneAt,
@@ -584,6 +581,12 @@ func workingGroupTodoDTO(item workinggroups.Todo) openapi.WorkingGroupTodo {
 		CreatedAt:    item.CreatedAt,
 		UpdatedAt:    item.UpdatedAt,
 		Link:         taskLinkDTO(item.Link),
+	}
+	if item.GroupID != nil {
+		result.GroupName = &item.GroupName
+	}
+	if item.DueOn != nil {
+		result.DueOn = &openapi_types.Date{Time: *item.DueOn}
 	}
 	if item.LatestComments != nil {
 		latest := workingGroupCommentsDTO(item.LatestComments)

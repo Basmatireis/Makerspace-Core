@@ -117,7 +117,7 @@ func TestWorkingGroupTasksRequireReadPermissionEverywhere(t *testing.T) {
 		check("list todos", err)
 		_, err = service.GetTodo(ctx, p, id)
 		check("get todo", err)
-		_, err = service.CreateTodo(ctx, p, workinggroups.CreateTodoInput{GroupID: group, Title: "x", DueOn: due}, nil)
+		_, err = service.CreateTodo(ctx, p, workinggroups.CreateTodoInput{GroupID: ptr(group), Title: "x", DueOn: ptr(due)}, nil)
 		check("create todo", err)
 		_, err = service.UpdateTodo(ctx, p, id, workinggroups.UpdateTodoInput{ExpectedVersion: 1}, nil)
 		check("update todo", err)
@@ -246,7 +246,7 @@ func TestWorkingGroupTicketsOutsidersWriteReadAndFollowButNeverWorkOnThem(t *tes
 	assertCount(t, pool, `SELECT count(*) FROM working_group_tickets WHERE status <> 'new'`, 0)
 
 	// To-dos do not exist for outsiders: not in lists, 404 for every single-to-do operation, 403 for creating one.
-	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "Clean the lens", DueOn: day(2027, 1, 15)}, nil)
+	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "Clean the lens", DueOn: ptr(day(2027, 1, 15))}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +269,7 @@ func TestWorkingGroupTicketsOutsidersWriteReadAndFollowButNeverWorkOnThem(t *tes
 	_, err = f.service.AddTodoComment(ctx, f.outsider, todo.Todo.ID, workinggroups.CommentInput{Text: "x"}, nil)
 	requireAppError(t, err, http.StatusNotFound, "")
 	requireAppError(t, f.service.DeleteTodo(ctx, f.outsider, todo.Todo.ID, nil), http.StatusNotFound, "")
-	_, err = f.service.CreateTodo(ctx, f.outsider, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "x", DueOn: day(2027, 1, 1)}, nil)
+	_, err = f.service.CreateTodo(ctx, f.outsider, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "x", DueOn: ptr(day(2027, 1, 1))}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	assertCount(t, pool, `SELECT count(*) FROM working_group_todos`, 1)
 	// The same to-do is there for the member, the lead and the manager.
@@ -432,26 +432,26 @@ func TestWorkingGroupTodosRepeatAndLifecycle(t *testing.T) {
 	f := newTaskFixture(t, pool, "wgt-todo")
 	due := day(2027, 1, 10)
 
-	_, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "  ", DueOn: due}, nil)
+	_, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "  ", DueOn: ptr(due)}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "")
-	_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "x"}, nil)
+	_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "x"}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "")
 	zero, huge := 0, 731
 	for _, repeat := range []*int{&zero, &huge} {
-		_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "x", DueOn: due, RepeatEveryDays: repeat}, nil)
+		_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "x", DueOn: ptr(due), RepeatEveryDays: repeat}, nil)
 		requireAppError(t, err, http.StatusUnprocessableEntity, "")
 	}
-	_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "x", DueOn: due, AssigneePersonID: &f.outsiderID}, nil)
+	_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "x", DueOn: ptr(due), AssigneePersonID: &f.outsiderID}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "assignee_not_in_group")
-	_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: ids.New(), Title: "x", DueOn: due}, nil)
+	_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: ptr(ids.New()), Title: "x", DueOn: ptr(due)}, nil)
 	requireAppError(t, err, http.StatusNotFound, "")
 	assertCount(t, pool, `SELECT count(*) FROM working_group_todos`, 0)
 
 	seven := 7
 	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{
-		GroupID: f.group.ID, Title: "Check the filters", DueOn: due, AssigneePersonID: &f.memberID, RepeatEveryDays: &seven,
+		GroupID: &f.group.ID, Title: "Check the filters", DueOn: ptr(due), AssigneePersonID: &f.memberID, RepeatEveryDays: &seven,
 	}, nil)
-	if err != nil || todo.Todo.ColumnID != f.columnTodo || todo.Todo.Done || todo.Todo.RepeatEveryDays == nil || *todo.Todo.RepeatEveryDays != 7 ||
+	if err != nil || *todo.Todo.ColumnID != f.columnTodo || todo.Todo.Done || todo.Todo.RepeatEveryDays == nil || *todo.Todo.RepeatEveryDays != 7 ||
 		!todo.Todo.IsMine || todo.Todo.CreatedBy == nil {
 		t.Fatalf("todo = %+v, %v", todo.Todo, err)
 	}
@@ -463,7 +463,7 @@ func TestWorkingGroupTodosRepeatAndLifecycle(t *testing.T) {
 	patched, err := f.service.UpdateTodo(ctx, f.lead, todo.Todo.ID, workinggroups.UpdateTodoInput{
 		ExpectedVersion: 1, Title: &title, ColumnID: &f.columnProgress, Assignee: workinggroups.OptionalID{Set: true},
 	}, nil)
-	if err != nil || patched.Todo.Title != title || patched.Todo.ColumnID != f.columnProgress || patched.Todo.Assignee != nil || patched.Todo.Version != 2 {
+	if err != nil || patched.Todo.Title != title || *patched.Todo.ColumnID != f.columnProgress || patched.Todo.Assignee != nil || patched.Todo.Version != 2 {
 		t.Fatalf("patched = %+v, %v", patched.Todo, err)
 	}
 	if _, err := f.service.UpdateTodo(ctx, f.lead, todo.Todo.ID, workinggroups.UpdateTodoInput{
@@ -480,7 +480,7 @@ func TestWorkingGroupTodosRepeatAndLifecycle(t *testing.T) {
 	next, err := f.service.GetTodo(ctx, f.member, *done.NextTodoID)
 	wantDue := time.Now().UTC().AddDate(0, 0, 7)
 	if err != nil || next.Todo.Done || next.Todo.Title != title || next.Todo.Assignee == nil || next.Todo.Assignee.ID != f.memberID ||
-		next.Todo.ColumnID != f.columnProgress || next.Todo.RepeatEveryDays == nil || *next.Todo.RepeatEveryDays != 7 ||
+		*next.Todo.ColumnID != f.columnProgress || next.Todo.RepeatEveryDays == nil || *next.Todo.RepeatEveryDays != 7 ||
 		next.Todo.DueOn.Format("2006-01-02") != wantDue.Format("2006-01-02") {
 		t.Fatalf("next = %+v, %v", next.Todo, err)
 	}
@@ -498,7 +498,7 @@ func TestWorkingGroupTodosRepeatAndLifecycle(t *testing.T) {
 	assertCount(t, pool, `SELECT count(*) FROM working_group_todos`, 2)
 
 	// A to-do without a repeat spawns nothing; comments are always internal; delete is hard.
-	single, err := f.service.CreateTodo(ctx, f.manager, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "Once", DueOn: due}, nil)
+	single, err := f.service.CreateTodo(ctx, f.manager, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "Once", DueOn: ptr(due)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -554,7 +554,7 @@ func TestWorkingGroupColumns(t *testing.T) {
 	if _, err := f.service.PlanTicket(ctx, f.member, ticket.Ticket.ID, workinggroups.PlanTicketInput{ColumnID: &f.columnProgress}, nil); err != nil {
 		t.Fatal(err)
 	}
-	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "Sort me too", DueOn: due, ColumnID: &f.columnProgress}, nil)
+	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "Sort me too", DueOn: ptr(due), ColumnID: &f.columnProgress}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -602,7 +602,7 @@ func TestWorkingGroupColumns(t *testing.T) {
 		t.Fatalf("moved ticket = %+v, %v", moved.Ticket, err)
 	}
 	movedTodo, err := f.service.GetTodo(ctx, f.member, todo.Todo.ID)
-	if err != nil || movedTodo.Todo.ColumnID != todoID {
+	if err != nil || *movedTodo.Todo.ColumnID != todoID {
 		t.Fatalf("moved todo = %+v, %v", movedTodo.Todo, err)
 	}
 
@@ -612,7 +612,7 @@ func TestWorkingGroupColumns(t *testing.T) {
 		t.Fatalf("replaced = %+v, %v", replaced.Columns, err)
 	}
 	movedTodo, err = f.service.GetTodo(ctx, f.member, todo.Todo.ID)
-	if err != nil || movedTodo.Todo.ColumnID != replaced.Columns[0].ID {
+	if err != nil || *movedTodo.Todo.ColumnID != replaced.Columns[0].ID {
 		t.Fatalf("todo after replace = %+v, %v", movedTodo.Todo, err)
 	}
 	_, err = f.service.SetColumns(ctx, f.lead, f.group.ID, []workinggroups.ColumnInput{}, nil)
@@ -694,7 +694,7 @@ func TestPeopleMergeMovesWorkingGroupTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := f.service.CreateTodo(ctx, f.manager, workinggroups.CreateTodoInput{
-		GroupID: f.group.ID, Title: "For source", DueOn: day(2027, 5, 1), AssigneePersonID: &source,
+		GroupID: &f.group.ID, Title: "For source", DueOn: ptr(day(2027, 5, 1)), AssigneePersonID: &source,
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -738,7 +738,7 @@ func TestSubjectRequestWorkingGroupTasksExport(t *testing.T) {
 	if _, err := f.service.AddTicketComment(ctx, f.outsider, theirs.Ticket.ID, workinggroups.CommentInput{Text: "Same here"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "Member's to-do", DueOn: day(2027, 4, 1)}, nil); err != nil {
+	if _, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "Member's to-do", DueOn: ptr(day(2027, 4, 1))}, nil); err != nil {
 		t.Fatal(err)
 	}
 	_ = mine
@@ -794,7 +794,7 @@ func TestWorkingGroupRemovedMemberLosesInsideRightsAtOnce(t *testing.T) {
 	if _, err := f.service.AddTicketComment(ctx, f.member, ticket.Ticket.ID, workinggroups.CommentInput{Text: "Internal", Internal: true}, nil); err != nil {
 		t.Fatal(err)
 	}
-	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "T", DueOn: day(2027, 1, 1)}, nil)
+	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "T", DueOn: ptr(day(2027, 1, 1))}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -833,11 +833,11 @@ func TestWorkingGroupReferencesToOtherGroupsAreRefused(t *testing.T) {
 		ExpectedVersion: planned.Ticket.Version, Assignee: workinggroups.OptionalID{Set: true, Value: &personB},
 	}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "assignee_not_in_group")
-	_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "x", DueOn: due, ColumnID: &columnB}, nil)
+	_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "x", DueOn: ptr(due), ColumnID: &columnB}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "working_group_column_not_found")
-	_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "x", DueOn: due, AssigneePersonID: &personB}, nil)
+	_, err = f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "x", DueOn: ptr(due), AssigneePersonID: &personB}, nil)
 	requireAppError(t, err, http.StatusUnprocessableEntity, "assignee_not_in_group")
-	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "In A", DueOn: due}, nil)
+	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "In A", DueOn: ptr(due)}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -892,7 +892,7 @@ func TestWorkingGroupDeletesAreForManagement(t *testing.T) {
 		t.Fatal(err)
 	}
 	commentID := withComments.Comments[0].ID
-	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "T", DueOn: day(2027, 1, 1)}, nil)
+	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "T", DueOn: ptr(day(2027, 1, 1))}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -972,7 +972,7 @@ func TestWorkingGroupRepeatingTodoCreatesNoSecondSuccessor(t *testing.T) {
 	f := newTaskFixture(t, pool, "wgt-successor")
 	seven := 7
 	todo, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{
-		GroupID: f.group.ID, Title: "Weekly", DueOn: day(2027, 1, 1), RepeatEveryDays: &seven,
+		GroupID: &f.group.ID, Title: "Weekly", DueOn: ptr(day(2027, 1, 1)), RepeatEveryDays: &seven,
 	}, nil)
 	if err != nil {
 		t.Fatal(err)

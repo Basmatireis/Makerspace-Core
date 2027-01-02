@@ -9,7 +9,7 @@ export type Starter = {
   label: string;
   zones: readonly (readonly [number, number, number, number])[];
   /** Fills the whole screen with this widget instead of laying out empty blocks. */
-  widget?: 'poster';
+  widget?: 'poster' | 'workshop';
   /** Shape the starter is made for; choosing it sets the new screen to it. */
   aspectRatio?: SignageAspectRatio;
 };
@@ -68,6 +68,13 @@ export const STARTERS: readonly Starter[] = [
     zones: [[0, 0, 1, 1]],
     widget: 'poster',
     aspectRatio: { width: 9, height: 16 },
+  },
+  {
+    id: 'workshop',
+    label: 'Workshop screen (two monitors)',
+    zones: [[0, 0, 1, 1]],
+    widget: 'workshop',
+    aspectRatio: { width: 32, height: 9 },
   },
 ];
 

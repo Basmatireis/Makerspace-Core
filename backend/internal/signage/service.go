@@ -35,6 +35,8 @@ type Service struct {
 	calendar PublicCalendar
 	// announcements is nil without WithAnnouncements.
 	announcements AnnouncementSource
+	// todos is nil without WithTodos.
+	todos TodoSource
 
 	pairingRequests *ratelimit.Limiter // pairing codes handed out per client IP
 	claimFailures   *ratelimit.Limiter // wrong pairing codes entered per staff account
@@ -80,6 +82,12 @@ func NewService(
 		option(service)
 	}
 	return service, nil
+}
+
+// WithTodos adds the to-dos of the whole makerspace for the workshop screens.
+func (s *Service) WithTodos(source TodoSource) *Service {
+	s.todos = source
+	return s
 }
 
 // Reference names one entity that blocks a deletion.

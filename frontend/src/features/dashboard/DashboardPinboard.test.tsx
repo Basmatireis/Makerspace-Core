@@ -168,6 +168,20 @@ function serve(permissions: PermissionId[], ownNote = false) {
     http.get('*/api/v1/working-group-todos', () =>
       HttpResponse.json({
         items: [
+          // To-dos of the whole makerspace; the repeating one comes back two days before its date.
+          ...[
+            { title: 'Empty the bin' },
+            { title: 'Water the plants', dueOn: addDays(todayOn(), 3), repeatEveryDays: 7 },
+          ].map((general, index) => ({
+            id: `0192f6f8-743e-7c77-a349-cd07c3e8f01${index}`,
+            done: false,
+            isMine: false,
+            commentCount: 0,
+            version: 1,
+            createdAt: '2026-01-01T10:00:00Z',
+            updatedAt: '2026-01-01T10:00:00Z',
+            ...general,
+          })),
           {
             id: '0192f6f8-743e-7c77-a349-cd07c3e8f002',
             groupId: printId,
@@ -235,6 +249,8 @@ describe('dashboard pinboard', () => {
       'For you',
       'Grease the screws',
       'Clean the bed',
+      'To do in the makerspace',
+      'Empty the bin',
       'Machines that need attention',
       'Table saw',
       'Pinned',
@@ -246,12 +262,16 @@ describe('dashboard pinboard', () => {
     for (const name of ['Prusa CORE One', 'Laser engraver']) {
       expect(within(table).queryByRole('link', { name })).not.toBeInTheDocument();
     }
+    expect(within(table).queryByText('Water the plants')).not.toBeInTheDocument();
     expect(within(table).queryByText('Change the belt')).not.toBeInTheDocument();
     expect(within(table).queryByText('Replace the filter')).not.toBeInTheDocument();
     expect(within(table).getByText('Out of order')).toBeInTheDocument();
     expect(within(table).getByText('Blade broken')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Write a ticket' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'All tickets' })).toHaveAttribute('href', '/working-groups/tasks');
+    expect(screen.getByRole('link', { name: 'All tickets' })).toHaveAttribute(
+      'href',
+      '/working-groups/tasks?group=all',
+    );
   });
 
   it('only shows the status and leads to the machine, where it is set', async () => {

@@ -4,7 +4,7 @@ import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { getDownloadSignageTimelapseUrl } from '../../api/generated/signage/signage';
 import type { MediaItem, SignagePlayerCalendar } from '../../api/generated/models';
-import type { RenderAnnouncement, RenderData, RenderMachine } from './render/types';
+import type { RenderAnnouncement, RenderData, RenderMachine, RenderTodo } from './render/types';
 import { publicConfigurationOptions } from '../branding/branding';
 import type { PosterBrand } from './poster';
 import { mediaContentUrl, mediaQuery } from '../media/library';
@@ -87,6 +87,17 @@ export type PreviewInput = {
   still?: boolean;
 };
 
+/** To-dos for the workshop screen; a preview never shows the real ones. */
+function sampleTodos(now: number): RenderTodo[] {
+  const inDays = (days: number) => new Date(now + days * 86_400_000).toISOString().slice(0, 10);
+  return [
+    { title: 'Vacuum the floor', dueOn: inDays(-2) },
+    { title: 'Take out the rubbish', dueOn: inDays(0), taken: true },
+    { title: 'Tidy the soldering desk', dueOn: inDays(5) },
+    { title: 'Sort the filament scraps' },
+  ].map((todo, index) => ({ taken: false, ...todo, id: `sample-${index}` }));
+}
+
 export function buildPreviewData({
   preset,
   now,
@@ -140,6 +151,7 @@ export function buildPreviewData({
     openDays,
     events,
     calendar,
+    todos: sampleTodos(now),
     assetUrl: (assetId) => mediaContentUrl(assetId, digests.get(assetId)),
     folderImages: (folderId) =>
       assets.filter((asset) => asset.folderId === folderId && asset.kind === 'image').map((asset) => asset.id),

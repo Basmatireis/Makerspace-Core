@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type {
   SignagePlayerCalendar,
   SignagePlayerTimelapse,
+  SignagePlayerTodo,
   SignagePosterText,
   SignageScene,
   SignageTone,
@@ -31,6 +32,8 @@ export type RenderMachine = {
   remainingMinutes: number | null;
   /** True when the status is older than the live-data TTL; the widget then shows "Status unknown". */
   stale: boolean;
+  /** In maintenance or out of order; absent counts as usable. */
+  outOfService?: boolean;
 };
 
 /** A machine counts as printing while a job is prepared, running or paused. */
@@ -46,6 +49,9 @@ export type RenderAnnouncement = {
   showAs?: 'banner' | 'card' | 'full' | null;
   tone: SignageTone;
   title: string;
+  /** The English texts, for a screen that does not alternate; `title` and `body` are in the language on turn. */
+  titleEn?: string | null;
+  bodyEn?: string | null;
   /** Placeholder values are already escaped for `bodyFormat`. */
   body: string;
   /** Absent means plain. */
@@ -69,6 +75,9 @@ export type RenderTimelapse = Pick<
   'runId' | 'machineId' | 'machineName' | 'endedAt' | 'printSeconds' | 'sha256' | 'url'
 >;
 
+/** A to-do of the whole makerspace; one just ticked off still comes along for a moment. */
+export type RenderTodo = SignagePlayerTodo;
+
 export type RenderData = {
   /** Epoch milliseconds; drives clocks, slideshows, rotation. */
   now: number;
@@ -84,6 +93,8 @@ export type RenderData = {
   calendar?: SignagePlayerCalendar | null;
   /** Clips for timelapse widgets; null or absent shows only the widget's style box. */
   timelapses?: readonly RenderTimelapse[] | null;
+  /** To-dos for the workshop screen, soonest first. */
+  todos?: readonly RenderTodo[] | null;
   /** The URL a clip plays from; null skips the clip (the player has not cached it yet). Absent plays nothing. */
   timelapseUrl?: (clip: RenderTimelapse) => string | null;
   /** Asset id to URL; null when the asset is unknown (it renders as a placeholder). */
