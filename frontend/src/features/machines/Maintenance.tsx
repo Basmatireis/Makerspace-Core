@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import type { MachineHistoryEntry, MachineHistoryKind, MaintenancePlan } from '../../api/generated/models';
 import { removeMachineHistoryEntry } from '../../api/generated/machines/machines';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
+import { FilterTags } from '../../app/components/FilterTags';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
 import { StackCard } from '../../app/components/CardList';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
@@ -287,6 +288,14 @@ const DUE_GROUPS = [
   ['soon', 'Soon'],
   ['later', 'Later'],
 ] as const;
+/** What the table of one machine can be narrowed to; the history entries of each choice. */
+const SHOW_KINDS: { id: string; label: string; kinds: MachineHistoryKind[] }[] = [
+  { id: 'plan', label: 'Planned', kinds: [] },
+  { id: 'done', label: 'Done', kinds: ['maintenance', 'repair'] },
+  { id: 'problem', label: 'Problems', kinds: ['problem'] },
+  { id: 'other', label: 'Other', kinds: ['status', 'hours', 'note', 'printer'] },
+];
+const showIdOf = (kind: MachineHistoryKind) => SHOW_KINDS.find((item) => item.kinds.includes(kind))?.id ?? 'other';
 const ANYBODY = 'anybody';
 const NO_GROUP = 'none';
 
@@ -312,7 +321,7 @@ export function MaintenanceTable({ item }: { item?: MachineItem }) {
   const matches = (...text: (string | undefined)[]) =>
     text.filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase());
   const plans = all
-    .filter((plan) => passes('kind', 'plan') && passes('due', plan.due.state))
+    .filter((plan) => passes('show', 'plan') && passes('machine', plan.machineId) && passes('due', plan.due.state))
     .filter(
       (plan) => passes('who', plan.assignee?.personId ?? ANYBODY) && passes('group', plan.workingGroup?.id ?? NO_GROUP),
     )
@@ -320,7 +329,7 @@ export function MaintenanceTable({ item }: { item?: MachineItem }) {
     .sort(byDue);
   const entries = (history.data?.items ?? []).filter(
     (entry) =>
-      passes('kind', entry.kind) &&
+      passes('show', showIdOf(entry.kind)) &&
       matches(
         entryText(entry),
         entryNote(entry),
@@ -348,28 +357,13 @@ export function MaintenanceTable({ item }: { item?: MachineItem }) {
   const workingGroups = new Map(
     all.flatMap((plan) => (plan.workingGroup ? [[plan.workingGroup.id, plan.workingGroup.name]] : [])),
   );
+  const machines = new Map(all.map((plan) => [plan.machineId, plan.machineName]));
   const options = (from: Map<string, string>) =>
     [...from].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label));
   const categories: FilterCategory[] = item
-    ? [
-        {
-          key: 'kind',
-          label: 'Show',
-          options: [
-            { id: 'plan', label: 'Planned maintenance' },
-            { id: 'maintenance', label: 'Maintenance done' },
-            { id: 'repair', label: 'Repairs' },
-            { id: 'problem', label: 'Problems' },
-            { id: 'status', label: 'Status changes' },
-            { id: 'hours', label: 'Hours read off' },
-            { id: 'note', label: 'Notes' },
-            ...(item.machine?.process.integration === 'fdm_printer'
-              ? [{ id: 'printer', label: 'Reported by the printer' }]
-              : []),
-          ],
-        },
-      ]
+    ? [{ key: 'show', label: 'Show', options: SHOW_KINDS.map(({ id, label }) => ({ id, label })) }]
     : [
+        { key: 'machine', label: 'Machine', options: options(machines) },
         { key: 'due', label: 'Due', options: DUE_GROUPS.map(([id, label]) => ({ id, label })) },
         {
           key: 'who',
@@ -415,6 +409,7 @@ export function MaintenanceTable({ item }: { item?: MachineItem }) {
       <ListWithPanel panelLabel="Maintenance details" panel={panel}>
         <div className="mc-list list-table">
           <TableToolbar aria-label="Maintenance">
+            <FilterTags categories={categories} values={filter} onChange={setFilter} />
             <TableToolbarContent className="mc-toolbar">
               <TableToolbarSearch
                 persistent

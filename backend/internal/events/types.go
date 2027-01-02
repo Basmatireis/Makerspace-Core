@@ -485,8 +485,14 @@ type ListQuery struct {
 	Scope         ListScope
 	Search        string
 	OwnerPersonID *uuid.UUID
-	Page          int
-	PageSize      int
+	// Statuses narrows the scope; empty keeps all of its statuses.
+	Statuses []EventStatus
+	// HelpersMissing keeps only events with open places.
+	HelpersMissing bool
+	// From and To keep the events that take place at least partly in [From, To).
+	From, To *time.Time
+	Page     int
+	PageSize int
 }
 
 // EventPage is one page of events and the number of matching events.

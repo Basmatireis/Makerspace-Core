@@ -108,10 +108,6 @@ export const requestEventLabel: Record<string, string> = {
 
 export const customerKindLabel = (kind: string) =>
   kind === 'person' ? 'Person' : kind === 'organization' ? 'Organization' : 'Anonymous';
-export const customerTypeOptions = [
-  { id: 'person', label: 'Person' },
-  { id: 'organization', label: 'Organization' },
-];
 
 export const cashMovementKindLabel = (kind: CashMovementKind) =>
   kind === 'withdrawal' ? 'Cash withdrawal' : kind === 'deposit' ? 'Cash deposit' : 'Count correction';

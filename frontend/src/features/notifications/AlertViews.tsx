@@ -11,6 +11,9 @@ import {
   markNotificationSeen,
   postponeNotification,
 } from '../../api/generated/notifications/notifications';
+import { useNotify } from '../../app/toasts';
+import { parseInvitationLink } from '../events/invitation';
+import { InvitationDialog, InvitationNotice } from './InvitationAlerts';
 import { isExternalLink } from './openNotification';
 import { notificationKeys } from './queries';
 
@@ -47,17 +50,36 @@ type Handlers = {
   /** The notification's own button. */
   onButton: (alert: NotificationAlert) => void;
   onLater: (alert: NotificationAlert) => void;
+  /** An event invitation was answered in place. */
+  onAnswered: (alert: NotificationAlert, accepted: boolean) => void;
 };
+
+/** What the views of an event invitation need, or null for every other notification. */
+function invitationProps(alert: NotificationAlert, handlers: Handlers) {
+  const link = parseInvitationLink(alert.link);
+  return (
+    link && {
+      ...link,
+      alert,
+      onClose: () => handlers.onClose(alert),
+      onAnswered: (accepted: boolean) => handlers.onAnswered(alert, accepted),
+      onLater: () => handlers.onLater(alert),
+    }
+  );
+}
 
 function Toast({ alert, handlers, onExpire }: { alert: NotificationAlert; handlers: Handlers; onExpire: () => void }) {
   const seconds = alert.toastSeconds ?? DEFAULT_TOAST_SECONDS;
+  const [held, setHeld] = useState(false);
   useEffect(() => {
-    if (seconds <= 0) return undefined;
+    if (seconds <= 0 || held) return undefined;
     const timer = window.setTimeout(onExpire, seconds * 1000);
     return () => window.clearTimeout(timer);
     // The timer starts when the toast appears; a new callback identity must not restart it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seconds]);
+  }, [seconds, held]);
+  const invitation = invitationProps(alert, handlers);
+  if (invitation) return <InvitationNotice {...invitation} onHold={() => setHeld(true)} />;
   const label = buttonLabel(alert);
   const common = {
     kind: alert.level,
@@ -83,6 +105,8 @@ function Toast({ alert, handlers, onExpire }: { alert: NotificationAlert; handle
 }
 
 function Banner({ alert, handlers }: { alert: NotificationAlert; handlers: Handlers }) {
+  const invitation = invitationProps(alert, handlers);
+  if (invitation) return <InvitationNotice {...invitation} inline />;
   const label = buttonLabel(alert);
   return (
     <ActionableNotification
@@ -111,6 +135,8 @@ function Banner({ alert, handlers }: { alert: NotificationAlert; handlers: Handl
 }
 
 function Dialog({ alert, handlers }: { alert: NotificationAlert; handlers: Handlers }) {
+  const invitation = invitationProps(alert, handlers);
+  if (invitation) return <InvitationDialog {...invitation} />;
   const label = buttonLabel(alert) ?? (alert.allowLater ? 'OK' : null);
   return (
     <Modal
@@ -150,6 +176,7 @@ type Views = {
 export function AlertViews({ poll }: { poll: NotificationUnreadCount }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const notify = useNotify();
   const refresh = () => queryClient.invalidateQueries({ queryKey: notificationKeys.all });
   const read = useMutation({ mutationFn: (id: string) => markNotificationRead(id), onSettled: refresh });
   const acknowledge = useMutation({ mutationFn: (id: string) => acknowledgeNotification(id), onSettled: refresh });
@@ -196,6 +223,13 @@ export function AlertViews({ poll }: { poll: NotificationUnreadCount }) {
     onLater: (alert) => {
       later.mutate(alert.id);
       hide(alert.id);
+    },
+    onAnswered: (alert, accepted) => {
+      // The answer is what a rule asking to acknowledge waits for, so it stops escalations too.
+      if (alert.button.kind === 'acknowledge') acknowledge.mutate(alert.id);
+      else read.mutate(alert.id);
+      hide(alert.id);
+      notify({ kind: 'success', title: accepted ? "You're coming" : 'You declined', subtitle: alert.title });
     },
   };
 

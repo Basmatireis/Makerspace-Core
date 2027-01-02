@@ -133,13 +133,12 @@ export function WorkingGroupTasksPage() {
   );
 
   const kinds = filters.kind ?? [];
-  const ticketKinds = filters.ticketKind ?? [];
   const assignees = filters.assignee ?? [];
   const needle = search.trim().toLowerCase();
   const visible = scoped.filter((task) => {
     if (needle && !task.title.toLowerCase().includes(needle)) return false;
-    if (kinds.length > 0 && !kinds.includes(task.kind)) return false;
-    if (ticketKinds.length > 0 && !(task.ticket && ticketKinds.includes(task.ticket.kind))) return false;
+    // A ticket is filtered by what it is: a problem, a request or a question.
+    if (kinds.length > 0 && !kinds.includes(task.ticket?.kind ?? task.kind)) return false;
     if (assignees.length > 0 && !(task.assignee && assignees.includes(task.assignee.personId))) return false;
     if (status || scope) {
       if (!isOpen(task)) return false;
@@ -157,15 +156,10 @@ export function WorkingGroupTasksPage() {
       key: 'kind',
       label: 'Kind',
       options: [
-        { id: 'ticket', label: 'Ticket' },
+        ...Object.entries(TICKET_KIND_LABEL).map(([id, label]) => ({ id, label })),
         { id: 'todo', label: 'To-do' },
         { id: 'maintenance', label: 'Maintenance' },
       ],
-    },
-    {
-      key: 'ticketKind',
-      label: 'Ticket kind',
-      options: Object.entries(TICKET_KIND_LABEL).map(([id, label]) => ({ id, label })),
     },
     {
       key: 'assignee',

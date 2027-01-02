@@ -19,7 +19,6 @@ export const ACCOUNT_STATUS_OPTIONS: Array<FilterOption<PeopleAccountStatusFilte
 export const LAB_RULES_STATUS_OPTIONS: Array<FilterOption<PeopleLaborordnungStatusFilter>> = [
   { value: 'current', label: 'Current' },
   { value: 'outdated', label: 'Acknowledgement outdated' },
-  { value: 'no_published_version', label: 'No published version' },
   { value: 'not_required', label: 'Not required' },
 ];
 

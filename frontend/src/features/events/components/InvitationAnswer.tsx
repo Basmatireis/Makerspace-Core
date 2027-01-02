@@ -1,24 +1,13 @@
 import './invitationAnswer.scss';
 import { Checkmark } from '@carbon/icons-react';
 import { Button, Tag } from '@carbon/react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  cancelEventAttendee,
-  declineEventInvitation,
-  registerForEventAttendance,
-} from '../../../api/generated/events/events';
-import { eventMutationMessage } from '../errors';
 import type { OwnInvitation } from '../invitation';
-import { invalidateEvents } from '../queries';
-import { placesLeft } from '../rules';
+import { useInvitationAnswer } from '../useInvitationAnswer';
 
-/**
- * Accept and Decline for one invitation, and the answer once given with the other one still on offer. Accepting
- * registers the member, declining after that gives the place back.
- */
+/** Accept and Decline for one invitation, and the answer once given with the other one still on offer. */
 export function InvitationAnswer({
   eventId,
-  invitation: { attendance, closed },
+  invitation,
   canSignup,
   size = 'md',
   onAnswered,
@@ -27,23 +16,15 @@ export function InvitationAnswer({
   invitation: OwnInvitation;
   canSignup: boolean;
   size?: 'sm' | 'md';
-  onAnswered?: () => void;
+  onAnswered?: (accepted: boolean) => void;
 }) {
-  const client = useQueryClient();
-  const answer = useMutation({
-    mutationFn: async (accept: boolean): Promise<void> => {
-      if (accept) await registerForEventAttendance(eventId, attendance.id);
-      else if (attendance.myAttendeeId) await cancelEventAttendee(eventId, attendance.myAttendeeId);
-      else await declineEventInvitation(eventId, attendance.id);
-    },
-    onSuccess: () => onAnswered?.(),
-    // After a refusal too: the place may be gone or the invitation answered elsewhere.
-    onSettled: () => invalidateEvents(client),
+  const { accepted, declined, full, canAccept, canDecline, pending, error, answer } = useInvitationAnswer({
+    eventId,
+    invitation,
+    canSignup,
+    onAnswered,
   });
-  const accepted = Boolean(attendance.myAttendeeId);
-  const declined = !accepted && attendance.invitation === 'declined';
   const answered = accepted || declined;
-  const full = !accepted && placesLeft(attendance) === 0;
   return (
     <div className="invitation-answer" role="group" aria-label="Your answer">
       {accepted && (
@@ -56,40 +37,25 @@ export function InvitationAnswer({
           You declined
         </Tag>
       )}
-      {closed ? (
-        <span className="invitation-answer__note">{closed}</span>
-      ) : (
-        <>
-          {full && (
-            <Tag size="sm" type="gray">
-              Full
-            </Tag>
-          )}
-          {!accepted && !full && canSignup && (
-            <Button
-              kind={answered ? 'ghost' : 'primary'}
-              size={size}
-              disabled={answer.isPending}
-              onClick={() => answer.mutate(true)}
-            >
-              Accept
-            </Button>
-          )}
-          {!declined && (
-            <Button
-              kind={answered ? 'ghost' : 'tertiary'}
-              size={size}
-              disabled={answer.isPending}
-              onClick={() => answer.mutate(false)}
-            >
-              Decline
-            </Button>
-          )}
-        </>
+      {invitation.closed && <span className="invitation-answer__note">{invitation.closed}</span>}
+      {full && !invitation.closed && (
+        <Tag size="sm" type="gray">
+          Full
+        </Tag>
       )}
-      {answer.isError && (
+      {canAccept && (
+        <Button kind={answered ? 'ghost' : 'primary'} size={size} disabled={pending} onClick={() => answer(true)}>
+          Accept
+        </Button>
+      )}
+      {canDecline && (
+        <Button kind={answered ? 'ghost' : 'tertiary'} size={size} disabled={pending} onClick={() => answer(false)}>
+          Decline
+        </Button>
+      )}
+      {error && (
         <span className="invitation-answer__error" role="alert">
-          {eventMutationMessage(answer.error)}
+          {error}
         </span>
       )}
     </div>

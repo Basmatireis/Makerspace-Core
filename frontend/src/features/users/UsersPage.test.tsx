@@ -69,6 +69,7 @@ describe('People page', () => {
           ]),
         ),
       ),
+      http.get('*/api/v1/people/role-options', () => HttpResponse.json({ items: [supervisorRole] })),
     );
 
     renderRoute(<App />, '/people');
@@ -100,7 +101,7 @@ describe('People page', () => {
     await user.click(filtersButton);
     const filters = screen.getByRole('group', { name: 'People filters' });
     expect(filtersButton).toHaveAttribute('aria-expanded', 'true');
-    expect(within(filters).getByRole('group', { name: 'Role' })).toBeInTheDocument();
+    expect(await within(filters).findByRole('group', { name: 'Role' })).toBeInTheDocument();
     expect(within(filters).getByRole('group', { name: 'Lab Rules' })).toBeInTheDocument();
     expect(within(filters).getByRole('group', { name: 'Status' })).toBeInTheDocument();
     const membersButton = screen.getByRole('button', { name: 'Members' });

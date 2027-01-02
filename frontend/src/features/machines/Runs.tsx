@@ -26,11 +26,13 @@ import {
 } from '@carbon/icons-react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import type { MachineRun, MachineRunSource, MachineRunState } from '../../api/generated/models';
+import type { MachineRun, MachineRunState } from '../../api/generated/models';
 import { AttentionFlag, attentionColumnClassName } from '../../app/components/AttentionFlag';
 import { DetailPanel } from '../../app/components/DetailPanel';
 import { FuzzySelectField } from '../../app/components/FuzzyComboBox';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
+import { PERIOD_KEYS, PeriodField, periodOf } from '../../app/components/periodCategory';
+import { periodInstants } from '../../app/period';
 import { formatDate, formatTime } from '../../app/dateTime';
 import { EmptyState } from '../../app/PageState';
 import { RunPanel } from '../machinelogbook/jobs/JobsPanels';
@@ -44,7 +46,7 @@ import '../machinelogbook/jobs/jobs.scss';
 import './machines.scss';
 
 const REFRESH_MS = 10_000;
-const FILTER_KEYS = ['state', 'job', 'source'] as const;
+const FILTER_KEYS = ['state', 'job'] as const;
 const OPTIONS = {
   state: [
     { id: 'running', label: 'Running' },
@@ -55,10 +57,6 @@ const OPTIONS = {
   job: [
     { id: 'yes', label: 'Assigned to a job' },
     { id: 'no', label: 'Not assigned' },
-  ],
-  source: [
-    { id: 'recorded', label: 'By the printer' },
-    { id: 'manual', label: 'By hand' },
   ],
 };
 
@@ -97,7 +95,9 @@ export function MachineRuns({ machineId }: { machineId: string }) {
   const navigate = useNavigate();
   const now = useNow();
   const { url, search, page, pageSize } = useServerTableState('runs.', { key: '', direction: 'DESC' });
-  const [filtering, setFiltering] = useState(() => FILTER_KEYS.some((key) => url.get(key)));
+  const period = periodOf(Object.fromEntries(PERIOD_KEYS.map((key) => [key, url.list(key)])));
+  const active = FILTER_KEYS.filter((key) => url.get(key)).length + (period.preset === 'all' ? 0 : 1);
+  const [filtering, setFiltering] = useState(active > 0);
   const [picked, setPicked] = useState<string | null>(null);
   const [searchKey, setSearchKey] = useState(0);
   const timer = useRef<number | undefined>(undefined);
@@ -108,7 +108,7 @@ export function MachineRuns({ machineId }: { machineId: string }) {
       search: search || undefined,
       state: url.get('state') ? [url.get('state') as MachineRunState] : SHOWN_STATES,
       assigned: url.get('job') ? url.get('job') === 'yes' : undefined,
-      source: (url.get('source') as MachineRunSource) || undefined,
+      ...periodInstants(period),
       page,
       pageSize,
     }),
@@ -117,7 +117,6 @@ export function MachineRuns({ machineId }: { machineId: string }) {
   });
   const rows = query.data?.items ?? [];
   const selected = rows.find((run) => run.id === picked) ?? rows[0];
-  const active = FILTER_KEYS.filter((key) => url.get(key)).length;
   const open = (run: MachineRun) => {
     if (fits) setPicked(run.id);
     else void navigate(machineLogbookPaths.run(run.id));
@@ -176,12 +175,12 @@ export function MachineRuns({ machineId }: { machineId: string }) {
         {filtering && (
           <div className="jobs-filters__bar">
             <div className="jobs-filters" role="group" aria-label="Filters">
+              <PeriodField id="runs-period" values={url.get} onChange={url.set} />
               {field('state', 'State', 'Any state')}
               {field('job', 'Job', 'With or without')}
-              {field('source', 'Recorded', 'By anybody')}
             </div>
             {active > 0 && (
-              <Button kind="ghost" size="md" onClick={() => url.clear([...FILTER_KEYS])}>
+              <Button kind="ghost" size="md" onClick={() => url.clear([...FILTER_KEYS, ...PERIOD_KEYS])}>
                 Clear all
               </Button>
             )}
@@ -256,7 +255,7 @@ export function MachineRuns({ machineId }: { machineId: string }) {
                 <Button
                   kind="tertiary"
                   onClick={() => {
-                    url.clear(['q', ...FILTER_KEYS]);
+                    url.clear(['q', ...FILTER_KEYS, ...PERIOD_KEYS]);
                     setSearchKey((value) => value + 1);
                   }}
                 >

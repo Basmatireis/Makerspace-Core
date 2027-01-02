@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { http, HttpResponse } from 'msw';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { NotificationAlert } from '../../api/generated/models';
 import { renderRoute } from '../../test/render';
+import { ToastProvider } from '../../app/toasts';
 import { server } from '../../test/server';
+import {
+  attendanceId,
+  eventId,
+  invitedAttendanceFixture,
+  participationFixture,
+  sessionFixture,
+} from '../events/testData';
 import { NotificationAlertHost } from './NotificationAlertHost';
 
 const ids = ['0192f6f8-743e-7c77-a349-cd07c3e8b101', '0192f6f8-743e-7c77-a349-cd07c3e8b102'] as const;
@@ -173,5 +181,128 @@ describe('Notification pop-ups, banners and dialogs', () => {
     const view = renderRoute(<NotificationAlertHost />);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(view.container.querySelector('.app-toasts, .notification-banners')).toBeNull();
+  });
+});
+
+describe('Event invitations on screen', () => {
+  const link = `/events/${eventId}?invitation=${attendanceId}`;
+  const invitation = (overrides: Partial<NotificationAlert> = {}) =>
+    alert({
+      appearance: 'dialog',
+      title: 'Invitation: Repair café',
+      body: 'Ada invited you.',
+      link,
+      button: { kind: 'ok', label: 'Okay', link: null },
+      ...overrides,
+    });
+
+  function mockEvent(calls: string[], attendance = invitedAttendanceFixture(), acceptStatus = 201) {
+    const later = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+    const sessions = [sessionFixture({ startsAt: later(3), endsAt: later(3.1) })];
+    server.use(
+      http.get(`*/api/v1/events/${eventId}/participation`, () =>
+        HttpResponse.json(participationFixture({ sessions, attendance: [attendance] })),
+      ),
+      http.post(`*/api/v1/events/${eventId}/attendance/${attendanceId}/:answer`, ({ params }) => {
+        calls.push(String(params.answer));
+        return params.answer === 'decline'
+          ? new HttpResponse(null, { status: 204 })
+          : HttpResponse.json({}, { status: acceptStatus });
+      }),
+    );
+  }
+  const show = () =>
+    renderRoute(
+      <ToastProvider>
+        <NotificationAlertHost />
+      </ToastProvider>,
+    );
+
+  it.each(['dialog', 'banner', 'toast'] as const)('is accepted right in the %s', async (appearance) => {
+    const user = userEvent.setup();
+    const item = invitation({ appearance, toastSeconds: 0, onlyButtonCloses: appearance !== 'toast' });
+    const calls = mockPoll(appearance === 'toast' ? { fresh: [item] } : { pinned: [item] });
+    mockEvent(calls);
+    const view = show();
+    await user.click(await screen.findByRole('button', { name: 'Accept' }));
+    expect(await screen.findByText("You're coming")).toBeInTheDocument();
+    await waitFor(() => expect(calls).toEqual(expect.arrayContaining(['register', `read ${ids[0]}`])));
+    expect(screen.queryByText('Ada invited you.')).not.toBeInTheDocument();
+    expect(view.router.state.location.pathname).toBe('/');
+  });
+
+  it('is declined in the dialog, and the answer acknowledges a rule that asks for it', async () => {
+    const user = userEvent.setup();
+    const calls = mockPoll({ pinned: [invitation({ button: { kind: 'acknowledge', label: null, link: null } })] });
+    mockEvent(calls);
+    show();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: 'Acknowledge' })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Decline' }));
+    expect(await screen.findByText('You declined')).toBeInTheDocument();
+    await waitFor(() => expect(calls).toEqual(expect.arrayContaining(['decline', `acknowledge ${ids[0]}`])));
+  });
+
+  it('closes without an answer, also where only the button of the rule would close it', async () => {
+    const user = userEvent.setup();
+    const calls = mockPoll({ pinned: [invitation({ onlyButtonCloses: true })] });
+    mockEvent(calls);
+    show();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: 'Okay' })).not.toBeInTheDocument();
+    // A key pressed while the dialog appears must not answer it.
+    expect(within(dialog).getByRole('button', { name: 'Accept' })).not.toHaveFocus();
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(calls).toContain(`read ${ids[0]}`));
+    expect(calls).not.toContain('register');
+    expect(calls).not.toContain('decline');
+    expect(screen.queryByText('Ada invited you.')).not.toBeInTheDocument();
+  });
+
+  it('opens the event from its title', async () => {
+    const user = userEvent.setup();
+    const calls = mockPoll({ pinned: [invitation()] });
+    mockEvent(calls);
+    const view = show();
+    await user.click(await screen.findByRole('link', { name: 'Invitation: Repair café' }));
+    await waitFor(() => expect(view.router.state.location.pathname).toBe(`/events/${eventId}`));
+    expect(view.router.state.location.search).toBe(`?invitation=${attendanceId}`);
+    await waitFor(() => expect(calls).toContain(`read ${ids[0]}`));
+    expect(screen.queryByText('Ada invited you.')).not.toBeInTheDocument();
+  });
+
+  it('postpones with "Remind me later" where the rule offers it', async () => {
+    const user = userEvent.setup();
+    const calls = mockPoll({ pinned: [invitation({ allowLater: true })] });
+    mockEvent(calls);
+    show();
+    await user.click(await screen.findByRole('button', { name: 'Remind me later' }));
+    await waitFor(() => expect(calls).toContain(`later ${ids[0]}`));
+  });
+
+  it('stays open and says why when accepting fails', async () => {
+    const user = userEvent.setup();
+    const calls = mockPoll({ pinned: [invitation()] });
+    mockEvent(calls, invitedAttendanceFixture(), 409);
+    show();
+    await user.click(await screen.findByRole('button', { name: 'Accept' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(calls).not.toContain(`read ${ids[0]}`);
+  });
+
+  it('offers no Accept when it is full, and nothing to answer once it was withdrawn', async () => {
+    const calls = mockPoll({ pinned: [invitation()] });
+    mockEvent(calls, invitedAttendanceFixture({ capacity: 1, attendeeCount: 1 }));
+    const view = show();
+    expect(await screen.findByText('Full')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Decline' })).toBeInTheDocument();
+    view.unmount();
+
+    mockEvent(calls, invitedAttendanceFixture({ invitation: null }));
+    show();
+    expect(await screen.findByText('Ada invited you.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Decline' })).not.toBeInTheDocument();
   });
 });

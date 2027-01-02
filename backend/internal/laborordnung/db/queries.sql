@@ -77,6 +77,8 @@ LEFT JOIN people cp ON cp.id = ca.person_id
 WHERE (sqlc.narg(person_id)::uuid IS NULL OR c.person_id = sqlc.narg(person_id)::uuid)
   AND (sqlc.narg(version_id)::uuid IS NULL OR c.version_id = sqlc.narg(version_id)::uuid)
   AND (sqlc.narg(method)::text IS NULL OR c.method = sqlc.narg(method)::text)
+  AND (sqlc.narg(confirmed_from)::timestamptz IS NULL OR c.confirmed_at >= sqlc.narg(confirmed_from)::timestamptz)
+  AND (sqlc.narg(confirmed_to)::timestamptz IS NULL OR c.confirmed_at < sqlc.narg(confirmed_to)::timestamptz)
   AND (sqlc.arg(search)::text = ''
        OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
        OR lower(COALESCE(c.physical_document_reference, '')) LIKE '%' || lower(sqlc.arg(search)::text) || '%')
@@ -99,6 +101,8 @@ JOIN people p ON p.id = c.person_id
 WHERE (sqlc.narg(person_id)::uuid IS NULL OR c.person_id = sqlc.narg(person_id)::uuid)
   AND (sqlc.narg(version_id)::uuid IS NULL OR c.version_id = sqlc.narg(version_id)::uuid)
   AND (sqlc.narg(method)::text IS NULL OR c.method = sqlc.narg(method)::text)
+  AND (sqlc.narg(confirmed_from)::timestamptz IS NULL OR c.confirmed_at >= sqlc.narg(confirmed_from)::timestamptz)
+  AND (sqlc.narg(confirmed_to)::timestamptz IS NULL OR c.confirmed_at < sqlc.narg(confirmed_to)::timestamptz)
   AND (sqlc.arg(search)::text = ''
        OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
        OR lower(COALESCE(c.physical_document_reference, '')) LIKE '%' || lower(sqlc.arg(search)::text) || '%');

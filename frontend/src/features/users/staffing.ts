@@ -8,7 +8,7 @@ import { formatDate, formatTime } from '../../app/dateTime';
 import { plural } from '../dashboard/format';
 
 /** The people table's filter categories; each maps to a list of chosen option ids. */
-export type FilterKey = 'todo' | 'access' | 'membership' | 'extra' | 'days' | 'training' | 'labRules';
+export type FilterKey = 'todo' | 'access' | 'membership' | 'days' | 'training' | 'labRules';
 export type StaffingFilterValues = Partial<Record<FilterKey, string[]>>;
 
 export type FilterOption = { id: string; label: string };
@@ -122,7 +122,6 @@ export const MEMBERSHIP_OPTIONS: FilterOption[] = [
   { id: 'visitor', label: 'Visitor' },
 ];
 
-export const NO_EXTRA_ROLE = '__none__';
 export const NO_TRAINING = '__none__';
 
 const DAYS_OPTIONS: FilterOption[] = [
@@ -163,23 +162,20 @@ export const membershipLabel = (membership: string) =>
 export const statusLabel = (status: StaffingStatus) =>
   STATUS_OPTIONS.find((option) => option.id === status)?.label ?? status;
 
-/** The filter definitions for the loaded rows; the extra-role options are the roles people actually hold. */
+/** The to-do lists above the table set this filter; it is no choice of the panel but shows as a tag. */
+export const TODO_FILTER: FilterDef = { key: 'todo', label: 'To do', options: TODO_OPTIONS };
+
+/** The filter definitions for the loaded rows; the training options are the ones people actually have. */
 export function filterDefs(rows: SupervisorRow[]): FilterDef[] {
-  const extraRoles = [...new Set(rows.flatMap((row) => row.extraRoles))].sort((a, b) => a.localeCompare(b));
   const competencies = new Map(rows.flatMap((row) => row.competencies).map((item) => [item.id, item.label]));
   return [
-    { key: 'todo', label: 'To do', options: TODO_OPTIONS },
     { key: 'access', label: 'Room access', options: ACCESS_OPTIONS },
-    { key: 'membership', label: 'System role', options: MEMBERSHIP_OPTIONS },
-    { key: 'days', label: 'Open days', options: DAYS_OPTIONS },
     {
-      key: 'extra',
-      label: 'Extra role',
-      options: [
-        ...extraRoles.map((role) => ({ id: role, label: role })),
-        { id: NO_EXTRA_ROLE, label: 'No extra role' },
-      ],
+      key: 'membership',
+      label: 'System role',
+      options: MEMBERSHIP_OPTIONS.filter((option) => option.id !== 'visitor'),
     },
+    { key: 'days', label: 'Open days', options: DAYS_OPTIONS },
     {
       key: 'training',
       label: 'Training',
@@ -225,9 +221,6 @@ export function filterRows(rows: SupervisorRow[], search: string, filters: Staff
       chosen('access', (value) => accessState(row) === value) &&
       chosen('membership', (value) => row.membership === value) &&
       chosen('days', (value) => daysMatch(row, value)) &&
-      chosen('extra', (value) =>
-        value === NO_EXTRA_ROLE ? row.extraRoles.length === 0 : row.extraRoles.includes(value),
-      ) &&
       chosen('training', (value) =>
         value === NO_TRAINING ? row.competencies.length === 0 : row.competencies.some((item) => item.id === value),
       ) &&
