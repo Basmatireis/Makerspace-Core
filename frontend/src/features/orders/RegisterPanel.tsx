@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Button, DefinitionTooltip, IconButton, Tag } from '@carbon/react';
-import { Add, ArrowRight, Checkmark, Close, Edit, Receipt, Subtract, TrashCan, WarningAlt } from '@carbon/icons-react';
+import { Add, ArrowRight, Checkmark, Close, Edit, Receipt, Subtract, TrashCan } from '@carbon/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { deleteWorkingGroupIncome } from '../../api/generated/working-groups/working-groups';
 import { Link } from 'react-router-dom';
@@ -29,12 +29,12 @@ export type RegisterAction = 'count' | 'withdrawal' | 'deposit';
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-/** Green "Matches expected" or red "−€2.50 short" / "+€1.00 over". */
-export function DifferenceTag({ difference }: { difference: number }) {
+/** A count's difference as plain text: green for "Matches" and "+€1.00 over", red for "−€2.50 short". */
+export function DifferenceText({ difference }: { difference: number }) {
   return (
-    <Tag type={difference === 0 ? 'green' : 'red'} size="sm" renderIcon={difference === 0 ? Checkmark : WarningAlt}>
-      {differenceText(difference)}
-    </Tag>
+    <span className={`sales-difference ${difference < 0 ? 'sales-num--due' : 'sales-num--in'}`}>
+      {difference === 0 ? 'Matches' : differenceText(difference)}
+    </span>
   );
 }
 
@@ -165,7 +165,7 @@ export function RegisterPanel({
       {canBudget && <BookedAheadSection />}
       <DetailPanelSection
         title="Last count"
-        action={last ? <DifferenceTag difference={toCents(last.difference)} /> : undefined}
+        action={last ? <DifferenceText difference={toCents(last.difference)} /> : undefined}
       >
         {last ? <LastCount count={last} /> : <p className="sales-secondary">Not counted yet.</p>}
       </DetailPanelSection>
@@ -311,7 +311,6 @@ export function EntryPanel({
             <Tag type="gray" size="sm">
               {journalKindLabel[entry.kind]}
             </Tag>
-            {count && <DifferenceTag difference={difference} />}
           </>
         }
         onClose={onClose}

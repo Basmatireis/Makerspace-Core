@@ -26,7 +26,7 @@ import {
 import { ExportCashbookModal } from './ExportCashbookModal';
 import { formatCents, toCents } from './money';
 import { FilterTags, usePeriodFilter } from './PeriodFilter';
-import { DifferenceTag, EntryPanel, RegisterPanel, type RegisterAction } from './RegisterPanel';
+import { DifferenceText, EntryPanel, RegisterPanel, type RegisterAction } from './RegisterPanel';
 import { cashJournalQuery } from './queries';
 
 // Newest first; the journal has no other order.
@@ -226,11 +226,9 @@ function JournalTable({
       className: 'sales-num',
       render: (entry) =>
         entry.count ? (
-          toCents(entry.count.difference) === 0 ? (
-            <span className="mj-secondary">—</span>
-          ) : (
-            <DifferenceTag difference={toCents(entry.count.difference)} />
-          )
+          <span className={`sales-count-row sales-count-row--${toCents(entry.count.difference) < 0 ? 'short' : 'ok'}`}>
+            <DifferenceText difference={toCents(entry.count.difference)} />
+          </span>
         ) : (
           formatCents(toCents(entry.balanceAfter))
         ),

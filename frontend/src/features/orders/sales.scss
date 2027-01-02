@@ -243,6 +243,34 @@
   min-inline-size: 0;
   margin: 0;
 }
+// The whole row of a count is tinted: green when the cash matched or there was more, red when some was missing.
+@each $result, $color in (ok: theme.$support-success, short: theme.$support-error) {
+  .list-table .cds--data-table > tbody > tr:has(.sales-count-row--#{$result}):not(:has(.sales-row-selected)) {
+    > td {
+      background: color-mix(in srgb, #{$color} 10%, #{theme.$layer-01});
+    }
+    &:hover > td {
+      background: color-mix(in srgb, #{$color} 16%, #{theme.$layer-01});
+    }
+  }
+}
+.sales-difference {
+  @include type-style('body-compact-01');
+  white-space: nowrap;
+}
+.sales-count-row .sales-num--due {
+  color: color-mix(in srgb, #{theme.$text-error} 80%, #{theme.$text-primary});
+}
+// A count moves no cash, so its counted and expected amounts may run on over the empty cells of In and Out.
+@media (min-width: 42rem) {
+  // The column keeps the room its text needs; in a narrow list the table scrolls instead of laying In over it.
+  .list-table .cds--data-table td.list-main:has(.sales-journal-ref) {
+    min-inline-size: 12rem;
+  }
+  .list-table .cds--data-table > tbody > tr:has(.sales-count-row) .sales-journal-ref > .mj-secondary {
+    inline-size: calc(100% + 7rem);
+  }
+}
 // References stay on one line; the description below them wraps.
 .sales-journal-ref {
   min-inline-size: 10rem;
