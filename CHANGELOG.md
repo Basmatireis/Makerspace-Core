@@ -94,6 +94,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Fixed
 
+- **Orders keep their number and customer on small laptops.** In a window of about 1280 pixels the first column of the Orders list shrank to nothing. It now keeps its room; Invoice and Updated step back there and stand in the panel beside the list.
 - **Filter panels of filtered lists and article pages.** With a filter applied the panel opened too high and covered half of the toolbar, and on the page of an article with a short ledger it was cut off.
 - **Events you attend are in Next up and in your calendar.** An event you signed up for or whose invitation you accepted disappeared from the dashboard, which listed only open days and event shifts. Next up and the private calendar subscription now have it too, and the registration can be cancelled from the dashboard. An invitation without an answer is in neither list. `comingUp` of `GET /me/dashboard` has the new kind `event_registration` with `registrationName` and `canCancel`. See [docs/staffing-and-dashboard.md](docs/staffing-and-dashboard.md#personal-dashboard).
 - **Filter panels are fully visible again.** The head of a long table no longer covers an open filter panel, and the panel stays inside its list instead of sliding under the side menu or out of the window. Panels that were one long column use the width of the list. On phones the filter of Roles & Permissions can be reached.

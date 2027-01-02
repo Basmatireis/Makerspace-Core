@@ -221,7 +221,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
     {
       key: 'order',
       header: 'Order',
-      className: 'list-main',
+      className: 'list-main sales-order-column',
       sortValue: (order) => order.reference,
       render: (order) => (
         <div className="mj-cell-stack" data-guide="orders-row">
@@ -267,6 +267,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
     {
       key: 'invoice',
       header: 'Invoice',
+      className: 'sales-roomy-column',
       narrow: true,
       render: (order) => {
         const state =
@@ -304,6 +305,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
     {
       key: 'updated',
       header: 'Updated',
+      className: 'sales-roomy-column',
       sortValue: (order) => order.updatedAt,
       firstDirection: 'DESC',
       narrow: true,

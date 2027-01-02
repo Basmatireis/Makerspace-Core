@@ -208,6 +208,19 @@
   font-weight: 600;
 }
 
+// Orders: the reference and customer are never squeezed out. Beside the detail panel on a small laptop Invoice and
+// Updated give way; the panel has both.
+@media (min-width: 42rem) {
+  .list-table .cds--data-table :is(th, td).sales-order-column {
+    min-inline-size: 10rem;
+  }
+}
+@media (min-width: 66rem) and (max-width: 89.98rem) {
+  .list-table .cds--data-table :is(th, td).sales-roomy-column {
+    display: none;
+  }
+}
+
 // Payments: the register panel and the count dialog --------------------------------------------------------
 .sales-panel-heading {
   display: grid;
