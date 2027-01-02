@@ -47,7 +47,7 @@ Period bounds, holidays, and academic breaks use inclusive PostgreSQL `date` val
 
 The service rejects local times in spring-forward gaps and autumn overlaps with HTTP 422 `validation_failed` and a useful `details.reason`. It never silently normalizes a gap or chooses an overlap occurrence. Series and recurrence validate both endpoints of every timeslot on their actual calendar dates, including overnight endings. Explicit schedule instants whose local endpoints are ambiguous are also rejected. API callers should send UTC or the matching configured-zone offset; a stale local offset across a transition is rejected. The editor reports these errors without changing the working copy. Normal overnight slots and exclusive-midnight period bounds remain supported.
 
-Academic breaks are versioned database records managed by `open_days.manage`. Public holidays are calculated offline by the pinned GoHoliday dependency behind a small provider seam. The schedule shows holidays and breaks as rows between the days; a series skips them unless the date is forced.
+Academic breaks are versioned database records managed by `open_days.manage`. Public holidays are calculated offline by the pinned GoHoliday dependency behind a small provider seam. The schedule shows holidays and breaks as rows between the days; a series skips them unless the date is forced. The Breaks tab lists past breaks below the others. A scheduled job (`opendays.expired_breaks`, every six hours) deletes breaks whose last day is more than six months ago, for good and with an audit event of the system; past open days stay, only the break's row in old schedules disappears.
 
 ## Notifications and the calendar subscription
 

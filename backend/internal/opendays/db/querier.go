@@ -8,6 +8,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Querier interface {
@@ -30,6 +31,8 @@ type Querier interface {
 	CreateTimeslot(ctx context.Context, arg CreateTimeslotParams) (OpenDayTimeslot, error)
 	DeleteAcademicBreak(ctx context.Context, arg DeleteAcademicBreakParams) (uuid.UUID, error)
 	DeleteAssignment(ctx context.Context, id uuid.UUID) (OpenDayAssignment, error)
+	// Breaks whose last day is more than six months before today.
+	DeleteExpiredAcademicBreaks(ctx context.Context, today pgtype.Date) ([]uuid.UUID, error)
 	DeleteOpenDay(ctx context.Context, arg DeleteOpenDayParams) (uuid.UUID, error)
 	DeletePeriod(ctx context.Context, arg DeletePeriodParams) (uuid.UUID, error)
 	DeleteRequirementRoles(ctx context.Context, requirementID uuid.UUID) error

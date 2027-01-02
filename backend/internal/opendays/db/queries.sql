@@ -305,6 +305,11 @@ WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version) RETURNING *;
 -- name: DeleteAcademicBreak :one
 DELETE FROM open_day_academic_breaks WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version) RETURNING id;
 
+-- name: DeleteExpiredAcademicBreaks :many
+-- Breaks whose last day is more than six months before today.
+DELETE FROM open_day_academic_breaks
+WHERE ends_on + interval '6 months' < sqlc.arg(today)::date RETURNING id;
+
 -- name: ListOwnComingUpOpenDays :many
 -- Upcoming (not yet ended) timeslots of scheduled open days the person is on, with the supervisor places still open
 -- in each.
