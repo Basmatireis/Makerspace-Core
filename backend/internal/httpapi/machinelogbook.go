@@ -448,17 +448,20 @@ func (s *Server) ListMachineLogbookWorkItems(
 			Billing: optional.ConvertSlice[machinelogbook.BillingState](stringSlice(
 				r.Params.Billing,
 			)),
-			Attention:   r.Params.Attention != nil && *r.Params.Attention,
-			MachineIDs:  derefSlice(r.Params.MachineId),
-			MaterialIDs: derefSlice(r.Params.MaterialId),
-			CustomerID:  r.Params.CustomerId,
-			OperatorID:  r.Params.OperatorPersonId,
-			From:        r.Params.From,
-			To:          r.Params.To,
-			Sort:        defaultString(stringEnum(r.Params.Sort)),
-			Direction:   machinelogbook.SortDirection(defaultString(stringEnum(r.Params.Direction))),
-			Page:        page,
-			PageSize:    size,
+			Attention:       r.Params.Attention != nil && *r.Params.Attention,
+			MachineIDs:      derefSlice(r.Params.MachineId),
+			MaterialIDs:     derefSlice(r.Params.MaterialId),
+			MaterialTypeIDs: derefSlice(r.Params.MaterialTypeId),
+			PricingGroups:   derefSlice(r.Params.PricingGroup),
+			Unpaid:          r.Params.Unpaid != nil && *r.Params.Unpaid,
+			CustomerID:      r.Params.CustomerId,
+			OperatorID:      r.Params.OperatorPersonId,
+			From:            r.Params.From,
+			To:              r.Params.To,
+			Sort:            defaultString(stringEnum(r.Params.Sort)),
+			Direction:       machinelogbook.SortDirection(defaultString(stringEnum(r.Params.Direction))),
+			Page:            page,
+			PageSize:        size,
 		},
 	)
 	if err != nil {
@@ -504,22 +507,6 @@ func (s *Server) GetMachineLogbookOverview(
 		return nil, err
 	}
 	return openapi.GetMachineLogbookOverview200JSONResponse(mlOverviewDTO(item)), nil
-}
-
-func (s *Server) GetMachineLogbookStatistics(
-	ctx context.Context,
-	r openapi.GetMachineLogbookStatisticsRequestObject,
-) (openapi.GetMachineLogbookStatisticsResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	from, to := utcDayBounds(r.Params.From.Time, r.Params.To.Time)
-	item, err := s.machineLogbook.Statistics(ctx, p, from, to)
-	if err != nil {
-		return nil, err
-	}
-	return openapi.GetMachineLogbookStatistics200JSONResponse(mlStatisticsDTO(item)), nil
 }
 
 func valueString[T ~string](value *T) string {

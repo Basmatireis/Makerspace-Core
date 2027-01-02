@@ -1181,36 +1181,13 @@ func decimalMinus(quantity, amount string) string {
 func TestReportsUseTheEffectivePrice(t *testing.T) {
 	f := newJobFixture(t)
 	ctx := t.Context()
-	from, to := time.Date(
-		2020,
-		time.March,
-		1,
-		0,
-		0,
-		0,
-		0,
-		time.UTC,
-	), time.Date(
-		2020,
-		time.April,
-		1,
-		0,
-		0,
-		0,
-		0,
-		time.UTC,
-	)
-	charges := func() string {
-		stats, err := f.s.Statistics(ctx, f.p, from, to)
-		if err != nil {
-			t.Fatal(err)
+	charges := func() float64 {
+		t.Helper()
+		total := 0.0
+		for _, job := range f.activity(t, f.now.AddDate(0, 0, -1), f.now).Jobs {
+			total += job.Charged
 		}
-		for _, point := range stats.CustomerCharges {
-			if point.Label == "2020-03" {
-				return point.Value
-			}
-		}
-		return "0"
+		return total
 	}
 	overview := func() string {
 		item, err := f.s.Overview(ctx, f.p)
@@ -1219,19 +1196,19 @@ func TestReportsUseTheEffectivePrice(t *testing.T) {
 		}
 		return item.UnassignedEstimatedAmount
 	}
-	baseCharges, baseOverview := charges(), overview()
+	baseOverview := overview()
 	job := f.create(t, f.input(-3*time.Hour, 2*time.Hour, "successful")) // calculated 20
 	delta := func(base, current string) string {
 		a, _ := parseDecimal(base, false)
 		b, _ := parseDecimal(current, false)
 		return b.Sub(a).String()
 	}
-	if got := delta(baseCharges, charges()); got != "20" {
-		t.Fatalf("charges before discount = %s", got)
+	if got := charges(); got != 20 {
+		t.Fatalf("charges before discount = %v", got)
 	}
 	f.adjust(t, job, "discount_percent", "25")
-	if got := delta(baseCharges, charges()); got != "15" {
-		t.Fatalf("charges after discount = %s", got)
+	if got := charges(); got != 15 {
+		t.Fatalf("charges after discount = %v", got)
 	}
 	if got := delta(baseOverview, overview()); got != "15" {
 		t.Fatalf("overview after discount = %s", got)

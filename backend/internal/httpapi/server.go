@@ -50,6 +50,7 @@ import (
 	scimservice "github.com/Basmatireis/Makerspace-Core/backend/internal/scim"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/signage"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/staffing"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/statistics"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/storage"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/subjectrequests"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/supervisors"
@@ -97,6 +98,7 @@ type Server struct {
 	dashboard          *dashboard.Service
 	guides             *guides.Service
 	accountPreferences *accountpreferences.Service
+	statistics         *statistics.Service
 	oidc               *oidcservice.Service
 	scim               *scimservice.Service
 	visitor            *visitor.Service
@@ -332,6 +334,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		notifyDispatcher:   notifyDispatcher,
 		guides:             guides.NewService(pool),
 		accountPreferences: accountpreferences.NewService(pool),
+		statistics:         statistics.NewService(pool, location),
 		configTransfer:     configTransferService,
 		trainings:          trainingsService,
 		workingGroups:      workingGroupsService,

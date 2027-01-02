@@ -206,7 +206,6 @@ func TestMachineLogbookOperationsRequireTheirPermissions(t *testing.T) {
 			_, err := s.UpdateRun(ctx, p, id, 1, RunUpdate{Measures: RunMeasures{"stitches": 1}}, nil)
 			return err
 		}},
-		{"statistics.read", func() error { _, err := s.Statistics(ctx, p, now.Add(-time.Hour), now); return err }},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -807,16 +806,6 @@ func TestMachineLogbookPostgresVerticalSlice(t *testing.T) {
 	if total != 1 || len(filtered) != 1 || filtered[0].ID != repriced.ID {
 		t.Fatalf("combined job filters returned total=%d jobs=%+v", total, filtered)
 	}
-	statistics, err := s.Statistics(ctx, p, startsAt.Add(-time.Hour), startsAt.Add(48*time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(statistics.MaterialUsageByType) == 0 || len(statistics.MachineRuntimeHours) == 0 ||
-		len(statistics.MachineJobCounts) == 0 ||
-		len(statistics.MachineFailureRates) == 0 {
-		t.Fatalf("statistics omitted expected series: %+v", statistics)
-	}
-
 	if _, err = pool.Exec(ctx, `DELETE FROM people WHERE id = $1`, personID); err != nil {
 		t.Fatalf("person hard deletion was blocked: %v", err)
 	}

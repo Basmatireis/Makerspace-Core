@@ -1241,57 +1241,6 @@ FROM generate_series(date_trunc('day', now()) - interval '6 days', date_trunc('d
 LEFT JOIN machine_job_run_summaries s ON s.started_at >= day AND s.started_at < day + interval '1 day'
 GROUP BY day ORDER BY day;
 
--- name: StatisticMaterialUsage :many
-SELECT mt.id::text AS key, mt.name AS label,
-       COALESCE(-sum(t.quantity_delta * material_unit_factor(m.unit)) / material_unit_factor(mt.unit), 0)::numeric AS value
-FROM inventory_transactions t JOIN materials m ON m.id = t.material_id JOIN material_types mt ON mt.id = m.material_type_id
-WHERE (t.kind IN ('machine_run_consumption', 'manual_consumption') OR (t.kind = 'adjustment' AND t.adjustment_reason = 'job_corrected'))
-  AND t.occurred_at >= sqlc.arg(from_time) AND t.occurred_at < sqlc.arg(to_time) AND t.deleted_at IS NULL
-GROUP BY mt.id, mt.name ORDER BY lower(mt.name), mt.id;
-
--- name: StatisticMachineRuntime :many
-SELECT m.id::text AS key, m.name AS label, COALESCE(sum(rt.seconds) / 3600.0, 0)::numeric AS value
-FROM machines m
-LEFT JOIN machine_jobs j ON j.machine_id = m.id AND j.deleted_at IS NULL
-LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id AND s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-LEFT JOIN LATERAL (
-    SELECT sum(GREATEST(EXTRACT(EPOCH FROM (LEAST(CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, sqlc.arg(now)::timestamptz) END, sqlc.arg(now)::timestamptz)
-                                            - COALESCE(r.started_at, r.first_observed_at))), 0)) AS seconds
-    FROM machine_runs r WHERE r.job_id = j.id AND r.state IS DISTINCT FROM 'replaced' AND s.job_id IS NOT NULL
-) rt ON true
-GROUP BY m.id, m.name ORDER BY value DESC, lower(m.name);
-
--- name: StatisticMachineJobCounts :many
-SELECT m.id::text AS key, m.name AS label, count(s.job_id)::numeric AS value
-FROM machines m
-LEFT JOIN machine_jobs j ON j.machine_id = m.id AND j.deleted_at IS NULL
-LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id AND s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-GROUP BY m.id, m.name ORDER BY value DESC, lower(m.name);
-
--- name: StatisticAcquisitionCost :many
-SELECT to_char(date_trunc('month', occurred_at), 'YYYY-MM') AS label, COALESCE(-sum(inventory_value_delta) FILTER (WHERE inventory_value_delta < 0), 0)::numeric AS value
-FROM inventory_transactions WHERE occurred_at >= sqlc.arg(from_time) AND occurred_at < sqlc.arg(to_time) AND deleted_at IS NULL
-GROUP BY date_trunc('month', occurred_at) ORDER BY date_trunc('month', occurred_at);
-
--- name: StatisticCustomerCharges :many
-SELECT to_char(date_trunc('month', s.started_at), 'YYYY-MM') AS label, COALESCE(sum(j.effective_price), 0)::numeric AS value
-FROM machine_jobs j JOIN machine_job_run_summaries s ON s.job_id = j.id
-WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-GROUP BY date_trunc('month', s.started_at) ORDER BY date_trunc('month', s.started_at);
-
--- name: StatisticAdjustmentLoss :many
-SELECT to_char(date_trunc('month', occurred_at), 'YYYY-MM') AS label, COALESCE(-sum(quantity_delta) FILTER (WHERE quantity_delta < 0), 0)::numeric AS value
-FROM inventory_transactions WHERE kind IN ('adjustment', 'disposal') AND occurred_at >= sqlc.arg(from_time) AND occurred_at < sqlc.arg(to_time) AND deleted_at IS NULL
-GROUP BY date_trunc('month', occurred_at) ORDER BY date_trunc('month', occurred_at);
-
--- name: StatisticMachineFailureRates :many
-SELECT m.id::text AS key, m.name AS label,
-       COALESCE(round(100.0 * count(s.job_id) FILTER (WHERE NOT s.running AND COALESCE(j.outcome_override, s.derived_outcome) IN ('failed', 'partial_failure')) / NULLIF(count(s.job_id), 0), 2), 0)::numeric AS value
-FROM machines m
-LEFT JOIN machine_jobs j ON j.machine_id = m.id AND j.deleted_at IS NULL
-LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id AND s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-GROUP BY m.id, m.name ORDER BY value DESC, lower(m.name);
-
 -- name: ListWorkItems :many
 WITH items AS (
     SELECT 'run'::text AS kind, r.id, r.display_id, NULL::text AS title, r.file_name,
@@ -1310,7 +1259,10 @@ WITH items AS (
            concat_ws(' ', r.display_id, r.file_name, m.name)::text AS search_text,
            COALESCE(r.file_name, r.display_id)::text AS name_key,
            EXISTS (SELECT 1 FROM machine_run_usages u WHERE u.run_id = r.id AND u.active AND u.material_id = ANY(sqlc.arg(material_ids)::uuid[]))
-               OR COALESCE(pf.material_id = ANY(sqlc.arg(material_ids)::uuid[]), false) AS material_match
+               OR COALESCE(pf.material_id = ANY(sqlc.arg(material_ids)::uuid[]), false) AS material_match,
+           EXISTS (SELECT 1 FROM materials ma WHERE ma.material_type_id = ANY(sqlc.arg(material_type_ids)::uuid[])
+                     AND (ma.id = pf.material_id OR EXISTS (SELECT 1 FROM machine_run_usages u WHERE u.run_id = r.id AND u.active AND u.material_id = ma.id))) AS material_type_match,
+           NULL::text AS pricing_group_name, false AS unpaid
     FROM machine_runs r
     JOIN machines m ON m.id = r.machine_id
     LEFT JOIN filament_spools pf ON pf.id = r.reported_spool_id
@@ -1348,7 +1300,14 @@ WITH items AS (
                      (SELECT string_agg(sr.display_id || ' ' || COALESCE(sr.file_name, ''), ' ') FROM machine_runs sr WHERE sr.job_id = j.id))::text,
            COALESCE(j.title, lr.file_name, j.display_id)::text,
            EXISTS (SELECT 1 FROM machine_run_usages u JOIN machine_runs ur ON ur.id = u.run_id
-                   WHERE ur.job_id = j.id AND ur.state IS DISTINCT FROM 'replaced' AND u.active AND u.material_id = ANY(sqlc.arg(material_ids)::uuid[]))
+                   WHERE ur.job_id = j.id AND ur.state IS DISTINCT FROM 'replaced' AND u.active AND u.material_id = ANY(sqlc.arg(material_ids)::uuid[])),
+           EXISTS (SELECT 1 FROM machine_run_usages u JOIN machine_runs ur ON ur.id = u.run_id JOIN materials ma ON ma.id = u.material_id
+                   WHERE ur.job_id = j.id AND ur.state IS DISTINCT FROM 'replaced' AND u.active AND ma.material_type_id = ANY(sqlc.arg(material_type_ids)::uuid[])),
+           ps.pricing_group_name,
+           (CASE WHEN oo.id IS NULL THEN COALESCE(j.effective_price, 0) > 0
+                 ELSE oi.amount > 0 AND (oo.status = 'draft' OR oo.total_amount
+                     - COALESCE((SELECT sum(a.amount) FROM order_adjustments a WHERE a.order_id = oo.id), 0)
+                     - COALESCE((SELECT sum(pa.amount) FROM payment_allocations pa WHERE pa.order_id = oo.id), 0) > 0) END)
     FROM machine_jobs j
     JOIN machines m ON m.id = j.machine_id
     LEFT JOIN machine_job_run_summaries s ON s.job_id = j.id
@@ -1365,6 +1324,7 @@ WITH items AS (
     LEFT JOIN order_job_claims oc ON oc.machine_job_id = j.id
     LEFT JOIN order_items oi ON oi.id = oc.order_item_id
     LEFT JOIN orders oo ON oo.id = oi.order_id
+    LEFT JOIN machine_job_pricing_snapshots ps ON ps.id = j.active_pricing_snapshot_id
     WHERE j.deleted_at IS NULL
 )
 SELECT i.kind, i.id, i.display_id, i.title, i.file_name, i.run_count, i.machine_id, i.machine_name,
@@ -1378,6 +1338,9 @@ WHERE (cardinality(sqlc.arg(statuses)::text[]) = 0 OR i.status = ANY(sqlc.arg(st
   AND (cardinality(sqlc.arg(machine_ids)::uuid[]) = 0 OR i.machine_id = ANY(sqlc.arg(machine_ids)::uuid[]))
   AND (cardinality(sqlc.arg(sources)::text[]) = 0 OR i.source = ANY(sqlc.arg(sources)::text[]))
   AND (cardinality(sqlc.arg(material_ids)::uuid[]) = 0 OR i.material_match)
+  AND (cardinality(sqlc.arg(material_type_ids)::uuid[]) = 0 OR i.material_type_match)
+  AND (cardinality(sqlc.arg(pricing_groups)::text[]) = 0 OR i.pricing_group_name = ANY(sqlc.arg(pricing_groups)::text[]))
+  AND (NOT sqlc.arg(unpaid)::boolean OR i.unpaid)
   AND (cardinality(sqlc.arg(billing_states)::text[]) = 0 OR i.billing_state = ANY(sqlc.arg(billing_states)::text[]))
   AND (sqlc.narg(customer_id)::uuid IS NULL OR i.customer_id = sqlc.narg(customer_id)::uuid)
   AND (sqlc.narg(operator_person_id)::uuid IS NULL OR i.operator_person_id = sqlc.narg(operator_person_id)::uuid)
@@ -1433,84 +1396,6 @@ ORDER BY a.machine_id, a.activated_at DESC, a.id DESC;
 SELECT j.machine_id, max(s.started_at)::timestamptz AS last_started_at
 FROM machine_jobs j JOIN machine_job_run_summaries s ON s.job_id = j.id
 WHERE s.started_at <= sqlc.arg(now)::timestamptz GROUP BY j.machine_id;
-
--- name: StatisticPeriodTotals :one
-WITH jobs AS (
-    SELECT CASE WHEN s.running THEN 'unknown' ELSE COALESCE(j.outcome_override, s.derived_outcome, 'unknown') END AS outcome, j.effective_price,
-           COALESCE((SELECT sum(GREATEST(EXTRACT(EPOCH FROM (LEAST(CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, sqlc.arg(now)::timestamptz) END, sqlc.arg(now)::timestamptz)
-                                                                  - COALESCE(r.started_at, r.first_observed_at))), 0))
-                     FROM machine_runs r WHERE r.job_id = j.id AND r.state IS DISTINCT FROM 'replaced'), 0) AS seconds
-    FROM machine_jobs j JOIN machine_job_run_summaries s ON s.job_id = j.id
-    WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-), cost AS (
-    SELECT COALESCE(-sum(inventory_value_delta) FILTER (WHERE kind IN ('machine_run_consumption', 'manual_consumption') OR (kind = 'adjustment' AND adjustment_reason = 'job_corrected')), 0) AS material_cost
-    FROM inventory_transactions WHERE occurred_at >= sqlc.arg(from_time) AND occurred_at < sqlc.arg(to_time) AND deleted_at IS NULL
-)
-SELECT (SELECT count(*) FROM jobs)::bigint AS jobs,
-       (SELECT round(COALESCE(sum(seconds), 0) / 3600.0, 4) FROM jobs)::numeric AS runtime_hours,
-       (SELECT COALESCE(sum(effective_price), 0) FROM jobs)::numeric AS charges,
-       (SELECT material_cost FROM cost)::numeric AS material_cost,
-       (SELECT COALESCE(round(100.0 * count(*) FILTER (WHERE outcome IN ('failed', 'partial_failure')) / NULLIF(count(*) FILTER (WHERE outcome <> 'unknown'), 0), 2), 0) FROM jobs)::numeric AS failure_rate;
-
--- name: StatisticMonths :many
-WITH months AS (
-    SELECT generate_series(date_trunc('month', sqlc.arg(from_time)::timestamptz AT TIME ZONE 'UTC'),
-                           date_trunc('month', (sqlc.arg(to_time)::timestamptz - interval '1 microsecond') AT TIME ZONE 'UTC'),
-                           interval '1 month') AS month_start
-), job_charges AS (
-    SELECT date_trunc('month', s.started_at AT TIME ZONE 'UTC') AS month_start, sum(j.effective_price) AS charges
-    FROM machine_jobs j JOIN machine_job_run_summaries s ON s.job_id = j.id
-    WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-    GROUP BY 1
-), costs AS (
-    SELECT date_trunc('month', occurred_at AT TIME ZONE 'UTC') AS month_start,
-           -sum(inventory_value_delta) FILTER (WHERE kind IN ('machine_run_consumption', 'manual_consumption') OR (kind = 'adjustment' AND adjustment_reason = 'job_corrected')) AS material_cost,
-           -sum(inventory_value_delta) FILTER (WHERE (kind = 'disposal' OR (kind = 'adjustment' AND run_usage_id IS NULL)) AND inventory_value_delta < 0) AS losses
-    FROM inventory_transactions WHERE occurred_at >= sqlc.arg(from_time) AND occurred_at < sqlc.arg(to_time) AND deleted_at IS NULL
-    GROUP BY 1
-)
-SELECT to_char(m.month_start, 'YYYY-MM')::text AS month,
-       COALESCE(jc.charges, 0)::numeric AS charges,
-       COALESCE(c.material_cost, 0)::numeric AS material_cost,
-       COALESCE(c.losses, 0)::numeric AS losses
-FROM months m LEFT JOIN job_charges jc ON jc.month_start = m.month_start LEFT JOIN costs c ON c.month_start = m.month_start
-ORDER BY m.month_start;
-
--- name: StatisticRuntimePoints :many
-SELECT date_trunc(sqlc.arg(unit)::text, s.started_at AT TIME ZONE 'UTC')::date AS bucket_start, j.machine_id,
-       round(sum(GREATEST(EXTRACT(EPOCH FROM (LEAST(CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, sqlc.arg(now)::timestamptz) END, sqlc.arg(now)::timestamptz)
-                                              - COALESCE(r.started_at, r.first_observed_at))), 0)) / 3600.0, 4)::numeric AS hours
-FROM machine_jobs j
-JOIN machine_job_run_summaries s ON s.job_id = j.id
-JOIN machine_runs r ON r.job_id = j.id AND r.state IS DISTINCT FROM 'replaced'
-WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-GROUP BY 1, 2 ORDER BY 1, 2;
-
--- name: StatisticMaterialCostByType :many
-SELECT mt.id::text AS key, mt.name AS label, (-sum(t.inventory_value_delta))::numeric AS value
-FROM inventory_transactions t JOIN materials m ON m.id = t.material_id JOIN material_types mt ON mt.id = m.material_type_id
-WHERE (t.kind IN ('machine_run_consumption', 'manual_consumption') OR (t.kind = 'adjustment' AND t.adjustment_reason = 'job_corrected'))
-  AND t.occurred_at >= sqlc.arg(from_time) AND t.occurred_at < sqlc.arg(to_time) AND t.deleted_at IS NULL
-GROUP BY mt.id, mt.name ORDER BY lower(mt.name), mt.id;
-
--- name: StatisticMachineSummaries :many
-WITH jobs AS (
-    SELECT j.id, j.machine_id, j.effective_price,
-           CASE WHEN s.running THEN 'unknown' ELSE COALESCE(j.outcome_override, s.derived_outcome, 'unknown') END AS outcome,
-           COALESCE((SELECT sum(GREATEST(EXTRACT(EPOCH FROM (LEAST(CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, sqlc.arg(now)::timestamptz) END, sqlc.arg(now)::timestamptz)
-                                                                  - COALESCE(r.started_at, r.first_observed_at))), 0))
-                     FROM machine_runs r WHERE r.job_id = j.id AND r.state IS DISTINCT FROM 'replaced'), 0) AS seconds
-    FROM machine_jobs j JOIN machine_job_run_summaries s ON s.job_id = j.id
-    WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-)
-SELECT m.id AS machine_id, m.name, mt.name AS process_name, count(j.id)::bigint AS jobs,
-       round(COALESCE(sum(j.seconds), 0) / 3600.0, 4)::numeric AS runtime_hours,
-       COALESCE(round(100.0 * count(j.id) FILTER (WHERE j.outcome IN ('failed', 'partial_failure')) / NULLIF(count(j.id) FILTER (WHERE j.outcome <> 'unknown'), 0), 2), 0)::numeric AS failure_rate,
-       COALESCE(sum(j.effective_price), 0)::numeric AS charges
-FROM machines m
-JOIN processes mt ON mt.id = m.process_id
-JOIN jobs j ON j.machine_id = m.id
-GROUP BY m.id, m.name, mt.name ORDER BY lower(m.name), m.id;
 
 -- name: JobIsOnOrder :one
 -- A job is on an order while an order item that was not removed references it
@@ -2285,169 +2170,6 @@ LEFT JOIN LATERAL (
     ORDER BY a.activated_at DESC, a.id DESC LIMIT 1
 ) ca ON true
 WHERE m.id = ANY(sqlc.arg(machine_ids)::uuid[]);
-
--- name: StatisticUsageByWeekdayHour :many
--- Machine time of runs per hour of the week in the makerspace's time zone (Monday = 0). Runs of jobs and unassigned
--- recorded runs, replaced and deleted runs left out, clipped to the period; a running run counts until now.
-WITH runs AS (
-    SELECT r.id,
-           GREATEST(COALESCE(r.started_at, r.first_observed_at), sqlc.arg(from_time)::timestamptz) AS s,
-           LEAST(CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, sqlc.arg(now)::timestamptz) END,
-                 sqlc.arg(now)::timestamptz, sqlc.arg(to_time)::timestamptz) AS e
-    FROM machine_runs r
-    LEFT JOIN machine_jobs j ON j.id = r.job_id
-    WHERE r.deleted_at IS NULL AND r.state IS DISTINCT FROM 'replaced' AND (r.job_id IS NULL OR j.deleted_at IS NULL)
-      AND COALESCE(r.started_at, r.first_observed_at) < sqlc.arg(to_time)::timestamptz
-), hours AS (
-    SELECT r.id, GREATEST(r.s, h) AS hs, LEAST(r.e, h + interval '1 hour') AS he
-    FROM runs r, generate_series(date_trunc('hour', r.s), r.e, interval '1 hour') AS h
-    WHERE r.e > r.s
-)
-SELECT (EXTRACT(ISODOW FROM hs AT TIME ZONE sqlc.arg(time_zone)::text)::integer - 1)::integer AS weekday,
-       EXTRACT(HOUR FROM hs AT TIME ZONE sqlc.arg(time_zone)::text)::integer AS hour,
-       count(DISTINCT id)::bigint AS runs,
-       round(sum(EXTRACT(EPOCH FROM (he - hs))) / 60.0, 2)::numeric AS minutes
-FROM hours WHERE he > hs
-GROUP BY 1, 2 ORDER BY 1, 2;
-
--- name: StatisticJobsByOutcome :many
-SELECT (CASE WHEN s.running THEN 'unknown' ELSE COALESCE(j.outcome_override, s.derived_outcome, 'unknown') END)::text AS outcome,
-       count(*)::bigint AS jobs
-FROM machine_jobs j JOIN machine_job_run_summaries s ON s.job_id = j.id
-WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-GROUP BY 1 ORDER BY 1;
-
--- name: StatisticJobsByWeek :many
-WITH weeks AS (
-    SELECT generate_series(date_trunc('week', sqlc.arg(from_time)::timestamptz AT TIME ZONE 'UTC'),
-                           date_trunc('week', (sqlc.arg(to_time)::timestamptz - interval '1 microsecond') AT TIME ZONE 'UTC'),
-                           interval '1 week') AS week_start
-), counts AS (
-    SELECT date_trunc('week', s.started_at AT TIME ZONE 'UTC') AS week_start, count(*) AS jobs
-    FROM machine_jobs j JOIN machine_job_run_summaries s ON s.job_id = j.id
-    WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-    GROUP BY 1
-)
-SELECT w.week_start::date AS week_start, COALESCE(c.jobs, 0)::bigint AS jobs
-FROM weeks w LEFT JOIN counts c ON c.week_start = w.week_start
-ORDER BY w.week_start;
-
--- name: StatisticMaterialByMonth :many
--- Quantities are summed in the reference unit of the material type.
-SELECT to_char(date_trunc('month', t.occurred_at AT TIME ZONE 'UTC'), 'YYYY-MM')::text AS month,
-       mt.id AS material_type_id, mt.name AS material_type_name, mt.unit,
-       round(-sum(t.quantity_delta * material_unit_factor(m.unit)) / material_unit_factor(mt.unit), 6)::numeric AS quantity,
-       (-sum(t.inventory_value_delta))::numeric AS cost
-FROM inventory_transactions t JOIN materials m ON m.id = t.material_id JOIN material_types mt ON mt.id = m.material_type_id
-WHERE (t.kind IN ('machine_run_consumption', 'manual_consumption') OR (t.kind = 'adjustment' AND t.adjustment_reason = 'job_corrected'))
-  AND t.occurred_at >= sqlc.arg(from_time) AND t.occurred_at < sqlc.arg(to_time)
-GROUP BY 1, mt.id, mt.name, mt.unit ORDER BY 1, lower(mt.name), mt.id;
-
--- name: StatisticMaterialLossByType :many
--- Inventory value consumed by failed or cancelled runs (net of their corrections) plus disposals and negative stock
--- corrections other than job corrections.
-SELECT mt.id::text AS key, mt.name AS label, (-sum(t.inventory_value_delta))::numeric AS value
-FROM inventory_transactions t
-JOIN materials m ON m.id = t.material_id
-JOIN material_types mt ON mt.id = m.material_type_id
-LEFT JOIN machine_run_usages u ON u.id = t.run_usage_id
-LEFT JOIN machine_runs r ON r.id = u.run_id
-WHERE t.occurred_at >= sqlc.arg(from_time) AND t.occurred_at < sqlc.arg(to_time)
-  AND (((t.kind = 'machine_run_consumption' OR (t.kind = 'adjustment' AND t.adjustment_reason = 'job_corrected'))
-        AND r.outcome IN ('failed', 'cancelled'))
-       OR ((t.kind = 'disposal' OR (t.kind = 'adjustment' AND t.run_usage_id IS NULL)) AND t.inventory_value_delta < 0))
-GROUP BY mt.id, mt.name
-HAVING sum(t.inventory_value_delta) < 0
-ORDER BY lower(mt.name), mt.id;
-
--- name: StatisticMaterialChargesByType :many
--- Makerspace material of the period's jobs at the material rates of each job's active pricing snapshot, by the
--- article's type. A usage takes the most specific entry of the snapshot that covers it, as job pricing does: the
--- article's own rate, else its variant's, else its type's. An entry of the article counts whatever type it had then.
-SELECT mt.id::text AS key, mt.name AS label,
-       round(sum(u.quantity * material_unit_factor(COALESCE(u.material_unit, m.unit)) / material_unit_factor(sr.unit) * sr.rate), 2)::numeric AS value
-FROM machine_jobs j
-JOIN machine_job_run_summaries s ON s.job_id = j.id
-JOIN machine_runs r ON r.job_id = j.id AND r.state IS DISTINCT FROM 'replaced' AND r.deleted_at IS NULL
-JOIN machine_run_usages u ON u.run_id = r.id AND u.active AND u.ownership = 'makerspace'
-JOIN materials m ON m.id = u.material_id
-JOIN material_types mt ON mt.id = m.material_type_id
-JOIN machine_job_pricing_snapshot_rules sr
-  ON sr.snapshot_id = j.active_pricing_snapshot_id AND sr.kind IN ('material', 'stock_article')
-     AND NOT sr.missing
-     AND (sr.material_id = m.id OR (sr.material_id IS NULL AND sr.material_type_id = mt.id AND (sr.material_type_variant_id IS NULL OR sr.material_type_variant_id = m.variant_id)))
-     AND (CASE WHEN sr.material_id IS NOT NULL THEN 1 WHEN sr.material_type_variant_id IS NOT NULL THEN 2 ELSE 3 END) = (
-         SELECT min(CASE WHEN x.material_id IS NOT NULL THEN 1 WHEN x.material_type_variant_id IS NOT NULL THEN 2 ELSE 3 END)
-         FROM machine_job_pricing_snapshot_rules x
-         WHERE x.snapshot_id = j.active_pricing_snapshot_id AND x.kind IN ('material', 'stock_article')
-           AND (x.material_id = m.id OR (x.material_id IS NULL AND x.material_type_id = mt.id AND (x.material_type_variant_id IS NULL OR x.material_type_variant_id = m.variant_id))))
-WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-GROUP BY mt.id, mt.name ORDER BY lower(mt.name), mt.id;
-
--- name: StatisticPricingGroups :many
-SELECT COALESCE(ps.pricing_group_name, 'Unpriced')::text AS pricing_group_name, count(*)::bigint AS jobs,
-       COALESCE(sum(j.effective_price), 0)::numeric AS charges,
-       COALESCE(sum(GREATEST(j.calculated_price - j.effective_price, 0)), 0)::numeric AS discounts
-FROM machine_jobs j
-JOIN machine_job_run_summaries s ON s.job_id = j.id
-LEFT JOIN machine_job_pricing_snapshots ps ON ps.id = j.active_pricing_snapshot_id
-WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-GROUP BY 1 ORDER BY 3 DESC, 1;
-
--- name: StatisticPricingGroupMonths :many
-SELECT to_char(date_trunc('month', s.started_at AT TIME ZONE 'UTC'), 'YYYY-MM')::text AS month,
-       COALESCE(ps.pricing_group_name, 'Unpriced')::text AS pricing_group_name,
-       COALESCE(sum(j.effective_price), 0)::numeric AS charges
-FROM machine_jobs j
-JOIN machine_job_run_summaries s ON s.job_id = j.id
-LEFT JOIN machine_job_pricing_snapshots ps ON ps.id = j.active_pricing_snapshot_id
-WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time)
-GROUP BY 1, 2 ORDER BY 1, 2;
-
--- name: StatisticBillingTotals :one
--- How much price adjustments on the period's jobs and price changes of their order items took off, and the effective price of its ended jobs that no order
--- item refers to.
-SELECT (COALESCE(sum(GREATEST(j.calculated_price - j.effective_price, 0)), 0)
-        + COALESCE(sum(GREATEST(oi.unit_price * oi.quantity - oi.amount, 0)), 0))::numeric AS discounts,
-       COALESCE(sum(j.effective_price) FILTER (
-           WHERE NOT s.running AND j.effective_price > 0
-             AND NOT EXISTS (SELECT 1 FROM order_job_claims c WHERE c.machine_job_id = j.id)
-             AND NOT EXISTS (SELECT 1 FROM order_items i WHERE i.source_machine_job_id = j.id AND i.removed_at IS NULL)), 0)::numeric AS not_billed
-FROM machine_jobs j JOIN machine_job_run_summaries s ON s.job_id = j.id
-LEFT JOIN order_job_claims oc ON oc.machine_job_id = j.id
-LEFT JOIN order_items oi ON oi.id = oc.order_item_id
-WHERE s.started_at >= sqlc.arg(from_time) AND s.started_at < sqlc.arg(to_time);
-
--- name: StatisticMachineUtilization :many
--- Seconds runs occupied each machine that is not retired, in the period and during the timeslots of scheduled open
--- days, plus the open-day seconds of the period. Gaps between timeslots are not open-day time. Runs of jobs and unassigned recorded runs; a running run counts until now.
-WITH runs AS (
-    SELECT r.machine_id,
-           GREATEST(COALESCE(r.started_at, r.first_observed_at), sqlc.arg(from_time)::timestamptz) AS s,
-           LEAST(CASE WHEN r.source = 'manual' THEN r.ended_at ELSE COALESCE(r.ended_at, sqlc.arg(now)::timestamptz) END,
-                 sqlc.arg(now)::timestamptz, sqlc.arg(to_time)::timestamptz) AS e
-    FROM machine_runs r
-    LEFT JOIN machine_jobs j ON j.id = r.job_id
-    WHERE r.deleted_at IS NULL AND r.state IS DISTINCT FROM 'replaced' AND (r.job_id IS NULL OR j.deleted_at IS NULL)
-      AND COALESCE(r.started_at, r.first_observed_at) < sqlc.arg(to_time)::timestamptz
-), days AS (
-    SELECT GREATEST(t.starts_at, sqlc.arg(from_time)::timestamptz) AS s,
-           LEAST(t.ends_at, sqlc.arg(to_time)::timestamptz, sqlc.arg(now)::timestamptz) AS e
-    FROM open_day_timeslots t
-    JOIN open_days o ON o.id = t.open_day_id
-    JOIN open_day_periods p ON p.id = o.period_id
-    WHERE o.status = 'scheduled' AND p.status <> 'draft'
-      AND t.starts_at < sqlc.arg(to_time)::timestamptz AND t.ends_at > sqlc.arg(from_time)::timestamptz
-)
-SELECT m.id AS machine_id,
-       COALESCE((SELECT sum(EXTRACT(EPOCH FROM (r.e - r.s))) FROM runs r WHERE r.machine_id = m.id AND r.e > r.s), 0)::numeric AS busy_seconds,
-       COALESCE((SELECT sum(EXTRACT(EPOCH FROM (LEAST(r.e, d.e) - GREATEST(r.s, d.s))))
-                 FROM runs r JOIN days d ON d.s < r.e AND d.e > r.s
-                 WHERE r.machine_id = m.id), 0)::numeric AS open_day_busy_seconds,
-       COALESCE((SELECT sum(EXTRACT(EPOCH FROM (d.e - d.s))) FROM days d WHERE d.e > d.s), 0)::numeric AS open_day_seconds
-FROM machines m
-WHERE m.status <> 'retired'
-ORDER BY m.id;
 
 -- name: ListKioskDeviceJobIDs :many
 -- The jobs a kiosk's staff area created (new or claimed) since the given time, newest first.

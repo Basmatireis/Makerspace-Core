@@ -433,40 +433,6 @@ type Querier interface {
 	// A deleted run is detached from its job but remembers it for the recycle bin.
 	SoftDeleteMachineRun(ctx context.Context, arg SoftDeleteMachineRunParams) error
 	SoftDeleteMaterial(ctx context.Context, arg SoftDeleteMaterialParams) (Material, error)
-	StatisticAcquisitionCost(ctx context.Context, arg StatisticAcquisitionCostParams) ([]StatisticAcquisitionCostRow, error)
-	StatisticAdjustmentLoss(ctx context.Context, arg StatisticAdjustmentLossParams) ([]StatisticAdjustmentLossRow, error)
-	// How much price adjustments on the period's jobs and price changes of their order items took off, and the effective price of its ended jobs that no order
-	// item refers to.
-	StatisticBillingTotals(ctx context.Context, arg StatisticBillingTotalsParams) (StatisticBillingTotalsRow, error)
-	StatisticCustomerCharges(ctx context.Context, arg StatisticCustomerChargesParams) ([]StatisticCustomerChargesRow, error)
-	StatisticJobsByOutcome(ctx context.Context, arg StatisticJobsByOutcomeParams) ([]StatisticJobsByOutcomeRow, error)
-	StatisticJobsByWeek(ctx context.Context, arg StatisticJobsByWeekParams) ([]StatisticJobsByWeekRow, error)
-	StatisticMachineFailureRates(ctx context.Context, arg StatisticMachineFailureRatesParams) ([]StatisticMachineFailureRatesRow, error)
-	StatisticMachineJobCounts(ctx context.Context, arg StatisticMachineJobCountsParams) ([]StatisticMachineJobCountsRow, error)
-	StatisticMachineRuntime(ctx context.Context, arg StatisticMachineRuntimeParams) ([]StatisticMachineRuntimeRow, error)
-	StatisticMachineSummaries(ctx context.Context, arg StatisticMachineSummariesParams) ([]StatisticMachineSummariesRow, error)
-	// Seconds runs occupied each machine that is not retired, in the period and during the timeslots of scheduled open
-	// days, plus the open-day seconds of the period. Gaps between timeslots are not open-day time. Runs of jobs and unassigned recorded runs; a running run counts until now.
-	StatisticMachineUtilization(ctx context.Context, arg StatisticMachineUtilizationParams) ([]StatisticMachineUtilizationRow, error)
-	// Quantities are summed in the reference unit of the material type.
-	StatisticMaterialByMonth(ctx context.Context, arg StatisticMaterialByMonthParams) ([]StatisticMaterialByMonthRow, error)
-	// Makerspace material of the period's jobs at the material rates of each job's active pricing snapshot, by the
-	// article's type. A usage takes the most specific entry of the snapshot that covers it, as job pricing does: the
-	// article's own rate, else its variant's, else its type's. An entry of the article counts whatever type it had then.
-	StatisticMaterialChargesByType(ctx context.Context, arg StatisticMaterialChargesByTypeParams) ([]StatisticMaterialChargesByTypeRow, error)
-	StatisticMaterialCostByType(ctx context.Context, arg StatisticMaterialCostByTypeParams) ([]StatisticMaterialCostByTypeRow, error)
-	// Inventory value consumed by failed or cancelled runs (net of their corrections) plus disposals and negative stock
-	// corrections other than job corrections.
-	StatisticMaterialLossByType(ctx context.Context, arg StatisticMaterialLossByTypeParams) ([]StatisticMaterialLossByTypeRow, error)
-	StatisticMaterialUsage(ctx context.Context, arg StatisticMaterialUsageParams) ([]StatisticMaterialUsageRow, error)
-	StatisticMonths(ctx context.Context, arg StatisticMonthsParams) ([]StatisticMonthsRow, error)
-	StatisticPeriodTotals(ctx context.Context, arg StatisticPeriodTotalsParams) (StatisticPeriodTotalsRow, error)
-	StatisticPricingGroupMonths(ctx context.Context, arg StatisticPricingGroupMonthsParams) ([]StatisticPricingGroupMonthsRow, error)
-	StatisticPricingGroups(ctx context.Context, arg StatisticPricingGroupsParams) ([]StatisticPricingGroupsRow, error)
-	StatisticRuntimePoints(ctx context.Context, arg StatisticRuntimePointsParams) ([]StatisticRuntimePointsRow, error)
-	// Machine time of runs per hour of the week in the makerspace's time zone (Monday = 0). Runs of jobs and unassigned
-	// recorded runs, replaced and deleted runs left out, clipped to the period; a running run counts until now.
-	StatisticUsageByWeekdayHour(ctx context.Context, arg StatisticUsageByWeekdayHourParams) ([]StatisticUsageByWeekdayHourRow, error)
 	// The net quantity and value the ledger holds for a run usage.
 	SumRunUsageLedger(ctx context.Context, runUsageID *uuid.UUID) (SumRunUsageLedgerRow, error)
 	// What was added to a spool because the usage took more than it had on record, less what was taken back.

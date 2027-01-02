@@ -709,17 +709,16 @@ func TestDeletedJobsLeaveStatistics(t *testing.T) {
 	gone := mk(day(4, 10), 3*time.Hour, "failed", "100")
 	goneRuns := mk(day(5, 10), time.Hour, "successful", "")
 	extra := f.addRun(t, goneRuns, -10*24*time.Hour, time.Hour, outcomePtr("failed"))
-	from, to := time.Date(y, time.June, 1, 0, 0, 0, 0, time.UTC), time.Date(y, time.July, 1, 0, 0, 0, 0, time.UTC)
-	before, err := f.s.Statistics(ctx, f.p, from, to)
-	if err != nil {
-		t.Fatal(err)
+	from, to := time.Date(y, time.June, 1, 0, 0, 0, 0, time.UTC), time.Date(y, time.June, 30, 0, 0, 0, 0, time.UTC)
+	before := f.activity(t, from, to)
+	if len(before.Jobs) != 3 {
+		t.Fatalf("jobs before = %+v", before.Jobs)
 	}
-	if before.Totals.Jobs != 3 {
-		t.Fatalf("jobs before = %d", before.Totals.Jobs)
+	if use := used(before, f.material.ID); use.Quantity != 100 || use.Lost != 100 {
+		t.Fatalf("material of the failed job = %+v", use)
 	}
-	assertDecimal(t, "material usage before", usageOfType(t, before, f.materialType.ID), "100")
 
-	if err = f.s.DeleteJob(
+	if err := f.s.DeleteJob(
 		ctx,
 		f.p,
 		gone.ID,
@@ -729,34 +728,16 @@ func TestDeletedJobsLeaveStatistics(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The extra run of the other job is deleted on its own.
-	if err = f.s.DeleteRun(ctx, f.p, extra.Runs[1].ID, extra.Runs[1].Version, false, &f.request); err != nil {
+	if err := f.s.DeleteRun(ctx, f.p, extra.Runs[1].ID, extra.Runs[1].Version, false, &f.request); err != nil {
 		t.Fatal(err)
 	}
-	after, err := f.s.Statistics(ctx, f.p, from, to)
-	if err != nil {
-		t.Fatal(err)
+	after := f.activity(t, from, to)
+	if len(after.Jobs) != 2 || after.Jobs[0].Reference != keep.DisplayID || after.Jobs[0].Hours != 2 || after.Jobs[1].Hours != 1 {
+		t.Fatalf("jobs after = %+v", after.Jobs)
 	}
-	if after.Totals.Jobs != 2 {
-		t.Fatalf("jobs after = %d", after.Totals.Jobs)
+	if use := used(after, f.material.ID); use.Quantity != 0 {
+		t.Fatalf("material after the reversal = %+v", use)
 	}
-	// 2 h of the kept job and 1 h of the remaining run; the 3 h job and the 1 h run are gone.
-	assertDecimal(t, "runtime after", after.Totals.RuntimeHours, "3")
-	assertDecimal(t, "failure rate after", after.Totals.FailureRate, "0")
-	assertDecimal(t, "material cost after reversal", after.Totals.MaterialCost, "0")
-	assertDecimal(t, "material usage after reversal", usageOfType(t, after, f.materialType.ID), "0")
-	var main StatisticMachine
-	for _, m := range after.Machines {
-		if m.MachineID == f.machine.ID {
-			main = m
-		}
-	}
-	assertDecimal(t, "machine runtime", main.RuntimeHours, "3")
-	for _, point := range after.MachineJobCounts {
-		if point.Key == f.machine.ID.String() {
-			assertDecimal(t, "machine job count", point.Value, "2")
-		}
-	}
-	_ = keep
 }
 
 func TestDeleteRunAuthorizationBySource(t *testing.T) {
@@ -811,17 +792,4 @@ func TestDeleteRunAuthorizationBySource(t *testing.T) {
 	) {
 		t.Fatalf("edit-only job delete: %v", err)
 	}
-}
-
-// usageOfType is the usage row of one material type; rows of other types can
-// belong to earlier test runs that happened to pick the same year.
-func usageOfType(t *testing.T, stats Statistics, typeID uuid.UUID) string {
-	t.Helper()
-	for _, point := range stats.MaterialUsageByType {
-		if point.Key == typeID.String() {
-			return point.Value
-		}
-	}
-	t.Fatalf("no material usage row for type %s in %+v", typeID, stats.MaterialUsageByType)
-	return ""
 }

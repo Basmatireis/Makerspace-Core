@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
-	machinelogbookdb "github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/google/uuid"
@@ -590,21 +589,10 @@ func TestJobPricingUsesArticleThenVariantThenTypeRates(t *testing.T) {
 		t.Fatalf("repriced: %s revision %d", price(repriced.CalculatedPrice), repriced.PricingSnapshot.Revision)
 	}
 	// Statistics charge every usage once, at its own level, under the article's type.
-	rows, err := machinelogbookdb.New(f.pool).StatisticMaterialChargesByType(
-		ctx,
-		machinelogbookdb.StatisticMaterialChargesByTypeParams{FromTime: f.now.Add(-24 * time.Hour), ToTime: f.now},
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	charged := ""
-	for _, row := range rows {
-		if row.Key == f.materialType.ID.String() {
-			charged = decimalString(row.Value)
-		}
-	}
 	// 10 x 0.1 + 20 x 0.2 + 10 x 3.
-	if charged != "35" {
-		t.Fatalf("material charges of the type = %q, want 35", charged)
+	activity := f.activity(t, f.now.AddDate(0, 0, -1), f.now)
+	charged := used(activity, plain.ID).Charge + used(activity, matte.ID).Charge + used(activity, own.ID).Charge
+	if charged != 35 {
+		t.Fatalf("material charges = %v, want 35", charged)
 	}
 }

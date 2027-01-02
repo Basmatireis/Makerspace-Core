@@ -139,7 +139,7 @@ SELECT
     AS average_completed_visit_minutes;
 
 -- name: ArchiveCheckedOutVisit :one
--- Rolls a just checked-out visit into the UTC daily statistics, records the person's last visit date and deletes the
+-- Rolls a just checked-out visit into the UTC daily and the hourly statistics, records the person's last visit date and deletes the
 -- visit. The person counts as a unique visitor of the check-in day unless their last visit already was on that day.
 WITH visit AS (
   DELETE FROM visits WHERE visits.id = sqlc.arg(visit_id) AND visits.status = 'checked_out' RETURNING *
@@ -183,6 +183,18 @@ WITH visit AS (
     peak_occupancy = GREATEST(attendance_daily_statistics.peak_occupancy, EXCLUDED.peak_occupancy),
     updated_at = now()
   RETURNING day
+), hours AS (
+  INSERT INTO attendance_hourly_statistics (hour, visitor_seconds)
+  SELECT hour_start,
+    extract(epoch FROM LEAST(v.checked_out_at, hour_start + interval '1 hour') - GREATEST(v.checked_in_at, hour_start))::bigint
+  FROM visit v
+  CROSS JOIN LATERAL generate_series(
+    date_trunc('hour', v.checked_in_at, 'UTC'), date_trunc('hour', v.checked_out_at, 'UTC'), interval '1 hour'
+  ) hour_start
+  WHERE v.checked_out_at > v.checked_in_at
+  ON CONFLICT (hour) DO UPDATE SET
+    visitor_seconds = attendance_hourly_statistics.visitor_seconds + EXCLUDED.visitor_seconds
+  RETURNING hour
 )
 SELECT (SELECT count(*) FROM visit)::bigint AS archived;
 

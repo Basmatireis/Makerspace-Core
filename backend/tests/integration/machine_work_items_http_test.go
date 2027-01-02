@@ -432,20 +432,13 @@ func TestMachineWorkItemsBillingAndPermissionsOverHTTP(t *testing.T) {
 	if issuesErr != nil || issues != 1 {
 		t.Fatalf("billingIssues = %d, %v", issues, issuesErr)
 	}
-	var statistics openapi.MachineLogbookStatistics
-	fetch(
-		statsOnly,
-		fmt.Sprintf(
-			"/machine-logbook/statistics?from=%s&to=%s",
-			start.Format("2006-01-02"),
-			time.Now().UTC().Format("2006-01-02"),
-		),
-		http.StatusOK,
-		&statistics,
-	)
-	if statistics.Totals.Jobs != 3 || statistics.RuntimeGranularity != openapi.Week || len(statistics.Machines) != 1 {
-		t.Fatalf("statistics = %+v", statistics)
+	var figures openapi.StatisticsActivity
+	period := fmt.Sprintf("?from=%s&to=%s", start.Format("2006-01-02"), time.Now().UTC().Format("2006-01-02"))
+	fetch(statsOnly, "/statistics/activity"+period, http.StatusOK, &figures)
+	if len(figures.Jobs) != 3 || len(figures.Machines) != 1 {
+		t.Fatalf("statistics = %+v", figures)
 	}
+	fetch(machinesReader, "/statistics/activity"+period, http.StatusForbidden, nil)
 }
 
 func containsOrderReference(body string) bool {

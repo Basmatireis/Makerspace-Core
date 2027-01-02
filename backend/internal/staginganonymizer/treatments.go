@@ -58,6 +58,7 @@ var Tables = []Table{
 		"screens_style": System, "kiosk_style": System, "app_style": System,
 	}},
 	{Name: "attendance_daily_statistics"},
+	{Name: "attendance_hourly_statistics"},
 	{Name: "audit_events", Emptied: EmptiedHistory},
 	{Name: "auth_challenges", Emptied: EmptiedSignInState},
 	{Name: "auth_identities", Columns: map[string]Treatment{
@@ -699,6 +700,7 @@ var Tables = []Table{
 	{Name: "staffing_excusals", Columns: map[string]Treatment{"reason": Cleared}},
 	{Name: "staffing_rule_exceptions"},
 	{Name: "staffing_rules", Columns: map[string]Treatment{"count_by": System, "default_deadline": System}},
+	{Name: "statistics_report_templates", Columns: map[string]Treatment{"name": Catalog, "document": Catalog}},
 	{Name: "survey_answers", Columns: map[string]Treatment{"text_value": Neutral}},
 	{Name: "survey_ask_cooldowns"},
 	{Name: "survey_invitations", Emptied: EmptiedHistory},

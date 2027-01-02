@@ -11,7 +11,7 @@ import (
 )
 
 type Querier interface {
-	// Rolls a just checked-out visit into the UTC daily statistics, records the person's last visit date and deletes the
+	// Rolls a just checked-out visit into the UTC daily and the hourly statistics, records the person's last visit date and deletes the
 	// visit. The person counts as a unique visitor of the check-in day unless their last visit already was on that day.
 	ArchiveCheckedOutVisit(ctx context.Context, visitID uuid.UUID) (int64, error)
 	// Completed visits come from the UTC daily statistics of every day the period touches; open visits are added live.

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
-	machinelogbookdb "github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/google/uuid"
@@ -99,18 +98,15 @@ func TestSplittingAVariantKeepsArticlesPricesAndOldJobs(t *testing.T) {
 	}
 
 	// The statistic counts the material under the type the article has now, at the rate of the job.
-	charges, err := machinelogbookdb.New(f.pool).StatisticMaterialChargesByType(
-		ctx, machinelogbookdb.StatisticMaterialChargesByTypeParams{
-			FromTime: time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC), ToTime: time.Now().AddDate(1, 0, 0),
-		})
-	if err != nil {
-		t.Fatal(err)
+	activity := f.activity(t, f.now.AddDate(0, 0, -7), f.now)
+	charge := 0.0
+	for _, article := range activity.Articles {
+		if article.TypeID == split.ID {
+			charge += used(activity, article.ID).Charge
+		}
 	}
-	if !slices.ContainsFunc(charges, func(row machinelogbookdb.StatisticMaterialChargesByTypeRow) bool {
-		value, _ := row.Value.Float64Value()
-		return row.Key == split.ID.String() && value.Float64 == 4
-	}) {
-		t.Fatalf("charges of the new type: %+v", charges)
+	if charge != 4 {
+		t.Fatalf("charges of the new type = %v, want 4", charge)
 	}
 }
 

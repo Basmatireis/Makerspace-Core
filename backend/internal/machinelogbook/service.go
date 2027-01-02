@@ -502,8 +502,6 @@ type MachineJob struct {
 	CreatedAt, UpdatedAt time.Time
 }
 
-type StatisticPoint struct{ Key, Label, Value string }
-
 type DailyActivity struct {
 	Date time.Time
 	Jobs int64
@@ -519,47 +517,6 @@ type Overview struct {
 	RunningNow, NeedsOutcome, UnassignedRuns, BillingIssues, ActiveTotal *int64
 	RunningMachineNames                                                  []string
 	ActiveItems                                                          []WorkItem
-}
-
-type Statistics struct {
-	MaterialUsageByType,
-	MachineRuntimeHours,
-	MachineJobCounts,
-	AcquisitionCost,
-	CustomerCharges,
-	AdjustmentLoss,
-	MachineFailureRates []StatisticPoint
-	Totals,
-	PreviousTotals StatisticTotals
-	Months             []StatisticMonth
-	RuntimeGranularity string
-	Runtime            []StatisticRuntimePoint
-	MaterialCostByType []StatisticPoint
-	Machines           []StatisticMachine
-	StatisticsDetail
-}
-
-type StatisticTotals struct {
-	Jobs                                             int64
-	RuntimeHours, Charges, MaterialCost, FailureRate string
-	NotBilled, Discounts                             string
-	// Utilization and OpenDayUtilization are percentages of the elapsed hours of the period and of its open days.
-	Utilization, OpenDayUtilization string
-}
-
-type StatisticMonth struct{ Month, Charges, MaterialCost, Losses string }
-
-type StatisticRuntimePoint struct {
-	BucketStart time.Time
-	MachineID   uuid.UUID
-	Hours       string
-}
-
-type StatisticMachine struct {
-	MachineID                                                           uuid.UUID
-	Name, ProcessName, RuntimeHours, FailureRate, Charges, RuntimeShare string
-	Utilization, OpenDayUtilization                                     string
-	Jobs                                                                int64
 }
 
 func pageBounds(page, pageSize int) (int32, int32, error) {

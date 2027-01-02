@@ -65,11 +65,16 @@ type WorkItemFilters struct {
 	// Attention keeps only items with at least one attention flag.
 	Attention               bool
 	MachineIDs, MaterialIDs []uuid.UUID
-	CustomerID, OperatorID  *uuid.UUID
-	From, To                *time.Time
-	Sort                    string
-	Direction               SortDirection
-	Page, PageSize          int
+	MaterialTypeIDs         []uuid.UUID
+	// PricingGroups are the names the prices were calculated with.
+	PricingGroups []string
+	// Unpaid keeps only jobs with an open amount; it needs orders.read.
+	Unpaid                 bool
+	CustomerID, OperatorID *uuid.UUID
+	From, To               *time.Time
+	Sort                   string
+	Direction              SortDirection
+	Page, PageSize         int
 }
 
 var (
@@ -122,6 +127,9 @@ func (s *Service) ListWorkItems(
 	if err := require(p, authorization.MachineJobsRead); err != nil {
 		return nil, 0, err
 	}
+	if filters.Unpaid && !p.Has(authorization.OrdersRead) {
+		return nil, 0, apperror.PermissionDenied
+	}
 	offset, limit, err := pageBounds(filters.Page, filters.PageSize)
 	if err != nil {
 		return nil, 0, err
@@ -145,6 +153,7 @@ func (s *Service) ListWorkItems(
 		Statuses: nonNil(
 			optional.ConvertSlice[string](filters.Statuses),
 		), MachineIds: nonNil(filters.MachineIDs), Sources: nonNil(optional.ConvertSlice[string](filters.Sources)), MaterialIds: nonNil(filters.MaterialIDs),
+		MaterialTypeIds: nonNil(filters.MaterialTypeIDs), PricingGroups: nonNil(filters.PricingGroups), Unpaid: filters.Unpaid,
 		BillingStates: nonNil(optional.ConvertSlice[string](filters.Billing)), CustomerID: filters.CustomerID, OperatorPersonID: filters.OperatorID,
 		FromTime: pgTime(
 			filters.From,
@@ -344,14 +353,16 @@ func (s *Service) countWorkItems(
 	rows, err := q.ListWorkItems(
 		ctx,
 		machinelogbookdb.ListWorkItemsParams{
-			Statuses:      nonNil(optional.ConvertSlice[string](statuses)),
-			BillingStates: nonNil(optional.ConvertSlice[string](billing)),
-			MachineIds:    []uuid.UUID{},
-			Sources:       []string{},
-			MaterialIds:   []uuid.UUID{},
-			SortKey:       "startedAt",
-			SortDirection: string(SortDesc),
-			PageLimit:     1,
+			Statuses:        nonNil(optional.ConvertSlice[string](statuses)),
+			BillingStates:   nonNil(optional.ConvertSlice[string](billing)),
+			MachineIds:      []uuid.UUID{},
+			Sources:         []string{},
+			MaterialIds:     []uuid.UUID{},
+			MaterialTypeIds: []uuid.UUID{},
+			PricingGroups:   []string{},
+			SortKey:         "startedAt",
+			SortDirection:   string(SortDesc),
+			PageLimit:       1,
 		},
 	)
 	if err != nil || len(rows) == 0 {

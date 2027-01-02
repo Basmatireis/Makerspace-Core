@@ -104,6 +104,11 @@ type AttendanceDailyStatistic struct {
 	UpdatedAt             time.Time
 }
 
+type AttendanceHourlyStatistic struct {
+	Hour           time.Time
+	VisitorSeconds int64
+}
+
 type AuditEvent struct {
 	ID             uuid.UUID
 	ActorAccountID *uuid.UUID
@@ -2608,6 +2613,15 @@ type StaffingRule struct {
 type StaffingRuleException struct {
 	RoleID  uuid.UUID
 	Minimum int32
+}
+
+type StatisticsReportTemplate struct {
+	ID        uuid.UUID
+	Name      string
+	Document  []byte
+	Version   int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type Survey struct {

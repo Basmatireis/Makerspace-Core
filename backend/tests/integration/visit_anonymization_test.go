@@ -82,6 +82,10 @@ func TestCheckOutAnonymizesTheVisit(t *testing.T) {
 	e := newCheckoutEnv(t, false)
 	tap := e.newDevice("Tap tablet", false, true)
 	before := e.today()
+	hours := func() int {
+		return e.count(`SELECT COALESCE(sum(visitor_seconds), 0)::int FROM attendance_hourly_statistics`)
+	}
+	hoursBefore := hours()
 
 	// Self check-out at the kiosk, with a survey offer that must keep working after the visit is gone.
 	a, aVisit := e.person("anon-a", true, e.device.Device.ID)
@@ -100,6 +104,10 @@ func TestCheckOutAnonymizesTheVisit(t *testing.T) {
 	if after.visitors != before.visitors+1 || after.unique != before.unique+1 || after.completed != before.completed+1 ||
 		after.seconds < before.seconds+59 || after.completedSeconds < before.completedSeconds+59 || after.peak < 1 {
 		t.Fatalf("daily statistics after the first check-out: before %+v, after %+v", before, after)
+	}
+	// The hours hold the same time as the day, without the visit.
+	if counted, total := int64(hours()-hoursBefore), after.seconds-before.seconds; counted < total-1 || counted > total+1 {
+		t.Fatalf("seconds in the hours = %d, in the day %d", counted, total)
 	}
 	if visit.SurveyOffer == nil {
 		t.Fatal("the survey offer needs the person, not the visit")

@@ -290,7 +290,7 @@ func TestCountLabelIsForPieceArticlesAndFilamentStaysInGrams(t *testing.T) {
 	}
 }
 
-func TestStatisticsByMonthSumInTheTypeUnit(t *testing.T) {
+func TestStatisticsCountInTheTypeUnit(t *testing.T) {
 	f := newUnitsFixture(t)
 	y := uniqueYear()
 	f.now = time.Date(y, time.June, 30, 12, 0, 0, 0, time.UTC)
@@ -302,18 +302,7 @@ func TestStatisticsByMonthSumInTheTypeUnit(t *testing.T) {
 	in.Usages = []UsageInput{{MaterialID: m.ID, Quantity: "250"}}
 	f.create(t, in)
 	from := time.Date(y, time.June, 1, 0, 0, 0, 0, time.UTC)
-	stats, err := f.s.Statistics(t.Context(), f.p, from, from.AddDate(0, 1, 0))
-	if err != nil {
-		t.Fatal(err)
+	if use := used(f.activity(t, from, from.AddDate(0, 1, -1)), m.ID); use.Quantity != 2.5 {
+		t.Fatalf("quantity in the unit of the type = %+v, want 2.5 m", use)
 	}
-	for _, row := range stats.MaterialByMonth {
-		if row.MaterialTypeID == f.typ.ID {
-			if row.Unit != "m" {
-				t.Fatalf("unit = %s", row.Unit)
-			}
-			assertDecimal(t, "quantity in m", row.Quantity, "2.5")
-			return
-		}
-	}
-	t.Fatalf("type missing in %+v", stats.MaterialByMonth)
 }
