@@ -208,21 +208,7 @@
   font-weight: 600;
 }
 
-// Payments: filter tags, the register panel and the count dialog --------------------------------------------------------
-// The applied filters as removable tags at the start of the table toolbar.
-.sales-filter-tags {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: $spacing-02;
-  min-inline-size: 0;
-  padding: $spacing-03 $spacing-05;
-}
-.sales-filter-tags .cds--tag {
-  margin: 0;
-  max-inline-size: 100%;
-}
+// Payments: the register panel and the count dialog --------------------------------------------------------
 .sales-panel-heading {
   display: grid;
   gap: $spacing-02;

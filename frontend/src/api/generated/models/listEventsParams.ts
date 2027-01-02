@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EventListScope } from './eventListScope';
+import type { EventStatus } from './eventStatus';
 import type { PageParameter } from './pageParameter';
 import type { PageSizeParameter } from './pageSizeParameter';
 import type { UUIDv7 } from './uUIDv7';
@@ -31,6 +32,17 @@ export type ListEventsParams = {
    */
   search?: string;
   ownerPersonId?: UUIDv7;
+  /**
+   * Only events of these statuses, within the scope.
+   * @maxItems 4
+   */
+  status?: EventStatus[];
+  /** true returns only events with `openPlaces` above zero. */
+  helpersMissing?: boolean;
+  /** Only events that end at or after this time; events without a date never match. */
+  from?: string;
+  /** Only events that start before this time; events without a date never match. */
+  to?: string;
   /**
    * One-based result page.
    * @minimum 1

@@ -186,14 +186,19 @@ describe('Jobs page', () => {
     expect(strip.querySelector('.jobs-strip__actions .cds--btn--icon-only')).toBeNull();
   });
 
-  it('maps the status, outcome, runs and billing filters to server parameters and sorts on the server', async () => {
+  it('maps the status, period and billing filters to server parameters and sorts on the server', async () => {
     const requests: URL[] = [];
     server.use(as(PermissionId.machine_jobsread), workItems([jobItem], [], requests));
     const user = userEvent.setup();
-    renderRoute(<App />, '/workshop/jobs?status=running&source=recorded&billing=order_outdated');
+    renderRoute(
+      <App />,
+      '/workshop/jobs?status=running&period=custom&from=2026-11-01&to=2026-11-03&billing=order_outdated',
+    );
     const table = await screen.findByRole('table', { name: 'Jobs' }, { timeout: 5000 });
     expect(requests[0].searchParams.getAll('status')).toEqual(['running']);
-    expect(requests[0].searchParams.getAll('source')).toEqual(['recorded']);
+    // Whole days in the makerspace's time zone; the end is the start of the next day.
+    expect(requests[0].searchParams.get('from')).toBe('2026-10-31T23:00:00.000Z');
+    expect(requests[0].searchParams.get('to')).toBe('2026-11-03T23:00:00.000Z');
     expect(requests[0].searchParams.getAll('billing')).toEqual(['order_outdated']);
     await user.click(within(table).getByRole('button', { name: /Recipient/ }));
     await waitFor(() => expect(requests.at(-1)?.searchParams.get('sort')).toBe('customer'));

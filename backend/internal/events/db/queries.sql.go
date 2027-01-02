@@ -3340,17 +3340,26 @@ WHERE CASE $1::text
         ELSE r.status = 'confirmed' AND (r.range_ends_at IS NULL OR r.range_ends_at >= $3::timestamptz)
       END
   AND ($4::uuid IS NULL OR r.owner_person_id = $4::uuid)
-  AND ($5::text = ''
-       OR lower(r.name) LIKE '%' || lower($5::text) || '%'
-       OR lower(COALESCE(r.public_title, '')) LIKE '%' || lower($5::text) || '%'
-       OR lower(COALESCE(r.location, '')) LIKE '%' || lower($5::text) || '%'
+  AND ($5::text[] IS NULL OR r.status = ANY($5::text[]))
+  AND ($6::timestamptz IS NULL OR r.range_ends_at >= $6::timestamptz)
+  AND ($7::timestamptz IS NULL OR r.range_starts_at < $7::timestamptz)
+  AND (NOT $8::boolean OR EXISTS (
+      SELECT 1 FROM event_shift_requirements rq
+      JOIN event_shifts sh ON sh.id = rq.shift_id AND sh.status <> 'cancelled'
+      WHERE rq.event_id = r.id
+        AND rq.required_count > (SELECT count(*) FROM event_shift_assignments a
+                                 WHERE a.requirement_id = rq.id AND a.status = 'active')))
+  AND ($9::text = ''
+       OR lower(r.name) LIKE '%' || lower($9::text) || '%'
+       OR lower(COALESCE(r.public_title, '')) LIKE '%' || lower($9::text) || '%'
+       OR lower(COALESCE(r.location, '')) LIKE '%' || lower($9::text) || '%'
        OR EXISTS (SELECT 1 FROM people op WHERE op.id = r.owner_person_id
-                  AND lower(op.first_name || ' ' || op.last_name) LIKE '%' || lower($5::text) || '%'))
+                  AND lower(op.first_name || ' ' || op.last_name) LIKE '%' || lower($9::text) || '%'))
 ORDER BY CASE WHEN $1::text = 'planned' THEN r.status = 'draft' END ASC,
          CASE WHEN $1::text = 'past' THEN r.range_starts_at END DESC NULLS LAST,
          CASE WHEN $1::text <> 'past' THEN r.range_starts_at END ASC NULLS LAST,
          lower(r.name), r.id
-LIMIT $7::int OFFSET $6::int
+LIMIT $11::int OFFSET $10::int
 `
 
 type ListEventPageParams struct {
@@ -3358,6 +3367,10 @@ type ListEventPageParams struct {
 	HelperPersonID *uuid.UUID
 	Now            time.Time
 	OwnerPersonID  *uuid.UUID
+	Statuses       []string
+	EndsFrom       pgtype.Timestamptz
+	StartsBefore   pgtype.Timestamptz
+	HelpersMissing bool
 	Search         string
 	PageOffset     int32
 	PageLimit      int32
@@ -3378,6 +3391,10 @@ func (q *Queries) ListEventPage(ctx context.Context, arg ListEventPageParams) ([
 		arg.HelperPersonID,
 		arg.Now,
 		arg.OwnerPersonID,
+		arg.Statuses,
+		arg.EndsFrom,
+		arg.StartsBefore,
+		arg.HelpersMissing,
 		arg.Search,
 		arg.PageOffset,
 		arg.PageLimit,

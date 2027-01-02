@@ -14,7 +14,14 @@ import {
 import { kindNames, stockStateOptions } from '../components/inventoryShared';
 import { allMaterialsQuery } from '../inventoryQueries';
 import { processesQuery } from '../queries';
-import { DirectoryTable, useUrlState, type Column, type Option } from '../shared/DirectoryTable';
+import {
+  DirectoryTable,
+  textOptionId,
+  textOptions,
+  useUrlState,
+  type Column,
+  type Option,
+} from '../shared/DirectoryTable';
 import { QueryBoundary } from '../shared/QueryBoundary';
 import { useCan } from '../shared/useCan';
 import { articleUnitLabel } from '../units';
@@ -31,7 +38,6 @@ const SHOW_FILTER = {
   key: 'show',
   label: 'Show only',
   options: [
-    { id: 'low', label: 'Running low' },
     { id: 'none', label: 'Without a price' },
     { id: 'loss', label: BELOW_COST },
   ],
@@ -54,9 +60,14 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
   const [dialog, setDialog] = useState<ArticleDialog | null>(null);
   // Plain parameters (q, stock, type, ...) so a link can name a filter without knowing the tab.
   const url = useUrlState('');
-  const [typeIds, makers, processIds, stockIds, show] = ['type', 'manufacturer', 'process', 'stock', 'show'].map(
-    url.list,
-  );
+  const [typeIds, makers, places, processIds, stockIds, show] = [
+    'type',
+    'manufacturer',
+    'location',
+    'process',
+    'stock',
+    'show',
+  ].map(url.list);
   const showInactive = url.get('inactive') === '1';
   const processes = useQuery({ ...processesQuery(), enabled: can('machines.read') });
 
@@ -64,7 +75,8 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
     (row) =>
       (showInactive || row.active) &&
       (typeIds.length === 0 || typeIds.includes(row.materialTypeId)) &&
-      (makers.length === 0 || makers.includes(row.manufacturer ?? '')) &&
+      (makers.length === 0 || makers.includes(textOptionId(row.manufacturer ?? ''))) &&
+      (places.length === 0 || places.includes(textOptionId(row.storageLocation ?? ''))) &&
       (processIds.length === 0 ||
         processIds.some((id) => (prices.typeOf(row)?.processIds as string[] | undefined)?.includes(id))) &&
       (stockIds.length === 0 || stockIds.includes(row.stockState)) &&
@@ -81,9 +93,8 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
   const typeOptions: Option[] = [...new Map(articles.map((row) => [row.materialTypeId, row.materialTypeName]))]
     .map(([id, label]) => ({ id: id as string, label }))
     .sort((a, b) => (typeOrder.get(a.id) ?? 0) - (typeOrder.get(b.id) ?? 0));
-  const makerOptions: Option[] = [...new Set(articles.flatMap((row) => row.manufacturer || []))]
-    .sort((a, b) => a.localeCompare(b))
-    .map((label) => ({ id: label, label }));
+  const makerOptions = textOptions(articles.map((row) => row.manufacturer));
+  const placeOptions = textOptions(articles.map((row) => row.storageLocation));
 
   const columns: Column<Material>[] = [
     {
@@ -187,7 +198,13 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
               prices={prices}
               waiting={waiting}
               onPick={select}
-              onAll={(filter) => url.set({ show: filter, type: null })}
+              onAll={(filter) =>
+                url.set(
+                  filter === 'low'
+                    ? { stock: 'low_stock,empty', show: null, type: null }
+                    : { show: filter, stock: null, type: null },
+                )
+              }
               onWaiting={() => setParams({ tab: 'spools' })}
             />
           )
@@ -231,7 +248,8 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
             ) : undefined
           }
           filterCategories={[
-            SHOW_FILTER,
+            { key: 'stock', label: 'Stock state', options: stockStateOptions },
+            { key: 'location', label: 'Location', options: placeOptions },
             { key: 'type', label: 'Category', options: typeOptions },
             { key: 'manufacturer', label: 'Manufacturer', options: makerOptions },
             ...(processes.data
@@ -243,7 +261,7 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
                   },
                 ]
               : []),
-            { key: 'stock', label: 'Stock state', options: stockStateOptions },
+            SHOW_FILTER,
             { key: 'inactive', label: 'Show', options: [{ id: '1', label: 'Inactive articles' }] },
           ]}
           empty={{

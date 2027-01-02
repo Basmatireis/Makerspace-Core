@@ -157,6 +157,8 @@ func (s *Server) ListLaborordnungConfirmations(
 		VersionID:  params.VersionId,
 		PersonID:   params.PersonId,
 		Method:     method,
+		From:       params.From,
+		To:         params.To,
 		Sort:       sort,
 		Descending: params.Direction == nil || *params.Direction == openapi.ListLaborordnungConfirmationsParamsDirectionDesc,
 		Page:       page,

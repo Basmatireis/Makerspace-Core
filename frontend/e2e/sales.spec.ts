@@ -410,12 +410,11 @@ test.describe('sales and payments', () => {
     const table = page.getByRole('table', { name: 'Payments' });
     await expect(table).toContainText('Not tied to an order');
     await page.getByRole('button', { name: /^Filters/ }).click();
-    await page.getByRole('radio', { name: 'Custom range…' }).check({ force: true });
-    const range = dialogTitled(page, 'Custom range');
-    await range.getByLabel('From').fill('31.10.2026');
-    await range.getByLabel('Through').fill('02.11.2026');
-    await range.getByText('Whole days.').click();
-    await range.getByRole('button', { name: 'Apply' }).click();
+    const filters = page.getByRole('group', { name: 'Payments filters' });
+    await filters.getByRole('radio', { name: 'Custom range' }).check({ force: true });
+    await filters.getByLabel('From').fill('31.10.2026');
+    await filters.getByLabel('Through').fill('02.11.2026');
+    await filters.getByRole('button', { name: 'Apply filters' }).click();
     await expect(page).toHaveURL(/period=custom&from=2026-10-31&to=2026-11-02/);
     await expect(page.getByText('Custom range · 31 Oct – 2 Nov 2026')).toBeVisible();
     await expectNoAccessibilityViolations(page, '#main-content');

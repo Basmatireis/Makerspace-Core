@@ -15,7 +15,6 @@ import {
   cashbookKindOptions,
   cashMovementKindLabel,
   cashMovementReasonLabel,
-  customerTypeOptions,
   methodFilterOptions,
   methodLabel,
   paymentKind,
@@ -23,8 +22,8 @@ import {
 } from './labels';
 import { canPrintReceipt, cashbookLines, lineKindId, takings, type CashbookLine } from './logic';
 import { formatCents, formatSignedCents } from './money';
-import { periodInstants } from './period';
-import { FilterTags, usePeriodFilter } from './PeriodFilter';
+import { periodInstants } from '../../app/period';
+import { usePeriodFilter } from './PeriodFilter';
 import { allOrdersQuery, periodMovementsQuery, periodPaymentsQuery } from './queries';
 import { RefundFromList } from './RefundFromList';
 import { MovementKindTag, PaymentKindTag } from './status';
@@ -70,7 +69,6 @@ export function CashbookTab() {
           <CashbookTable periodFilter={periodFilter} payments={payments.data ?? []} movements={movements.data ?? []} />
         )}
       </QueryBoundary>
-      {periodFilter.dialog}
     </div>
   );
 }
@@ -100,12 +98,12 @@ function CashbookTable({
 
   const methods = url.list('method');
   const kinds = url.list('kind');
-  const who = url.list('who');
+  const recorders = url.list('by');
   const rows = lines.filter(
     (line) =>
       (methods.length === 0 || methods.includes(line.method)) &&
       (kinds.length === 0 || kinds.includes(lineKindId(line))) &&
-      (who.length === 0 || (line.type === 'payment' && line.customerKind !== null && who.includes(line.customerKind))),
+      (recorders.length === 0 || (line.recordedById !== null && recorders.includes(line.recordedById))),
   );
 
   const net = takings(payments);
@@ -115,11 +113,18 @@ function CashbookTable({
     return `${plural(receipts, 'receipt', 'receipts')} · ${plural(mine.length - receipts, 'refund or correction', 'refunds or corrections')}`;
   };
   const kindOptions = canMovements ? cashbookKindOptions : cashbookKindOptions.slice(0, 3);
+  const recorderOptions = [
+    ...new Map(
+      lines.flatMap((line): [string, string][] => (line.recordedById ? [[line.recordedById, line.recordedBy]] : [])),
+    ),
+  ]
+    .map(([id, label]) => ({ id, label }))
+    .sort((a, b) => a.label.localeCompare(b.label));
   const categories = [
     periodFilter.category,
     { key: 'method', label: 'Method', options: methodFilterOptions },
     { key: 'kind', label: 'Kind', options: kindOptions },
-    { key: 'who', label: 'Customer', options: customerTypeOptions },
+    { key: 'by', label: 'Recorded by', options: recorderOptions },
   ];
 
   const columns: Column<CashbookLine>[] = [
@@ -267,7 +272,6 @@ function CashbookTable({
         onRowClick={(line) => {
           if (line.type === 'payment') void navigate(`/payments/${line.payment.id}`);
         }}
-        switcher={<FilterTags period={periodFilter.tag} categories={categories} />}
         filterCategories={categories}
         toolbarAction={
           canMovements ? (

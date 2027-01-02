@@ -154,6 +154,16 @@
   gap: $spacing-04;
   min-inline-size: 0;
 }
+// The two days of a custom range are as wide as the comboboxes beside them.
+.jobs-filters > .cds--form-item,
+.jobs-filters .cds--date-picker,
+.jobs-filters .cds--date-picker-container,
+.jobs-filters .cds--date-picker-input__wrapper,
+.jobs-filters .cds--date-picker-input__wrapper > span,
+.jobs-filters .cds--date-picker.cds--date-picker--single .cds--date-picker__input {
+  min-inline-size: 0;
+  inline-size: 100%;
+}
 
 @media (max-width: 41.98rem) {
   .jobs-filters__bar {

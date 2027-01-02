@@ -226,6 +226,7 @@ export type PaymentLine = {
   signed: number;
   method: OrderPaymentMethod;
   recordedBy: string;
+  recordedById: string | null;
 };
 export type MovementLine = {
   type: 'movement';
@@ -236,6 +237,7 @@ export type MovementLine = {
   signed: number;
   method: 'cash';
   recordedBy: string;
+  recordedById: string | null;
 };
 /** One line of the cashbook: a payment (receipt, refund or correction) or a cash movement that is not tied to an order. */
 export type CashbookLine = PaymentLine | MovementLine;
@@ -266,6 +268,7 @@ export function cashbookLines(
       signed: payment.entryKind === 'receipt' ? toCents(payment.amount) : -toCents(payment.amount),
       method: payment.method,
       recordedBy: payment.recordedBy?.displayName ?? '—',
+      recordedById: payment.recordedBy?.id ?? null,
     };
   });
   const movementLines = movements.map((movement): CashbookLine => ({
@@ -277,6 +280,7 @@ export function cashbookLines(
     signed: movement.direction === 'in' ? toCents(movement.amount) : -toCents(movement.amount),
     method: 'cash',
     recordedBy: movement.recordedBy?.displayName ?? '—',
+    recordedById: movement.recordedBy?.id ?? null,
   }));
   return [...paymentLines, ...movementLines].sort(
     (a, b) => b.at.localeCompare(a.at) || b.reference.localeCompare(a.reference),

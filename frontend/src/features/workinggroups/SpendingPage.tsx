@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { WorkingGroupPurchase } from '../../api/generated/models';
 import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { FilterTags } from '../../app/components/FilterTags';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
@@ -122,6 +123,9 @@ export function SpendingPage() {
   const { entries, forcedOpen } = useMemo(() => {
     const kind = filters.kind ?? [];
     const how = filters.how ?? [];
+    const who = filters.who ?? [];
+    const requestedByOne = (person?: { personId: string } | null) =>
+      who.length === 0 || (person != null && who.includes(person.personId));
     const forced = new Set<string>();
     const result: Entry[] = [];
     const known = new Set(projects.map((project) => project.id));
@@ -129,6 +133,7 @@ export function SpendingPage() {
     const purchaseFits = (purchase: WorkingGroupPurchase, projectFound: boolean) =>
       (projectFound || found(purchase.item, purchase.requester?.displayName, purchase.groupName)) &&
       (how.length === 0 || how.includes(purchase.how)) &&
+      requestedByOne(purchase.requester) &&
       ((focus !== 'spent' && focus !== 'reserved') || countsAs(purchase) === focus) &&
       (focus !== 'waiting' || purchase.status === 'wanted') &&
       (focus !== 'turn' || nextPurchase(purchase, viewer).mine);
@@ -140,6 +145,7 @@ export function SpendingPage() {
         const fitting = inside.filter((purchase) => purchaseFits(purchase, projectFound));
         const itself =
           projectFound &&
+          requestedByOne(project.requester) &&
           (!narrowed ||
             (how.length === 0 &&
               ((focus === 'turn' && projectStep(project, viewer) !== null) ||
@@ -160,7 +166,9 @@ export function SpendingPage() {
         if (purchaseFits(purchase, false)) result.push({ kind: 'purchase', id: purchase.id, purchase });
       }
     }
-    if ((kind.length === 0 || kind.includes('booking')) && how.length === 0 && (focus === null || focus === 'spent')) {
+    // Nobody requested a cost that was booked directly.
+    const bookingsFit = how.length === 0 && who.length === 0 && (focus === null || focus === 'spent');
+    if ((kind.length === 0 || kind.includes('booking')) && bookingsFit) {
       for (const booking of bookings) {
         if (found(booking.text, booking.groupName)) result.push({ kind: 'booking', id: booking.id, booking });
       }
@@ -257,6 +265,11 @@ export function SpendingPage() {
     (project) => project.status === 'running' && canBuyFor(project.groupId, project.requester?.personId),
   );
 
+  const requesters = new Map(
+    [...projects, ...purchases].flatMap(({ requester }): [string, string][] =>
+      requester && requester.personId !== currentUser.person.id ? [[requester.personId, requester.displayName]] : [],
+    ),
+  );
   const filterCategories: FilterCategory[] = [
     {
       key: 'kind',
@@ -274,6 +287,14 @@ export function SpendingPage() {
         { id: 'self', label: 'Member, money back' },
         { id: 'direct', label: 'HTU pays the invoice' },
         { id: 'central', label: 'Management orders' },
+      ],
+    },
+    {
+      key: 'who',
+      label: 'Requested by',
+      options: [
+        { id: currentUser.person.id, label: 'You' },
+        ...[...requesters].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label)),
       ],
     },
   ];
@@ -409,6 +430,7 @@ export function SpendingPage() {
         <ListWithPanel panel={panel} panelLabel="Details">
           <div className="wg-card-list" ref={listRef} tabIndex={-1}>
             <div className="wg-toolbar">
+              <FilterTags categories={filterCategories} values={filters} onChange={setFilters} />
               <div className="wg-toolbar__search">
                 <Search
                   id="wg-spending-search"

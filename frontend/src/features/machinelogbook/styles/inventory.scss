@@ -157,7 +157,7 @@
   min-inline-size: 0;
 }
 
-.inv-article-layout .cds--data-table-container {
+.inv-article-layout .cds--data-table-container:not(.list-table) {
   position: relative;
   overflow-x: auto;
 }
