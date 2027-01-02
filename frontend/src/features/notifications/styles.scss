@@ -41,6 +41,58 @@
   display: none;
 }
 
+// The pop-up, banner or dialog of an event invitation: the title opens the event.
+.notification-invitation__title.cds--link {
+  color: inherit;
+  font: inherit;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+}
+
+.notification-invitation .notification-invitation__title.cds--link {
+  @include type.type-style('heading-compact-01');
+}
+
+.notification-invitation__body {
+  // Keeps the answers of a banner off the text when they stand beside it.
+  padding-inline-end: spacing.$spacing-05;
+  display: block;
+  margin-block-start: spacing.$spacing-02;
+}
+
+.notification-invitation__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: spacing.$spacing-03;
+  margin-block: spacing.$spacing-03;
+}
+
+// Both answers fit next to each other in a pop-up.
+.notification-invitation__actions .cds--btn {
+  padding-inline: spacing.$spacing-05;
+}
+
+// Aligned with the text above it.
+.notification-invitation__later {
+  margin-block-start: spacing.$spacing-03;
+  margin-inline-start: calc(-1 * #{spacing.$spacing-05});
+}
+
+.notification-invitation__text {
+  outline: none;
+}
+
+.notification-dialog .invitation-answer {
+  margin-block-start: spacing.$spacing-05;
+}
+
+.notification-invitation__error {
+  @include type.type-style('body-compact-01');
+  color: theme.$text-error;
+  margin-block-start: spacing.$spacing-03;
+}
+
 // The level of a notification in the bell list: an icon and a left border (information keeps the plain look).
 .notification-item--success {
   border-inline-start: 3px solid theme.$support-success;
