@@ -11,6 +11,7 @@ import { ErrorState } from '../../app/PageState';
 import { UnsavedChangesDialog } from '../../app/UnsavedChangesDialog';
 import { useNotify } from '../../app/toasts';
 import { useNow } from '../../app/useNow';
+import { useUrlFilters } from '../../app/useUrlFilters';
 import { useUnsavedChanges } from '../../app/useUnsavedChanges';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission } from '../auth/permissions';
@@ -40,7 +41,7 @@ import {
 } from './model/dates';
 import { buildDelta } from './model/delta';
 import { deriveSchedule } from './model/derive';
-import { dayMatchesSearch, dayPasses, filterDefs, type FilterValues } from './model/filters';
+import { dayMatchesSearch, dayPasses, filterDefs } from './model/filters';
 import { findOverlap } from './model/overlap';
 import { inSection, sectionDefs, type SectionId } from './model/sections';
 import { slotSummary } from './model/timeslots';
@@ -75,6 +76,7 @@ import { useDayActions } from './useDayActions';
 import { useOpenDaysView } from './useOpenDaysView';
 
 const EMPTY: never[] = [];
+const FILTER_KEYS = ['weekday', 'time', 'staffing', 'support'];
 
 type Panel =
   | { kind: 'view' }
@@ -108,7 +110,7 @@ export function SchedulePage({ periodId }: { periodId: string }) {
 
   const [section, setSection] = useState<SectionId>('upcoming');
   const [view, setView] = useOpenDaysView();
-  const [filters, setFilters] = useState<FilterValues>({});
+  const [filters, setFilters] = useUrlFilters(FILTER_KEYS);
   const [search, setSearch] = useState('');
   const [showEarlier, setShowEarlier] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(params.get('day'));
@@ -126,6 +128,8 @@ export function SchedulePage({ periodId }: { periodId: string }) {
   const guard = useUnsavedChanges({
     isDirty: editCount(editor.edits) > 0,
     onDiscard: () => dispatch({ type: 'reset' }),
+    // A filter changes only the address; the edits stay.
+    shouldBlockNavigation: (from, to) => from.pathname !== to.pathname,
   });
 
   const schedule = scheduleQuery.data;

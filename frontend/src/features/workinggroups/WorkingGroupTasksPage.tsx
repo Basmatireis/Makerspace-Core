@@ -10,7 +10,8 @@ import {
   updateWorkingGroupTicket,
   updateWorkingGroupTodo,
 } from '../../api/generated/working-groups/working-groups';
-import { type FilterCategory, type FilterValues } from '../../app/BatchFilter';
+import { useUrlFilters } from '../../app/useUrlFilters';
+import { type FilterCategory } from '../../app/BatchFilter';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
 import { PagePlaceholder } from '../../app/PagePlaceholder';
@@ -68,6 +69,7 @@ type Dialog =
   | { type: 'columns'; groupId: string };
 
 const ALL = 'all';
+const FILTER_KEYS = ['kind', 'assignee'];
 const KIND_HEADING = { ticket: 'Ticket', todo: 'To-do', maintenance: 'Maintenance' };
 
 /**
@@ -95,7 +97,7 @@ export function WorkingGroupTasksPage() {
   const [status, setStatus] = useState<StatusKey | null>(null);
   const [scope, setScope] = useState<ScopeFilter>(null);
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState<FilterValues>({});
+  const [filters, setFilters] = useUrlFilters(FILTER_KEYS);
   const [selectedKey, setSelectedKey] = useState<string | null>(() => params.get('item'));
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -320,8 +322,7 @@ export function WorkingGroupTasksPage() {
             setSelectedKey(null);
             setStatus(null);
             setScope(null);
-            setFilters({});
-            setParam('group', id);
+            setFilters({}, { group: id });
           }}
         />
       }

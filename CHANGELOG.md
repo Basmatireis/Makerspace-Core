@@ -129,6 +129,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 - **A printer that refuses file access says why, and is left alone for longer.** When a Bambu printer rejects the connector because too many connections are open, Core now shows `ftps_connection_limit` and advises a restart instead of reporting a TLS problem (`ftps_control_tls_failed`). While a printer's storage does not respond, the connector pauses all file access for 1 minute, doubling up to 15 minutes, instead of opening a new session for every retry, and it now ends each session with `QUIT`.
 - **Orders keep their number and customer on small laptops.** In a window of about 1280 pixels the first column of the Orders list shrank to nothing. It now keeps its room; Invoice and Updated step back there and stand in the panel beside the list.
+- **Filters stay after a reload.** Events, Machines, Maintenance, Staffing, Schedule, Tickets & to-dos, Projects & purchases and the website articles keep their filters in the address, like the other lists. On Orders the numbers behind the invoice states count only the orders of the open tab.
 - **Filter panels of filtered lists and article pages.** With a filter applied the panel opened too high and covered half of the toolbar, and on the page of an article with a short ledger it was cut off.
 
 ### Security

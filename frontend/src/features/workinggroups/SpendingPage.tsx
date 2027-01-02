@@ -6,7 +6,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { WorkingGroupPurchase } from '../../api/generated/models';
 import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { FilterTags } from '../../app/components/FilterTags';
-import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
+import { useUrlFilters } from '../../app/useUrlFilters';
+import { BatchFilter, type FilterCategory } from '../../app/BatchFilter';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
 import { PagePlaceholder } from '../../app/PagePlaceholder';
@@ -40,6 +41,7 @@ import './workinggroups.scss';
 
 type Focus = MoneyFocus | 'waiting' | 'turn';
 const ALL = 'all';
+const FILTER_KEYS = ['kind', 'how', 'who'];
 const TITLE = 'Projects & purchases';
 
 /** Working groups → Projects & purchases: everything groups plan, ask for and buy, against their budget. */
@@ -86,7 +88,7 @@ export function SpendingPage() {
 
   const [focus, setFocus] = useState<Focus>(null);
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState<FilterValues>({});
+  const [filters, setFilters] = useUrlFilters(FILTER_KEYS);
   const setParam = (key: 'item' | 'order', value: string | null) =>
     setParams(
       (previous) => {
@@ -178,17 +180,7 @@ export function SpendingPage() {
 
   const setGroup = (id: string) => {
     setFocus(null);
-    setFilters({});
-    setParams(
-      (previous) => {
-        const updated = new URLSearchParams(previous);
-        updated.set('group', id);
-        updated.delete('item');
-        updated.delete('order');
-        return updated;
-      },
-      { replace: true },
-    );
+    setFilters({}, { group: id, item: null, order: null });
   };
 
   if (groupsQuery.isPending || periodsQuery.isPending) {
