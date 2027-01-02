@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"math"
-	"time"
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/machinelogbook"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
@@ -604,9 +603,6 @@ func stringEnum[T ~string](value *T) *string {
 	}
 	v := string(*value)
 	return &v
-}
-func utcDayBounds(from, to time.Time) (time.Time, time.Time) {
-	return from.UTC(), to.UTC().Add(24 * time.Hour)
 }
 
 func mlWorkItemDTO(item machinelogbook.WorkItem) openapi.WorkItem {
