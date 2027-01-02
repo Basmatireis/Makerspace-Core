@@ -7,6 +7,11 @@
 
 // Toolbar: the search takes the width, side actions are plain, only the main action is filled ----------------------------
 
+// Above the sticky head and group headings of the table below it, so an open filter panel covers them.
+:is(.cds--data-table-container, .list-table) > .cds--table-toolbar {
+  z-index: 4;
+}
+
 .wg-card-list .wg-toolbar {
   gap: 0;
   padding: 0;

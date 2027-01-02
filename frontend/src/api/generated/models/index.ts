@@ -204,7 +204,6 @@ export * from './createWebsiteEventSessionRequest';
 export * from './createWebsiteSessionRequest';
 export * from './createWorkingGroupBookingRequest';
 export * from './createWorkingGroupBudgetPeriodRequest';
-export * from './createWorkingGroupIncomeRequest';
 export * from './createWorkingGroupInvoiceFormRequest';
 export * from './createWorkingGroupNoteRequest';
 export * from './createWorkingGroupProjectBody';

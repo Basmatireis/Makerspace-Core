@@ -9798,21 +9798,6 @@ paths:
         "403": {$ref: "#/components/responses/Forbidden"}
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
-    post:
-      tags: [Working groups]
-      operationId: createWorkingGroupIncome
-      summary: Book cash ahead to the budget
-      description: >-
-        Requires `working_groups.read` and `working_group_finances.manage`. Books an amount that is still in the cash register into the budget of the current open period. The amount cannot exceed the register's expected amount minus what is already booked ahead (409 `insufficient_cash`); 409 `no_open_budget_period` without an open period.
-      security: [{sessionCookie: [], csrfHeader: []}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWorkingGroupIncomeRequest"}}}}
-      responses:
-        "201": {description: Created., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupIncome"}}}}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "409": {$ref: "#/components/responses/Conflict"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
 
   /working-group-income/{incomeId}:
     parameters:
@@ -25376,7 +25361,7 @@ components:
         amount: {$ref: "#/components/schemas/Money"}
         occurredOn: {type: string, format: date}
         note: {type: string, minLength: 1, maxLength: 160}
-        where: {type: string, enum: [cash, bank], description: "`cash`: booked ahead, still in the register. `bank`: withdrawn."}
+        where: {type: string, enum: [cash, bank], description: "`cash`: booked ahead before that was removed, still in the register. `bank`: withdrawn."}
         cashMovementId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "The withdrawal that took the money out of the register."}
         createdByName: {type: string, nullable: true}
         createdAt: {type: string, format: date-time}
@@ -25386,21 +25371,13 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/WorkingGroupIncome"}}
-    CreateWorkingGroupIncomeRequest:
-      type: object
-      additionalProperties: false
-      required: [amount, note]
-      properties:
-        amount: {$ref: "#/components/schemas/Money"}
-        note: {type: string, minLength: 1, maxLength: 160}
     CashMovementBudget:
       type: object
       additionalProperties: false
       required: [mode]
       description: "What a withdrawal means for the working-group budget. Needs `working_group_finances.manage` unless `mode` is `none`."
       properties:
-        mode: {type: string, enum: [none, new, ahead], description: "`none`: not for the budget. `new`: the withdrawn money becomes income of the current period. `ahead`: the withdrawal takes (part of) the booking ahead `incomeId` (422 when larger than that booking)."}
-        incomeId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "Required for `ahead`."}
+        mode: {type: string, enum: [none, new], description: "`none`: not for the budget. `new`: the withdrawn money becomes income of the current period."}
     WorkingGroupProjectStatus:
       type: string
       enum: [draft, submitted, returned, declined, wiref, running, completed, stopped]
@@ -30754,7 +30731,6 @@ components:
         expected: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: "receipts - refundsAndCorrections - withdrawals + deposits"}
         to: {type: string, format: date-time, nullable: true, description: "Exclusive end of the period; null means everything recorded."}
         lastCount: {allOf: [{$ref: "#/components/schemas/CashCount"}], nullable: true, description: "The latest count before `to`; null when the register was never counted."}
-        bookedAhead: {allOf: [{$ref: "#/components/schemas/Money"}], description: "Cash that is booked ahead to the working-group budget and still in the register. Only for holders of `working_group_finances.manage`, and only for the current register (no `to`)."}
     PricingMembers:
       type: object
       additionalProperties: false

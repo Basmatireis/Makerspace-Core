@@ -438,8 +438,6 @@ type CashRegister struct {
 	Expected              string     `json:"expected"`
 	To                    *time.Time `json:"to"`
 	LastCount             *CashCount `json:"lastCount"`
-	// BookedAhead is for finance managers: cash in the register that is booked ahead to the working-group budget.
-	BookedAhead *string `json:"bookedAhead,omitempty"`
 }
 
 type CashCountInput struct {

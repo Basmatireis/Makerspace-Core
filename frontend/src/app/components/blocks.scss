@@ -576,15 +576,18 @@ body.panel-sheet-open .cds--overflow-menu-options {
   display: grid;
   gap: $spacing-05;
   padding: $spacing-05;
-  inline-size: max-content;
-  max-inline-size: min(48rem, calc(100vw - 2rem));
   background: theme.$layer-02;
 }
 
 .table-filters__columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: $spacing-05;
+  display: flex;
+  flex-wrap: wrap;
+  gap: $spacing-05 $spacing-06;
+}
+
+.table-filters__columns > .cds--checkbox-group {
+  flex: 0 1 auto;
+  min-inline-size: 11rem;
 }
 
 .table-filters__footer {

@@ -51,6 +51,8 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Changed
 
+- **Clearer cash register.** In the cash journal the amounts under In are green and those under Out red. Count has its own row, with Withdraw (red) and Deposit (green) side by side below it, and their icons no longer lie on the labels. A count is a softly tinted row, green when it matched or found more and red when cash was missing, instead of a coloured tag, and shows the expected amount in full.
+- **No more booking ahead to the budget.** The button Book ahead to the budget, its line in the register and the choice Money booked ahead of a withdrawal are gone; a withdrawal can still go into the budget. Amounts booked ahead earlier keep counting until they are undone in the register panel. **API:** `POST /working-group-income`, the budget mode `ahead` with `incomeId`, and `bookedAhead` of the register are removed.
 - **Past breaks are set apart and deleted.** Open Days › Breaks lists breaks that are over under the heading Past breaks, the latest first. Breaks are deleted for good six months after their last day; open days stay as they are.
 - **A job is successful once one of its runs is.** A failed print followed by a successful reprint no longer makes the job a partial failure. This also applies to existing jobs, so the failure rate in Statistics drops accordingly; outcomes set by staff and prices stay (migration 00206).
 - **A simpler dashboard.** The pinboard is on the left; on the right are Next up with who else is there, the open days of the semester, and the open balance with what it is made of. Event shifts can be left from here like open days (`assignmentVersion` on event shifts in `GET /me/dashboard`), and a click on a date opens the open day or event. All personal statistics and the recent jobs and orders moved to the new tab Profile › Statistics.
@@ -92,6 +94,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Fixed
 
+- **Filter panels are fully visible again.** The head of a long table no longer covers an open filter panel, and the panel stays inside its list instead of sliding under the side menu or out of the window. Panels that were one long column use the width of the list. On phones the filter of Roles & Permissions can be reached.
 - **A run can use more filament than its spool has on record.** A manual run was refused with "Spool inventory would become negative", and the material of a recorded run was silently not booked. Both are now booked in full, the spool is at 0 g afterwards, and the forms in the app and at the kiosk say so before saving. Changing or deleting the run brings back what the spool had before. Rebooking prints works the same way.
 - **Edit a run on its own page.** The menu of the run page now has Edit run (start, duration, outcome) and Cancel run, like the run's menu on the job page. Before, only the material could be changed there.
 - **The runtime of a running run counts from its start.** Jobs, runs and machines showed the planned duration with “so far”.

@@ -263,7 +263,7 @@ func (s *Service) ClosePeriod(
 			return err
 		}
 		if ahead {
-			return apperror.Conflicting("income_booked_ahead", "Withdraw or undo the money booked ahead first.")
+			return apperror.Conflicting("income_booked_ahead", "Undo the money booked ahead first.")
 		}
 		if _, err := q.CloseWorkingGroupBudgetPeriod(ctx, id); err != nil {
 			return err
