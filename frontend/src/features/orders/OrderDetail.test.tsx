@@ -28,6 +28,10 @@ function serve(current: ReturnType<typeof order>, request = invoiceRequest()) {
   );
 }
 
+/** Goes on with "Next", the one button of every step. */
+const next = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(await screen.findByRole('button', { name: 'Next' }, { timeout: 5000 }));
+
 describe('order detail: payments', () => {
   it('records a card payment with terminal evidence and the current version', async () => {
     as(everything);
@@ -41,12 +45,12 @@ describe('order detail: payments', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    await user.click(await screen.findByRole('button', { name: 'Record payment' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('radio', { name: /Card/ }));
-    await user.type(within(dialog).getByLabelText('Terminal or provider'), 'Terminal 1');
-    await user.type(within(dialog).getByLabelText('Terminal transaction reference'), 'card-123');
-    await user.click(within(dialog).getByRole('button', { name: 'Record payment' }));
+    await user.click(await screen.findByRole('radio', { name: /Card/ }));
+    await next(user);
+    await user.type(screen.getByLabelText('Terminal or provider'), 'Terminal 1');
+    await user.type(screen.getByLabelText('Reference from the slip'), 'card-123');
+    expect(screen.getByText('Next records €10.00 by card.')).toBeInTheDocument();
+    await next(user);
     await waitFor(() =>
       expect(body).toMatchObject({
         expectedVersion: 2,
@@ -61,11 +65,20 @@ describe('order detail: payments', () => {
     serve(finalized());
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    await user.click(await screen.findByRole('button', { name: 'Record payment' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('radio', { name: /Card/ }));
-    expect(within(dialog).getByRole('button', { name: 'Record payment' })).toBeDisabled();
-    expect(within(dialog).getByText('Enter the reference from the terminal slip')).toBeInTheDocument();
+    let recorded = false;
+    server.use(
+      http.post(`*/api/v1/orders/${ids.order}/payments`, () => {
+        recorded = true;
+        return HttpResponse.json(paid());
+      }),
+    );
+    await user.click(await screen.findByRole('radio', { name: /Card/ }));
+    await next(user);
+    await user.type(screen.getByLabelText('Terminal or provider'), 'Terminal 1');
+    expect(screen.queryByText('Enter the reference from the slip')).not.toBeInTheDocument();
+    await next(user);
+    expect(await screen.findByText('Enter the reference from the slip')).toBeInTheDocument();
+    expect(recorded).toBe(false);
   });
 
   it('offers the invoice as a payment choice that opens the invoice request without recording anything', async () => {
@@ -80,11 +93,10 @@ describe('order detail: payments', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    await user.click(await screen.findByRole('button', { name: 'Record payment' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('radio', { name: /Invoice/ }));
-    expect(within(dialog).getByText('No payment now.')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Request invoice' }));
+    await user.click(await screen.findByRole('radio', { name: /Invoice/ }));
+    await next(user);
+    expect(screen.getByText('Next opens the invoice request.')).toBeInTheDocument();
+    await next(user);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(recorded).toBe(false);
   });
@@ -101,13 +113,107 @@ describe('order detail: payments', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    expect(screen.queryByRole('button', { name: /without payment/i })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'Finalize and take payment' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Finalize and record payment' }));
+    await next(user);
+    await next(user);
+    expect(screen.getByText('Next records €10.00 in cash and finalizes the order.')).toBeInTheDocument();
+    expect(body).toBeUndefined();
+    await next(user);
     await waitFor(() =>
       expect(body).toMatchObject({ expectedVersion: 2, payments: [{ method: 'cash', amount: '10.00' }] }),
     );
+  });
+
+  it('works out the change and records a part, whose rest stays payable', async () => {
+    as(everything);
+    let current = order();
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.get(`*/api/v1/orders/${ids.order}`, () => HttpResponse.json(current)),
+      http.post(`*/api/v1/orders/${ids.order}/checkout`, async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>);
+        current = finalized({
+          version: 3,
+          settledAmount: '4.00',
+          outstandingAmount: '6.00',
+          settlementState: 'partially_paid',
+        });
+        return HttpResponse.json(current);
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/orders/${ids.order}`);
+    await next(user);
+    await next(user);
+    await user.type(screen.getByLabelText('Handed over (optional, €)'), '3');
+    expect(screen.getByText('€7.00 missing')).toBeInTheDocument();
+    await next(user);
+    expect(bodies).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Pay only a part' }));
+    await user.clear(screen.getByLabelText('Amount now, of €10.00'));
+    await user.type(screen.getByLabelText('Amount now, of €10.00'), '4');
+    await user.clear(screen.getByLabelText('Handed over (optional, €)'));
+    await user.type(screen.getByLabelText('Handed over (optional, €)'), '5');
+    expect(screen.getByText('€1.00')).toBeInTheDocument();
+    await next(user);
+    expect(await screen.findByText('Still to pay, €4.00 of €10.00 paid')).toBeInTheDocument();
+    expect(bodies).toMatchObject([{ payments: [{ method: 'cash', amount: '4.00' }] }]);
+    // The rest starts again at the method, and the first payment can already be printed.
+    expect(screen.getByRole('radio', { name: /Cash/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: 'Print receipt' })).toBeInTheDocument();
+  });
+
+  it('finalizes a draft for an invoice and then asks for the recipient', async () => {
+    as(everything);
+    let current = order();
+    let body: Record<string, unknown> | undefined;
+    serve(current);
+    server.use(
+      http.get(`*/api/v1/orders/${ids.order}`, () => HttpResponse.json(current)),
+      http.post(`*/api/v1/orders/${ids.order}/checkout`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        current = finalized({ version: 3 });
+        return HttpResponse.json(current);
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/orders/${ids.order}`);
+    await next(user);
+    await user.click(await screen.findByRole('radio', { name: /Invoice/ }));
+    await next(user);
+    await next(user);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(body).toMatchObject({ expectedVersion: 2, payments: [] });
+  });
+
+  it('keeps the same operation key when a payment is tried again', async () => {
+    as(everything);
+    serve(finalized());
+    const keys: unknown[] = [];
+    server.use(
+      http.post(`*/api/v1/orders/${ids.order}/payments`, async ({ request }) => {
+        keys.push(((await request.json()) as Record<string, unknown>).operationKey);
+        return HttpResponse.json({ code: 'internal', message: 'Try again.' }, { status: 500 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/orders/${ids.order}`);
+    await next(user);
+    await next(user);
+    expect(await screen.findByText('Not saved')).toBeInTheDocument();
+    await next(user);
+    await waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[0]).toBe(keys[1]);
+  });
+
+  it('ends at the receipt once everything is paid', async () => {
+    as(everything);
+    serve(paid());
+    const user = userEvent.setup();
+    renderRoute(<App />, `/orders/${ids.order}`);
+    expect(await screen.findByText('Paid', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Print receipt' }));
+    expect(await screen.findByRole('heading', { name: /Receipt/ })).toBeInTheDocument();
   });
 
   it('finalizes a draft without payment and keeps the balance payable later', async () => {
@@ -127,21 +233,23 @@ describe('order detail: payments', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    expect(await screen.findByRole('button', { name: 'Finalize and take payment' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Finalize' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Finalize' }));
+    await next(user);
+    await user.click(await screen.findByRole('radio', { name: /Pay later/ }));
+    await next(user);
+    expect(screen.getByText('Next finalizes the order. Prices and items freeze.')).toBeInTheDocument();
+    await next(user);
     await waitFor(() => expect(body).toMatchObject({ expectedVersion: 2 }));
     expect(body).not.toHaveProperty('payments');
     expect(checkedOut).toBe(false);
   });
 
-  it('offers only Finalize to users who cannot record payments', async () => {
+  it('offers only Pay later to users who cannot record payments', async () => {
     as(everything.filter((id) => id !== PermissionId.paymentsrecord));
     serve(order());
+    const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    expect(await screen.findByRole('button', { name: 'Finalize' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Finalize and take payment' })).not.toBeInTheDocument();
+    await next(user);
+    expect((await screen.findAllByRole('radio')).map((radio) => (radio as HTMLInputElement).value)).toEqual(['later']);
   });
 
   it('pauses payments inside the table while an invoice awaits approval', async () => {
@@ -151,7 +259,7 @@ describe('order detail: payments', () => {
     await screen.findByRole('table', { name: 'Payments' });
     const section = screen.getByRole('region', { name: /^Payments/ });
     expect(within(section).getByText('Payments paused')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Record payment' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'View invoice' })).toBeInTheDocument();
   });
 });
@@ -393,13 +501,34 @@ describe('order detail: draft', () => {
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
     await user.click(await screen.findByLabelText('Edit Machine service'));
-    const dialog = await screen.findByRole('dialog');
-    await user.clear(within(dialog).getByLabelText('Unit price (€)'));
-    await user.type(within(dialog).getByLabelText('Unit price (€)'), '2.005');
-    await user.click(within(dialog).getByRole('button', { name: 'Save item' }));
+    const fields = await screen.findByRole('group', { name: 'Change Machine service' });
+    await user.clear(within(fields).getByLabelText('Unit price (€)'));
+    await user.type(within(fields).getByLabelText('Unit price (€)'), '2.005');
+    await user.click(within(fields).getByRole('button', { name: 'Apply' }));
     await waitFor(() =>
       expect(body).toMatchObject({ kind: 'manual', unitPrice: '2.005', quantity: '1', expectedVersion: 2 }),
     );
+  });
+
+  it('removes an item only after a second click', async () => {
+    as(everything);
+    serve(order());
+    let removed: URL | undefined;
+    server.use(
+      http.delete(`*/api/v1/orders/${ids.order}/items/${ids.item}`, ({ request }) => {
+        removed = new URL(request.url);
+        return HttpResponse.json(order({ version: 3, items: [] }));
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/orders/${ids.order}`);
+    await user.click(await screen.findByText('Machine service'));
+    await user.click(await screen.findByRole('button', { name: 'Remove' }));
+    await user.click(screen.getByRole('button', { name: 'Keep' }));
+    await user.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(removed).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: 'Remove item' }));
+    await waitFor(() => expect(removed).toBeDefined());
   });
 
   it('keeps write actions away from readers', async () => {
@@ -407,38 +536,38 @@ describe('order detail: draft', () => {
     serve(order());
     renderRoute(<App />, `/orders/${ids.order}`);
     await screen.findByRole('heading', { name: 'O-2026-000001' });
-    expect(screen.queryByRole('button', { name: 'Finalize' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Add items' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Remove/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add item' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^Edit Machine/)).not.toBeInTheDocument();
   });
 });
 
 describe('order detail: header actions', () => {
-  it('offers Edit order on a draft and no overflow menu', async () => {
+  it('offers Edit customer on a draft and no overflow menu', async () => {
     as(everything);
     serve(order());
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    await user.click(await screen.findByRole('button', { name: 'Edit order' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit customer' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'More order actions' })).not.toBeInTheDocument();
     expect(screen.queryByText('Cancel draft')).not.toBeInTheDocument();
   });
 
-  it('keeps finalized orders to their primary action without Edit order or a menu', async () => {
+  it('keeps finalized orders to their primary action without Edit customer or a menu', async () => {
     as(everything);
     serve(finalized());
     renderRoute(<App />, `/orders/${ids.order}`);
-    expect(await screen.findByRole('button', { name: 'Record payment' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit order' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Next' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit customer' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'More order actions' })).not.toBeInTheDocument();
   });
 
-  it('hides Edit order without orders.write', async () => {
+  it('hides Edit customer without orders.write', async () => {
     as([PermissionId.ordersread]);
     serve(order());
     renderRoute(<App />, `/orders/${ids.order}`);
     expect(await screen.findByRole('heading', { name: order().reference, level: 1 })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit order' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit customer' })).not.toBeInTheDocument();
   });
 });

@@ -6,7 +6,7 @@ import { PermissionId, type Order } from '../../api/generated/models';
 import { App } from '../../app/App';
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
-import { priceChangeText, priceChangeValueError } from './priceChange';
+import { changedCents, priceChangeText, priceChangeValueError } from './priceChange';
 import { as, everything, ids, order } from './testData';
 
 vi.mock('@carbon/charts-react', () => ({ LineChart: () => <div />, SimpleBarChart: () => <div /> }));
@@ -57,22 +57,61 @@ function serve(start: Order) {
   return sent;
 }
 const mayChange = [...everything, PermissionId.machine_jobsoverride_price, PermissionId.pricingread];
-const priceOf = (what: string) => screen.findByLabelText(`Change the price of ${what}`, undefined, { timeout: 5000 });
+const start = { timeout: 5000 };
+type User = ReturnType<typeof userEvent.setup>;
+/** Opens the row of the item and returns its fields. */
+async function editItem(user: User) {
+  await user.click(await screen.findByLabelText('Edit Machine service', undefined, start));
+  return within(await screen.findByRole('group', { name: 'Change Machine service' }));
+}
 
 describe('prices of an order', () => {
-  it('changes the price of an item once it has a reason, and keeps the order from being finalized until then', async () => {
+  it('saves the price of an item only with Apply, shows the new amount and holds the order back until then', async () => {
     as(mayChange);
     const sent = serve(order());
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    await user.type(await priceOf('Machine service'), '10');
-    await user.tab();
-    await user.tab();
-    expect(await screen.findByText('Needed to change the price')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Finalize and take payment' })).toBeDisabled();
-    await user.type(screen.getByLabelText('Reason for Machine service'), 'Member of the board{Enter}');
+    const fields = await editItem(user);
+    await user.type(fields.getByLabelText('Discount or extra'), '10');
+    expect(fields.getByText('€9.00')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('A change is not applied yet')).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    await user.click(fields.getByRole('button', { name: 'Apply' }));
+    expect(fields.getByText('Say why the price changes')).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await user.type(fields.getByLabelText('Reason'), 'Member of the board');
+    await user.click(fields.getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(sent).toEqual([['item', { expectedVersion: 2, change: itemChange }]]));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Finalize and take payment' })).toBeEnabled());
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Change Machine service' })).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findAllByRole('radio')).not.toHaveLength(0);
+  });
+
+  it('says that it is saving while the answer takes long, and keeps every button usable', async () => {
+    as(mayChange);
+    serve(order());
+    let answer = () => {};
+    server.use(
+      http.put(`*/api/v1/orders/${ids.order}/items/${ids.item}/price-change`, async () => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return HttpResponse.json(changed());
+      }),
+    );
+    const user = userEvent.setup();
+    renderRoute(<App />, `/orders/${ids.order}`);
+    const fields = await editItem(user);
+    await user.type(fields.getByLabelText('Discount or extra'), '10');
+    await user.type(fields.getByLabelText('Reason'), 'Member of the board');
+    await user.click(fields.getByRole('button', { name: 'Apply' }));
+    expect(await fields.findByRole('button', { name: 'Saving…' })).toBeEnabled();
+    expect(fields.getByRole('button', { name: 'Remove' })).toBeEnabled();
+    answer();
+    await waitFor(() =>
+      expect(screen.queryByRole('group', { name: 'Change Machine service' })).not.toBeInTheDocument(),
+    );
   });
 
   it('gives a fixed price for the whole order', async () => {
@@ -80,10 +119,14 @@ describe('prices of an order', () => {
     const sent = serve(order());
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    await user.type(await priceOf('the total'), '7,5');
-    await user.selectOptions(screen.getByLabelText('How to change the total'), 'fixed');
-    await user.type(screen.getByLabelText('Reason for the total'), 'Agreed offer');
+    await user.click(await screen.findByRole('button', { name: 'Change the total' }, start));
+    const fields = within(screen.getByRole('group', { name: 'Change the total' }));
+    await user.type(fields.getByLabelText('Discount or extra'), '7,5');
+    await user.selectOptions(fields.getByLabelText('How'), 'fixed');
+    await user.type(fields.getByLabelText('Reason'), 'Agreed offer');
     await user.click(document.body);
+    expect(sent).toEqual([]);
+    await user.click(fields.getByRole('button', { name: 'Apply' }));
     await waitFor(() =>
       expect(sent).toEqual([
         ['order', { expectedVersion: 2, change: { kind: 'fixed', value: '7.5', reason: 'Agreed offer' } }],
@@ -91,16 +134,20 @@ describe('prices of an order', () => {
     );
   });
 
-  it('takes a change away when the amount is cleared, and drops what was typed on Escape', async () => {
+  it('takes a change away when the amount is cleared, and drops what was typed on Escape and Cancel', async () => {
     as(mayChange);
     const sent = serve(changed());
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    const amount = await priceOf('Machine service');
-    expect(amount).toHaveValue('10');
-    await user.type(amount, '0{Escape}');
-    expect(amount).toHaveValue('10');
-    await user.clear(amount);
+    let fields = await editItem(user);
+    expect(fields.getByLabelText('Discount or extra')).toHaveValue('10');
+    await user.type(fields.getByLabelText('Discount or extra'), '0{Escape}');
+    fields = await editItem(user);
+    expect(fields.getByLabelText('Discount or extra')).toHaveValue('10');
+    await user.type(fields.getByLabelText('Discount or extra'), '0');
+    await user.click(fields.getByRole('button', { name: 'Cancel' }));
+    fields = await editItem(user);
+    await user.clear(fields.getByLabelText('Discount or extra'));
     await user.keyboard('{Enter}');
     await waitFor(() => expect(sent).toEqual([['item', { expectedVersion: 3, change: null }]]));
   });
@@ -110,7 +157,7 @@ describe('prices of an order', () => {
     const sent = serve(order());
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    const paysAs = await screen.findByRole('combobox', { name: 'Pays as' }, { timeout: 5000 });
+    const paysAs = await screen.findByRole('combobox', { name: 'Price group' }, { timeout: 5000 });
     expect(paysAs).toHaveTextContent('Standard (automatic)');
     await waitFor(() => expect(paysAs).toBeEnabled());
     await user.click(paysAs);
@@ -129,14 +176,27 @@ describe('prices of an order', () => {
     const table = await screen.findByRole('table', { name: 'Order items' }, { timeout: 5000 });
     expect(within(table).getByText('10 % off')).toBeInTheDocument();
     expect(within(table).getByText('Member of the board')).toBeInTheDocument();
-    expect(screen.queryByLabelText(/^Change the price of/)).not.toBeInTheDocument();
+    // They still change quantity and unit price.
+    const fields = await editItem(userEvent.setup());
+    expect(fields.getByLabelText('Unit price (€)')).toBeInTheDocument();
+    expect(fields.queryByLabelText('Discount or extra')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change the total' })).not.toBeInTheDocument();
     unmount();
 
     as(mayChange);
     serve(changed({ status: 'finalized' }));
     renderRoute(<App />, `/orders/${ids.order}`);
     expect(await screen.findByText('10 % off', undefined, { timeout: 5000 })).toBeInTheDocument();
-    expect(screen.queryByLabelText(/^Change the price of/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Edit Machine service')).not.toBeInTheDocument();
+  });
+
+  it('works out the new amount like the server: half up to cents, never below zero', () => {
+    expect(changedCents(1005, { kind: 'percent_off', value: '50' })).toBe(503);
+    expect(changedCents(1000, { kind: 'percent_extra', value: '12.5' })).toBe(1125);
+    expect(changedCents(1000, { kind: 'amount_off', value: '20' })).toBe(0);
+    expect(changedCents(1000, { kind: 'amount_extra', value: '0.5' })).toBe(1050);
+    expect(changedCents(1000, { kind: 'fixed', value: '7.5' })).toBe(750);
+    expect(changedCents(1000, null)).toBe(1000);
   });
 
   it('writes changes in words and checks their amounts', () => {
