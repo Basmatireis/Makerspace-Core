@@ -1,6 +1,6 @@
 import { Chip, Document, Renew, Tools, UserMultiple } from '@carbon/icons-react';
 import type { ComponentType, ReactNode } from 'react';
-import type { MaterialDimension, PersonalJobStatistics, PersonalStatistics } from '../../api/generated/models';
+import type { MaterialDimension, PersonalJobStatistics, PersonStatistics } from '../../api/generated/models';
 import { APP_LOCALE, APP_TIME_ZONE } from '../../app/dateTime';
 import { benchiesFor } from '../dashboard/balance';
 import { memberFor, plural } from '../dashboard/format';
@@ -11,6 +11,9 @@ const dayFormat = new Intl.DateTimeFormat(APP_LOCALE, { day: 'numeric', month: '
 
 /** A football pitch of about 105 × 68 m, in cm² (the base unit of area). */
 const FOOTBALL_FIELD_CM2 = 7140 * 10_000;
+
+/** Somebody else's figures lack the parts the signed-in person may not read. */
+export type Figures = Omit<PersonStatistics, 'recentJobs' | 'recentOrders'>;
 
 const ROLE_LABEL = { supervisor: 'Supervisor', trainee: 'Trainee', visitor: 'Visitor' } as const;
 
@@ -83,7 +86,7 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
 }
 
 /** The jobs as a small tile of the statistics row. */
-function JobsStat({ jobs }: { jobs: PersonalJobStatistics }) {
+function JobsStat({ jobs, own }: { jobs: PersonalJobStatistics; own: boolean }) {
   const thisMonth = jobs.jobsPerMonth.at(-1)?.jobs ?? 0;
   return (
     <Stat
@@ -107,13 +110,13 @@ function JobsStat({ jobs }: { jobs: PersonalJobStatistics }) {
     >
       <span className="ps-stat__value">{jobs.jobs}</span>
       <span className="ps-stat__label">Jobs</span>
-      {jobs.jobs === 0 && <span className="ps-stat__detail">Your first job is waiting</span>}
+      {jobs.jobs === 0 && <span className="ps-stat__detail">{own ? 'Your first job is waiting' : 'No jobs yet'}</span>}
     </Stat>
   );
 }
 
 /** Which materials the person's jobs used, most used first, and how much of each. */
-function MaterialStat({ jobs }: { jobs: PersonalJobStatistics }) {
+function MaterialStat({ jobs, own }: { jobs: PersonalJobStatistics; own: boolean }) {
   const topJobs = Math.max(1, ...jobs.materials.map((material) => material.jobs));
   const area = jobs.materials
     .filter((material) => material.dimension === 'area')
@@ -136,7 +139,7 @@ function MaterialStat({ jobs }: { jobs: PersonalJobStatistics }) {
           ))}
         </ol>
       ) : (
-        <span className="ps-stat__detail">No material recorded on your jobs yet.</span>
+        <span className="ps-stat__detail">No material recorded {own ? 'on your jobs ' : ''}yet.</span>
       )}
       <span className="ps-stat__detail">{materialFun(jobs.materialGrams, area)}</span>
     </Stat>
@@ -147,40 +150,48 @@ function MaterialStat({ jobs }: { jobs: PersonalJobStatistics }) {
  * All-time figures. Time spent in the space is not tracked, so nothing here relies on it. Four small tiles (open days
  * and event shifts, member, jobs, machine time) and the material used on the right.
  */
-export function StatisticsSection({ statistics, now }: { statistics: PersonalStatistics; now: number }) {
+export function StatisticsSection({ statistics, now, own }: { statistics: Figures; now: number; own: boolean }) {
   const jobs = statistics.jobs;
   const membership = statistics.membership;
-  const staffedHours = statistics.openDayHours + statistics.eventShiftHours;
+  const { openDaysStaffed, openDayHours = 0, eventShifts, eventShiftHours = 0, lastStaffedAt } = statistics;
+  const showDays = openDaysStaffed !== undefined;
+  const showShifts = eventShifts !== undefined;
 
   return (
-    <section aria-label="Your makerspace so far">
+    <section aria-label={own ? 'Your makerspace so far' : 'Their makerspace so far'}>
       <div className={`ps-statrow${jobs ? '' : ' ps-statrow--short'}`}>
         <div className="ps-stats">
-          <Stat
-            icon={UserMultiple}
-            more={
-              <>
-                <Row label="Hours in total" value={`${numberFormat.format(staffedHours)} h`} />
-                <Row
-                  label="Last time"
-                  value={statistics.lastStaffedAt ? dayFormat.format(new Date(statistics.lastStaffedAt)) : 'Not yet'}
-                />
-              </>
-            }
-          >
-            <div className="ps-duo">
-              <div>
-                <span className="ps-stat__value">{statistics.openDaysStaffed}</span>
-                <span className="ps-stat__label">Open days</span>
-                <span className="ps-stat__detail">{numberFormat.format(statistics.openDayHours)} hours staffed</span>
+          {(showDays || showShifts) && (
+            <Stat
+              icon={UserMultiple}
+              more={
+                <>
+                  <Row label="Hours in total" value={`${numberFormat.format(openDayHours + eventShiftHours)} h`} />
+                  <Row
+                    label="Last time"
+                    value={lastStaffedAt ? dayFormat.format(new Date(lastStaffedAt)) : 'Not yet'}
+                  />
+                </>
+              }
+            >
+              <div className={showDays && showShifts ? 'ps-duo' : 'ps-solo'}>
+                {showDays && (
+                  <div>
+                    <span className="ps-stat__value">{openDaysStaffed}</span>
+                    <span className="ps-stat__label">Open days</span>
+                    <span className="ps-stat__detail">{numberFormat.format(openDayHours)} hours staffed</span>
+                  </div>
+                )}
+                {showShifts && (
+                  <div>
+                    <span className="ps-stat__value">{eventShifts}</span>
+                    <span className="ps-stat__label">Event shifts</span>
+                    <span className="ps-stat__detail">{numberFormat.format(eventShiftHours)} hours helping</span>
+                  </div>
+                )}
               </div>
-              <div>
-                <span className="ps-stat__value">{statistics.eventShifts}</span>
-                <span className="ps-stat__label">Event shifts</span>
-                <span className="ps-stat__detail">{numberFormat.format(statistics.eventShiftHours)} hours helping</span>
-              </div>
-            </div>
-          </Stat>
+            </Stat>
+          )}
           <Stat
             icon={Renew}
             more={
@@ -198,7 +209,7 @@ export function StatisticsSection({ statistics, now }: { statistics: PersonalSta
             <span className="ps-stat__value">{memberFor(statistics.memberSince, now)}</span>
             <span className="ps-stat__label">Member</span>
           </Stat>
-          {jobs && <JobsStat jobs={jobs} />}
+          {jobs && <JobsStat jobs={jobs} own={own} />}
           {jobs && (
             <Stat
               icon={Chip}
@@ -215,7 +226,7 @@ export function StatisticsSection({ statistics, now }: { statistics: PersonalSta
             </Stat>
           )}
         </div>
-        {jobs && <MaterialStat jobs={jobs} />}
+        {jobs && <MaterialStat jobs={jobs} own={own} />}
       </div>
     </section>
   );

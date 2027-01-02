@@ -129,12 +129,21 @@ func (s *Service) UnbilledJobsOf(
 
 // OwnRecentJobs lists the latest jobs the principal is the customer or the operator of.
 func (s *Service) OwnRecentJobs(ctx context.Context, p authorization.Principal) ([]OwnRecentJob, error) {
+	return s.RecentJobsOf(ctx, p, p.PersonID)
+}
+
+// RecentJobsOf lists the latest jobs a person is the customer or the operator of.
+func (s *Service) RecentJobsOf(
+	ctx context.Context,
+	p authorization.Principal,
+	personID uuid.UUID,
+) ([]OwnRecentJob, error) {
 	if err := require(p, authorization.MachineJobsRead); err != nil {
 		return nil, err
 	}
 	rows, err := machinelogbookdb.New(s.pool).ListOwnRecentJobs(
 		ctx,
-		machinelogbookdb.ListOwnRecentJobsParams{PersonID: p.PersonID, PageLimit: OwnRecentJobsLimit},
+		machinelogbookdb.ListOwnRecentJobsParams{PersonID: personID, PageLimit: OwnRecentJobsLimit},
 	)
 	if err != nil {
 		return nil, err
@@ -159,7 +168,10 @@ func (s *Service) OwnRecentJobs(ctx context.Context, p authorization.Principal) 
 		if row.Own {
 			billing := BillingState(row.BillingState)
 			job.Billing = &billing
-			job.OrderReference = row.OrderReference
+			// The order of somebody else is named only with orders.read, as in the job lists.
+			if personID == p.PersonID || p.Has(authorization.OrdersRead) {
+				job.OrderReference = row.OrderReference
+			}
 		}
 		jobs = append(jobs, job)
 	}
@@ -168,11 +180,20 @@ func (s *Service) OwnRecentJobs(ctx context.Context, p authorization.Principal) 
 
 // OwnStatistics sums up the principal's own jobs of all time, with their jobs per month of the last twelve months.
 func (s *Service) OwnStatistics(ctx context.Context, p authorization.Principal) (OwnJobStatistics, error) {
+	return s.StatisticsOf(ctx, p, p.PersonID)
+}
+
+// StatisticsOf sums up a person's own jobs the same way.
+func (s *Service) StatisticsOf(
+	ctx context.Context,
+	p authorization.Principal,
+	personID uuid.UUID,
+) (OwnJobStatistics, error) {
 	if err := require(p, authorization.MachineJobsRead); err != nil {
 		return OwnJobStatistics{}, err
 	}
 	q := machinelogbookdb.New(s.pool)
-	totals, err := q.GetOwnJobStatistics(ctx, &p.PersonID)
+	totals, err := q.GetOwnJobStatistics(ctx, &personID)
 	if err != nil {
 		return OwnJobStatistics{}, err
 	}
@@ -191,7 +212,7 @@ func (s *Service) OwnStatistics(ctx context.Context, p authorization.Principal) 
 		rate := int(math.Round(100 * float64(totals.SuccessfulJobs) / float64(totals.FinishedJobs)))
 		result.SuccessRate = &rate
 	}
-	favourite, err := q.GetOwnFavouriteMachine(ctx, &p.PersonID)
+	favourite, err := q.GetOwnFavouriteMachine(ctx, &personID)
 	if err == nil {
 		result.FavouriteMachine = &OwnFavouriteMachine{Name: favourite.Name, Jobs: int(favourite.Jobs)}
 	} else if !errors.Is(err, pgx.ErrNoRows) {
@@ -199,7 +220,7 @@ func (s *Service) OwnStatistics(ctx context.Context, p authorization.Principal) 
 	}
 	machines, err := q.ListOwnMachineTimes(
 		ctx,
-		machinelogbookdb.ListOwnMachineTimesParams{PersonID: &p.PersonID, PageLimit: OwnMachineTimesLimit},
+		machinelogbookdb.ListOwnMachineTimesParams{PersonID: &personID, PageLimit: OwnMachineTimesLimit},
 	)
 	if err != nil {
 		return OwnJobStatistics{}, err
@@ -211,7 +232,7 @@ func (s *Service) OwnStatistics(ctx context.Context, p authorization.Principal) 
 	}
 	materials, err := q.ListOwnMaterialUses(
 		ctx,
-		machinelogbookdb.ListOwnMaterialUsesParams{PersonID: &p.PersonID, PageLimit: OwnMaterialUsesLimit},
+		machinelogbookdb.ListOwnMaterialUsesParams{PersonID: &personID, PageLimit: OwnMaterialUsesLimit},
 	)
 	if err != nil {
 		return OwnJobStatistics{}, err
@@ -226,7 +247,7 @@ func (s *Service) OwnStatistics(ctx context.Context, p authorization.Principal) 
 	from := time.Date(now.Year(), now.Month()-(OwnStatisticsMonths-1), 1, 0, 0, 0, 0, time.UTC)
 	months, err := q.ListOwnJobsPerMonth(
 		ctx,
-		machinelogbookdb.ListOwnJobsPerMonthParams{FromTime: from, Now: now, PersonID: &p.PersonID},
+		machinelogbookdb.ListOwnJobsPerMonthParams{FromTime: from, Now: now, PersonID: &personID},
 	)
 	if err != nil {
 		return OwnJobStatistics{}, err

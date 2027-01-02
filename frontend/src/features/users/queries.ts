@@ -4,6 +4,7 @@ import {
   getPerson,
   getPersonBalance,
   getPersonMakerspaceStatus,
+  getPersonStatistics,
   listPeople,
   listPeopleRoleOptions,
 } from '../../api/generated/people/people';
@@ -45,6 +46,14 @@ export function personStatusOptions(personId: string) {
   return queryOptions({
     queryKey: [...peopleKeys.detail(personId), 'makerspace-status'],
     queryFn: ({ signal }) => getPersonMakerspaceStatus(personId, { signal }),
+  });
+}
+
+/** What a person did so far. Parts the signed-in person may not read are missing. */
+export function personStatisticsOptions(personId: string) {
+  return queryOptions({
+    queryKey: [...peopleKeys.detail(personId), 'statistics'],
+    queryFn: ({ signal }) => getPersonStatistics(personId, { signal }),
   });
 }
 

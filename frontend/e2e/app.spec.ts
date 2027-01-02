@@ -603,6 +603,11 @@ async function installApi(page: Page, state: ApiState) {
       return;
     }
 
+    if (/^\/api\/v1\/people\/[^/]+\/statistics$/.test(path) && request.method() === 'GET') {
+      await json(route, { memberSince: '2025-01-01', membership: null, openDaysStaffed: 3, openDayHours: 12 });
+      return;
+    }
+
     const makerspaceStatusPersonId = path.match(/^\/api\/v1\/people\/([^/]+)\/makerspace-status$/)?.[1];
     const mayReturnMakerspaceStatus =
       makerspaceStatusPersonId &&
@@ -1183,6 +1188,10 @@ test('renders the responsive person detail hierarchy and functional tabs', async
 
   await page.getByRole('tab', { name: 'Overview' }).focus();
   await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Statistics' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('12 hours staffed')).toBeVisible();
+  await expectNoSeriousAccessibilityViolations(page);
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Account & roles' })).toHaveAttribute('aria-selected', 'true');
   await expect(page).toHaveURL(new RegExp(`/people/${person.id}\\?tab=account$`));
   await expect(page.getByRole('heading', { name: 'Lab Rules confirmations' })).toBeVisible();
@@ -1338,6 +1347,10 @@ test('wraps a long name in the page header at 390px without page overflow', asyn
   // The whole name can be read: it wraps instead of ending in an ellipsis.
   expect(await heading.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: 'People' })).toBeVisible();
+  await expectNoHorizontalPageOverflow(page);
+
+  await page.getByRole('tab', { name: 'Statistics' }).click();
+  await expect(page.getByText('12 hours staffed')).toBeVisible();
   await expectNoHorizontalPageOverflow(page);
 });
 

@@ -1681,6 +1681,33 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /people/{personId}/statistics:
+    parameters:
+      - $ref: "#/components/parameters/PersonId"
+    get:
+      tags: [People]
+      operationId: getPersonStatistics
+      summary: Read what one person did so far
+      description: |
+        Requires the applicable `people.read.self` or `people.read.all` permission. The same figures as the statistics
+        on the person's own dashboard. For somebody else, the open days need `supervisor_dashboard.read` and the event
+        shifts `events.read` with `events.read_assignments`, or a permission to staff events; `jobs` and `recentJobs` need
+        `machine_jobs.read`, `recentOrders` and the `orderReference` of a job need `orders.read`. Parts the caller may not read are omitted.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: All-time figures, latest jobs and latest orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonStatistics"
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /accounts/{accountId}:
     parameters:
       - $ref: "#/components/parameters/AccountId"
@@ -20970,6 +20997,37 @@ components:
           nullable: true
           description: The person's current membership role and when it was assigned; null without one.
         jobs: {$ref: "#/components/schemas/PersonalJobStatistics"}
+    PersonStatistics:
+      type: object
+      additionalProperties: false
+      required: [memberSince, membership]
+      description: All-time figures of one person. Parts the caller may not read are omitted.
+      properties:
+        openDaysStaffed: {type: integer, minimum: 0}
+        openDayHours: {type: number, format: double, minimum: 0}
+        eventShifts: {type: integer, minimum: 0}
+        eventShiftHours: {type: number, format: double, minimum: 0}
+        lastStaffedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Start of the latest ended open-day timeslot or event shift among the parts shown; null before the first.
+        memberSince: {type: string, format: date}
+        membership:
+          allOf: [{$ref: "#/components/schemas/PersonalMembership"}]
+          nullable: true
+          description: The person's current membership role and when it was assigned; null without one.
+        jobs: {$ref: "#/components/schemas/PersonalJobStatistics"}
+        recentJobs:
+          type: array
+          maxItems: 5
+          items: {$ref: "#/components/schemas/PersonalRecentJob"}
+          description: The last five jobs the person is the customer or the operator of, newest first.
+        recentOrders:
+          type: array
+          maxItems: 5
+          items: {$ref: "#/components/schemas/PersonalOrder"}
+          description: The last five finalized or reversed orders of the person as customer, newest first.
     PersonalMembership:
       type: object
       additionalProperties: false

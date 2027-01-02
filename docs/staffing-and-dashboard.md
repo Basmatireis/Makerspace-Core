@@ -66,10 +66,11 @@ The history is part of the person's data export, moves with a people merge and i
 
 ## Person page and own profile
 
-`/people/{personId}` and `/profile` share one layout. Overview collects what matters at a glance: what is missing (room access earned and not given, no way to sign in, a required picture, Lab Rules to confirm), each with the one button that settles it; the open days of the semester and room access; trainings; the latest jobs (not on the own profile); and the details, which are edited in place. Another tab holds the account and roles, on the own profile the ways to sign in, and another the [notification settings](notifications.md). The own profile also has a Statistics tab, see [below](#own-statistics).
+`/people/{personId}` and `/profile` share one layout. Overview collects what matters at a glance: what is missing (room access earned and not given, no way to sign in, a required picture, Lab Rules to confirm), each with the one button that settles it; the open days of the semester and room access; trainings; the latest jobs (not on the own profile); and the details, which are edited in place. Another tab holds the account and roles, on the own profile the ways to sign in, and another the [notification settings](notifications.md). Both have a Statistics tab, see [below](#statistics-of-a-person).
 
 - `GET /people/{personId}/makerspace-status` also returns `staffing` (the person's row of the Staffing page), `workingGroups`, `organizations` and `lastVisitOn`. People see all of it about themselves; about somebody else `staffing` needs `supervisor_dashboard.read`, `workingGroups` needs `working_groups.read`, `organizations` needs `organizations.read` and `lastVisitOn` needs `attendance.read`. A part the caller may not see is left out.
 - `GET /people/{personId}/balance` (`orders.read` with `people.read.all`, or `people.read.self` for oneself) returns what somebody still has to pay, in the shape of the own balance below. The Attendance page shows it for the people who are here.
+- `GET /people/{personId}/statistics` (`people.read.all`, or `people.read.self` for oneself) returns the figures of the Statistics tab, see [below](#statistics-of-a-person).
 - Visits are deleted at check-out, so there is no history of visits, only the date of the last one.
 
 ## Personal dashboard
@@ -93,7 +94,7 @@ Supervisors and trainees recorded as having no [room access](#room-access) see a
 
 The page title greets the person by the time of day ("Good morning, Lena"). In `funGreetingShare` of a hundred visits a playful greeting from the branding configuration (Settings › Communication & appearance › Branding & legal, "Playful greetings", English, up to 50 lines of 120 characters) replaces it: a greeting containing `{name}` gets the first name in its place and stands alone; one without stands alone too. The choice is made once per visit in the browser; nothing is stored.
 
-### Own statistics
+### Statistics of a person
 
 Profile › Statistics shows the rest of `GET /me/dashboard`; the figures are only about the signed-in person:
 
@@ -104,7 +105,19 @@ Profile › Statistics shows the rest of `GET /me/dashboard`; the figures are on
 | Recent jobs                            | `machine_jobs.read`                                       |
 | Recent orders                          | `orders.read`                                             |
 
-Statistics cover all time; time spent in the space cannot be tracked, so there is no statistic based on it. They hold the person's membership role with the time it was assigned (`membership`; earlier roles are not kept), the open days and event shifts they worked with their scheduled hours and the start of the latest one (`lastStaffedAt`), and, with `machine_jobs.read`, figures of the jobs they are the customer of: jobs, came out right, failed (fully or in part), machine time in total and for the three machines with the most of it, material in grams (Benchys) and the five material types used in the most jobs with their active usage in the base unit of the type (g, mm, cm², ml or pieces), and jobs per month. Nothing in the statistics is about other people.
+Statistics cover all time; time spent in the space cannot be tracked, so there is no statistic based on it. They hold the person's membership role with the time it was assigned (`membership`; earlier roles are not kept), the open days and event shifts they worked with their scheduled hours and the start of the latest one (`lastStaffedAt`), and, with `machine_jobs.read`, figures of the jobs they are the customer of: jobs, came out right, failed (fully or in part), machine time in total and for the three machines with the most of it, material in grams (Benchys) and the five material types used in the most jobs with their active usage in the base unit of the type (g, mm, cm², ml or pieces), and jobs per month. Nothing in the own statistics is about other people.
+
+People › person › Statistics shows the same tab about somebody else, from `GET /people/{personId}/statistics`. Each part needs the permission that shows it elsewhere; a part the caller may not see is left out, and `lastStaffedAt` counts only the parts shown:
+
+| Section                              | Needs beside `people.read.all`                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Membership                           | nothing                                                                                      |
+| Open days                            | `supervisor_dashboard.read`                                                                  |
+| Event shifts                         | `events.read` with `events.read_assignments`, or `events.staffing.manage` or `events.assign` |
+| Jobs, machine time, material, recent | `machine_jobs.read`                                                                          |
+| Recent orders, order of a job        | `orders.read`                                                                                |
+
+Open days and the date the membership role was assigned are shown for everybody, also for people the Staffing page does not list.
 
 ### Open balance and paying
 
