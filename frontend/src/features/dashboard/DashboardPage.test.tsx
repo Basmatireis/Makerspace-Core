@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { PersonalDashboard, PersonalDashboardStaffing } from '../../api/generated/models';
+import type { PersonalDashboard, PersonalDashboardStaffing, RoomAccessConditionId } from '../../api/generated/models';
 import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
 import { currentUserFixture } from '../../test/fixtures';
@@ -83,6 +83,100 @@ const mate = (displayName: string) => ({
 const supervisorPermissions = [PermissionId.open_daysread, PermissionId.open_dayssignup];
 
 describe('personal dashboard', () => {
+  describe('without room access', () => {
+    function serveWithoutAccess(data: PersonalDashboard, conditions: [RoomAccessConditionId, boolean][] | null) {
+      const user = {
+        ...currentUserFixture([...supervisorPermissions, PermissionId.ordersread, PermissionId.working_groupsread]),
+        roomAccessWithdrawn: true,
+      };
+      serve(data, []);
+      server.use(
+        http.get('*/api/v1/auth/me', () => HttpResponse.json(user)),
+        http.get(`*/api/v1/people/${user.person.id}/makerspace-status`, () =>
+          conditions
+            ? HttpResponse.json({
+                staffing: {
+                  roomAccess: {
+                    hasAccess: false,
+                    since: '2026-12-24T10:00:00Z',
+                    earned: conditions.every(([, met]) => met),
+                    todo: 'none',
+                    conditions: conditions.map(([id, met]) => ({ id, met })),
+                    openDays: null,
+                    missedSemester: null,
+                  },
+                },
+              })
+            : HttpResponse.json({ code: 'permission_denied', message: 'No' }, { status: 403 }),
+        ),
+      );
+    }
+    const balance = {
+      total: '6.20',
+      unpaidOrdersTotal: '0.00',
+      unbilledJobsTotal: '6.20',
+      unpaidOrders: [],
+      unbilledJobs: [
+        {
+          id: shiftId,
+          displayId: 'J-1',
+          title: 'Box',
+          machineName: 'Laser',
+          startedAt: '2026-12-01T10:00:00Z',
+          price: '6.20',
+        },
+      ],
+    };
+
+    it('shows only that, how to get it back and the open balance', async () => {
+      serveWithoutAccess(dashboard({ staffing: staffing(), comingUp: [], balance }), [
+        ['membership', true],
+        ['open_days', false],
+        ['lab_rules', false],
+      ]);
+      renderRoute(<App />, '/dashboard');
+
+      expect(await screen.findByRole('heading', { name: 'You have no room access right now' })).toBeInTheDocument();
+      expect(screen.getByText(/^Since .*December/)).toBeInTheDocument();
+      expect(screen.getByText(/^1 of 2/)).toBeInTheDocument();
+      expect(screen.getByText(/^Sign up for 1 more open day\./)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Read and confirm' })).toHaveAttribute('href', '/lab-rules/confirm');
+      expect(screen.getByRole('link', { name: 'Find open days' })).toHaveAttribute('href', '/open-days');
+      expect(screen.getByText('You can pay on any open day, a supervisor takes the payment.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Pay now' })).not.toBeInTheDocument();
+      // Nothing else of the dashboard, and the notice of the other pages would only repeat it.
+      expect(document.querySelector('[data-guide="dashboard-next-up"]')).toBeNull();
+      expect(screen.queryByText('Pinboard')).not.toBeInTheDocument();
+      expect(screen.queryByText('You have no room access at the moment')).not.toBeInTheDocument();
+      expect(screen.queryByText(/by the end of the week/)).not.toBeInTheDocument();
+    });
+
+    it('says when access comes back once everything is done', async () => {
+      serveWithoutAccess(dashboard({ staffing: staffing({ booked: 1, status: 'fulfilled', missing: 0 }) }), [
+        ['membership', true],
+        ['open_days', true],
+        ['lab_rules', true],
+      ]);
+      renderRoute(<App />, '/dashboard');
+
+      expect(
+        await screen.findByText(
+          'You will receive access by the end of the week. If you need it sooner, contact us directly.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Sign up for/)).not.toBeInTheDocument();
+    });
+
+    it('promises nothing when what is missing cannot be loaded', async () => {
+      serveWithoutAccess(dashboard({ staffing: staffing() }), null);
+      renderRoute(<App />, '/dashboard');
+
+      expect(await screen.findByRole('heading', { name: 'You have no room access right now' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Find open days' })).toBeInTheDocument();
+      expect(screen.queryByText(/by the end of the week/)).not.toBeInTheDocument();
+    });
+  });
+
   it('shows a supervisor their semester progress, who else is there and what is coming up', async () => {
     serve(
       dashboard({

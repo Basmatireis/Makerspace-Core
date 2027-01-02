@@ -171,7 +171,7 @@ Two checks work together:
 - **Permissions.** `authorization.LoadPermissions` drops every permission outside a fixed list (`backend/internal/authorization/room_access.go`): the reading permissions, `open_days.signup`, `events.signup`, `web.sign_in`, `configuration.export` and the permissions for the own person and sign-in methods. A new permission is dropped until it is added there. What a `*.manage` permission shows on top of the reading ones, such as drafts of events or most settings, is therefore hidden too, and a staff PIN no longer opens the staff area of a kiosk.
 - **Operations.** Every operation that changes something answers 403 `room_access_required` unless `api/openapi.yaml` marks it `x-without-room-access: true`. This covers what needs no permission of its own, such as tickets and the rights of members and leads of a working group. A new operation is closed until it carries the marker; `TestWithoutRoomAccessOnlySignupsAndTheOwnAccountCanBeChanged` lists the marked ones: signing up for and leaving open days and events, the own profile, picture, sign-in methods and Lab Rules confirmation (which may be what earns the access again), own notifications, preferences, guides and calendar feed.
 
-`GET /auth/me` reports `roomAccessWithdrawn`; the app shows a notice and hides what the person cannot do. The public website is not affected.
+`GET /auth/me` reports `roomAccessWithdrawn`; the app shows a notice, on the dashboard of supervisors and trainees [in large](staffing-and-dashboard.md#personal-dashboard), and hides what the person cannot do. The public website is not affected.
 
 ## Telling people apart
 

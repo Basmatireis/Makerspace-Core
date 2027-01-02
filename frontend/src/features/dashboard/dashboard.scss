@@ -510,3 +510,75 @@ a.db-day:focus-visible {
 .db-side .db-balance__pay.cds--btn {
   margin-block-start: $spacing-03;
 }
+
+// The dashboard of the team without room access: why in large, beside it the open balance.
+.db-no-access {
+  display: grid;
+  gap: $spacing-05;
+  margin-block-end: $spacing-05;
+
+  > * {
+    min-inline-size: 0;
+  }
+}
+
+@media (min-width: 82rem) {
+  .db-no-access {
+    grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr);
+  }
+}
+
+.db-tile.cds--tile.db-access {
+  display: grid;
+  gap: 0;
+  padding: 0;
+}
+
+@media (min-width: 48rem) {
+  .db-tile.cds--tile.db-access {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    min-block-size: 20rem;
+  }
+}
+
+// The same yellow as a missed minimum in the semester tile.
+.db-access__state {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: $spacing-07;
+  padding: $spacing-06;
+  background: #ffbf3d;
+  color: #161616;
+
+  h2 {
+    text-wrap: balance;
+    @include type-style('productive-heading-05');
+  }
+
+  p {
+    margin-block-start: $spacing-03;
+    @include type-style('body-compact-02');
+  }
+}
+
+.db-access__way {
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-05;
+  padding: $spacing-06;
+}
+
+.db-access__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-03;
+  @include type-style('body-compact-01');
+}
+
+.db-access__find.cds--btn {
+  inline-size: 100%;
+  max-inline-size: none;
+  margin-block-start: auto;
+}
