@@ -1,17 +1,18 @@
 import { useState } from 'react';
-import { Button } from '@carbon/react';
 import { MACHINES, type Job } from './data';
 import { bucketsOf, count, decimal, dimension, euro, hoursText, measure, percent, split, stepOf, sum, within } from './compute';
 import { Bars, Columns, Legend } from './charts';
-import { Board, Picture, Ranking, type TabProps } from './Board';
+import { Board, Picture, type TabProps } from './Board';
+import { Dots, Keys, Marks, People, placeOf, Rows, timeAxis, wideScale } from './forms';
 import { Change, compareName, Panel, Part, useNarrow } from './parts';
 import { useStats } from './store';
+import { JobsLink } from './JobsLink';
 
 const median = (values: number[]) => { const sorted = [...values].sort((a, b) => a - b); const middle = Math.floor(sorted.length / 2); return !sorted.length ? 0 : sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2; };
 const LENGTHS = [['< ½', 0, 0.5], ['½–1', 0.5, 1], ['1–2', 1, 2], ['2–4', 2, 4], ['4–8', 4, 8], ['8–16', 8, 16], ['> 16', 16, Infinity]] as const;
 const PRICES = [['< 1', 0, 1], ['1–2', 1, 2], ['2–5', 2, 5], ['5–10', 5, 10], ['10–20', 10, 20], ['> 20', 20, Infinity]] as const;
 export function Jobs({ go, figure, pick }: TabProps) {
-  const { now, then, shift, range, compare, filter, periodName, showJobs } = useStats();
+  const { now, then, shift, range, compare, filter, periodName } = useStats();
   const [chosen, setChosen] = useState(figure ?? 'jobs'); const [picked, setPicked] = useState<string | undefined>(pick); const narrow = useNarrow();
   const jobsBy = measure('jobs'); const people = measure('people'); const length = measure('length'); const price = measure('average'); const failure = measure('failure'); const step = stepOf(range); const buckets = bucketsOf(range, step);
   const tile = (by: typeof jobsBy) => ({ value: by.format(by.value(now)), change: <Change by={by} now={by.value(now)} then={then && by.value(then)} suffix={false} /> });
@@ -32,14 +33,15 @@ export function Jobs({ go, figure, pick }: TabProps) {
         <Columns label={`Jobs per ${step}`} labels={buckets.map((item) => item.label)} titles={buckets.map((item) => item.title)} series={[{ name: 'Jobs', values }]} format={count} compare={before ?? undefined} compareName={compareName(compare)} closed={buckets.map((item) => item.closed)} events={buckets.map((item) => item.events)} selected={at < 0 ? null : at} onSelect={(index) => setPicked(index === null ? undefined : buckets[index].key)} /></Picture>}
       panel={<Panel title={bucket ? bucket.title : periodName}><div className="st-big"><strong>{count(part.jobs.length)} jobs</strong><Change by={jobsBy} now={part.jobs.length} then={then && (bucket ? within(then, bucket, shift) : then).jobs.length} /></div>
         <Part title="What was made"><Bars limit={6} rows={split(part, dimension('process'), jobsBy).map((item) => ({ key: item.key, name: item.name, value: item.value, text: count(item.value), on: filter.process?.includes(item.key) }))} onPick={(item) => narrow('process', item.key)} hint={(item) => (item.on ? 'Remove this filter' : `Show only ${item.name}`)} /></Part>
-        <Button kind="tertiary" size="md" disabled={!part.jobs.length} onClick={() => showJobs(`Jobs, ${bucket ? bucket.title : periodName}`, part.jobs)}>Show {count(part.jobs.length)} jobs</Button></Panel>} />;
+        <JobsLink tab="jobs" count={part.jobs.length} from={bucket?.from} to={bucket?.to} /></Panel>} />;
   }
   if (chosen === 'people') {
     const groups = split(now, dimension('group'), jobsBy); const row = groups.find((item) => item.key === picked) ?? [...groups].sort((a, b) => b.value - a.value)[0]; const before = then && split(then, dimension('group'), jobsBy);
     const often = new Map<number, number>(); for (const job of row?.data.jobs ?? []) often.set(job.person, (often.get(job.person) ?? 0) + 1); const times = [...often.values()];
+    const sizes = (jobs: Job[]) => { const each = new Map<number, number>(); for (const job of jobs) each.set(job.person, (each.get(job.person) ?? 0) + 1); const values = [...each.values()]; return [values.filter((value) => value > 2).length, values.filter((value) => value < 3).length]; }; const most = Math.max(...groups.map((item) => people.value(item.data)));
     return <Board {...board}
-      picture={<Picture title="Jobs by pricing group" go={go} question={{ measure: 'people', by: 'group', over: 'total' }} note={people.hint} data={{ head: ['Pricing group', 'Jobs', 'People', 'Average price €'], rows: groups.map((item) => [item.name, item.value, people.value(item.data), price.value(item.data)]) }} format={(value, column) => (column === 3 ? euro(value) : count(value))}>
-        <Ranking selected={row?.key} onSelect={setPicked} rows={groups.map((item) => ({ id: item.key, name: item.name, sub: `${count(people.value(item.data))} people`, value: item.value, text: `${count(item.value)} jobs`, change: <Change by={jobsBy} now={item.value} then={before ? (before.find((old) => old.key === item.key)?.value ?? 0) : null} suffix={false} /> }))} /></Picture>}
+      picture={<Picture title="Jobs by pricing group" go={go} question={{ measure: 'people', by: 'group', over: 'total' }} note={people.hint} legend={<Keys items={[['dot', 'A person with 3 jobs or more'], ['dot', 'A person with 1 or 2 jobs', 'var(--st-soft)']]} />} data={{ head: ['Pricing group', 'Jobs', 'People', 'Average price €'], rows: groups.map((item) => [item.name, item.value, people.value(item.data), price.value(item.data)]) }} format={(value, column) => (column === 3 ? euro(value) : count(value))}>
+        <Rows selected={row?.key} onSelect={setPicked} rows={groups.map((item) => { const [many, few] = sizes(item.data.jobs); return { id: item.key, name: item.name, sub: `${count(people.value(item.data))} people`, text: `${count(item.value)} jobs`, change: <Change by={jobsBy} now={item.value} then={before ? (before.find((old) => old.key === item.key)?.value ?? 0) : null} suffix={false} />, draw: <People most={most} kinds={[{ count: many, size: 1, color: 'var(--st-solo)' }, { count: few, size: 1, color: 'var(--st-soft)' }]} /> }; })} /></Picture>}
       panel={row ? <Panel title={row.name} meta={`${percent((row.value / now.jobs.length) * 100)} of all jobs`}><div className="st-big"><strong>{count(people.value(row.data))} people</strong><span className="st-change">{decimal(row.value / Math.max(1, often.size))} jobs each on average</span></div>
         <Part title="How many jobs a person had"><Columns label="People by number of jobs" labels={['1', '2', '3–5', '6+']} series={[{ name: 'People', values: [times.filter((time) => time === 1).length, times.filter((time) => time === 2).length, times.filter((time) => time > 2 && time < 6).length, times.filter((time) => time > 5).length] }]} format={count} height={140} /></Part>
         <Part title="Machines"><Bars limit={4} rows={split(row.data, dimension('machine'), jobsBy).map((item) => ({ key: item.key, name: item.name, value: item.value, text: count(item.value) }))} /></Part></Panel> : <Panel title="People">{null}</Panel>} />;
@@ -49,19 +51,21 @@ export function Jobs({ go, figure, pick }: TabProps) {
   const rows = MACHINES.map((machine) => { const own = now.jobs.filter((job) => job.machine === machine.id); const old = then?.jobs.filter((job) => job.machine === machine.id); return { ...machine, own, counted: own.filter(counts), value: by.value({ jobs: own, days: [] }), before: old?.some(counts) ? by.value({ jobs: old, days: [] }) : null }; }).filter((row) => row.counted.length).sort((a, b) => b.value - a.value);
   const row = rows.find((item) => item.id === picked) ?? rows[0];
   const amounts = row ? row.counted.map((job) => (chosen === 'length' ? job.hours : job.charged)) : []; const bins = chosen === 'length' ? LENGTHS : PRICES; const failed = row ? row.own.filter((job) => job.outcome === 'Failed') : [];
+  const valueOf = (job: Job) => (chosen === 'length' ? job.hours : job.charged);
+  const scale = chosen === 'failure' || !rows.length ? null : wideScale(rows.flatMap((item) => item.counted.map(valueOf)), chosen === 'length' ? [0.1, 0.25, 0.5, 1, 2, 4, 8, 16, 32, 64] : [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100], (value) => (chosen === 'length' ? (value < 1 ? `${Math.round(value * 60)} min` : `${value} h`) : value < 1 ? `${value * 100} ct` : `€${value}`));
   return <Board {...board}
-    picture={<Picture title={`${by.label} per machine`} go={go} question={{ measure: by.id, by: 'machine', over: 'total' }} note={by.hint} data={{ head: ['Machine', by.label, 'Jobs', ...(chosen === 'failure' ? [] : ['Median'])], rows: rows.map((item) => [item.name, item.value, item.counted.length, ...(chosen === 'failure' ? [] : [median(item.counted.map((job) => (chosen === 'length' ? job.hours : job.charged)))])]) }} format={(value, column) => (column === 2 ? count(value) : by.format(value))}>
-      <Ranking selected={row?.id} onSelect={setPicked} rows={rows.map((item) => ({ id: item.id, name: item.name, sub: `${count(item.counted.length)} jobs`, value: item.value, text: by.format(item.value), change: <Change by={by} now={item.value} then={item.before} suffix={false} /> }))} /></Picture>}
+    picture={<Picture title={`${by.label} per machine`} go={go} question={{ measure: by.id, by: 'machine', over: 'total' }} note={scale ? `${by.hint} Small values get more room on the scale.` : by.hint} legend={<Keys items={scale ? [['dot', 'One job'], ['mean', 'Average']] : [['bad', 'Failed'], ['fine', 'Other jobs']]} />} data={{ head: ['Machine', by.label, 'Jobs', ...(chosen === 'failure' ? [] : ['Median'])], rows: rows.map((item) => [item.name, item.value, item.counted.length, ...(chosen === 'failure' ? [] : [median(item.counted.map((job) => (chosen === 'length' ? job.hours : job.charged)))])]) }} format={(value, column) => (column === 2 ? count(value) : by.format(value))}>
+      <Rows selected={row?.id} onSelect={setPicked} axis={scale ? scale.axis : timeAxis(range)} rows={rows.map((item) => ({ id: item.id, name: item.name, sub: `${count(item.counted.length)} jobs`, text: by.format(item.value), change: <Change by={by} now={item.value} then={item.before} suffix={false} />, draw: scale ? <Dots values={item.counted.map(valueOf)} place={scale.place} average={item.value} /> : <Marks fine={item.counted.filter((job) => job.outcome !== 'Failed').map((job) => placeOf(range, job.day, job.start))} failed={item.counted.filter((job) => job.outcome === 'Failed').map((job) => placeOf(range, job.day, job.start))} /> }))} /></Picture>}
     panel={!row ? <Panel title={by.label}>{null}</Panel> : <Panel title={row.name} meta={row.process}><div className="st-big"><strong>{by.format(row.value)}</strong><Change by={by} now={row.value} then={row.before} /></div>
       {chosen === 'failure' ? <>
         <Part title="Reasons">{failed.length ? <Bars rows={split({ jobs: failed, days: [] }, dimension('reason'), jobsBy).map((item) => ({ key: item.key, name: item.name, value: item.value, text: `${item.value} of ${failed.length}` }))} /> : <p className="st-quiet">No job failed.</p>}</Part>
         <dl className="st-facts"><dt>Time lost</dt><dd>{hoursText(sum(failed.map((job) => job.hours)))}</dd><dt>Material lost</dt><dd>{euro(sum(failed.map((job) => job.cost)))}</dd></dl>
-        <Button kind="tertiary" size="md" disabled={!failed.length} onClick={() => showJobs(`Failed jobs on ${row.name}`, failed)}>Show {failed.length} failed jobs</Button>
+        <JobsLink tab="jobs" count={failed.length} what="failed jobs" machine={row.id} outcome="failed" />
       </> : <>
         <Part title={chosen === 'length' ? 'Jobs by length in hours' : 'Jobs by price in €'}><Columns label={`Jobs by ${chosen}`} labels={bins.map(([name]) => name)} series={[{ name: 'Jobs', values: bins.map(([, from, to]) => amounts.filter((value) => value >= from && value < to).length) }]} format={count} height={140} /></Part>
         <dl className="st-facts"><dt>Half of the jobs are below</dt><dd>{by.format(median(amounts))}</dd><dt>{chosen === 'length' ? 'Longest' : 'Most expensive'}</dt><dd>{by.format(Math.max(...amounts))}</dd>{chosen === 'price' && <><dt>Machine time in it</dt><dd>{percent((sum(row.counted.map((job) => job.time)) / sum(amounts)) * 100)}</dd></>}</dl>
         {chosen === 'price' ? <Part title="Average by pricing group"><Bars rows={split({ jobs: row.counted, days: [] }, dimension('group'), price).map((item) => ({ key: item.key, name: item.name, value: item.value, text: euro(item.value) }))} /></Part>
           : <Part title="Average by material"><Bars limit={4} rows={split({ jobs: row.counted, days: [] }, dimension('material'), length).map((item) => ({ key: item.key, name: item.name, value: item.value, text: hoursText(item.value) }))} /></Part>}
-        <Button kind="tertiary" size="md" onClick={() => showJobs(`Jobs on ${row.name}`, row.counted)}>Show {count(row.counted.length)} jobs</Button>
+        <JobsLink tab="jobs" count={row.counted.length} machine={row.id} outcome="successful" />
       </>}</Panel>} />;
 }

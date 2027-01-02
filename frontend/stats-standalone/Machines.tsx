@@ -6,13 +6,15 @@ import { MACHINES, OUTAGES, TODAY, weekdayOf } from './data';
 import { bucketsOf, busyWhileOpen, count, decimal, dimension, hoursText, measure, percent, printersAtOnce, stepOf, sum, WEEKDAYS, within } from './compute';
 import { Bars, Columns, Heat, Legend } from './charts';
 import { Timeline, weekOf } from './Timeline';
-import { at, byHour, machinesDuring, openHoursOf, openOn, overOpenDays, runsIn, startOf } from './runs';
-import { Board, Picture, Ranking, type TabProps } from './Board';
-import { Change, Panel, Part } from './parts';
+import { at, byHour, dayProfile, machinesDuring, openHoursOf, openOn, overOpenDays, PROFILE_FROM, runsIn, startOf } from './runs';
+import { Board, Picture, type TabProps } from './Board';
+import { Course, Days, Keys, OpenDayCourse, Rows, timeAxis } from './forms';
+import { Change, compareName, Panel, Part } from './parts';
 import { useStats } from './store';
+import { JobsLink } from './JobsLink';
 
 export function Machines({ go, figure, pick }: TabProps) {
-  const { now, then, range, filter, showJobs } = useStats();
+  const { now, then, shift, range, compare, filter, periodName } = useStats();
   const [chosen, setChosen] = useState(figure ?? 'timeline'); const [picked, setPicked] = useState(pick);
   const failure = measure('failure'); const hours = measure('hours');
   const rows = useMemo(() => MACHINES.filter((item) => (!filter.machine?.length || filter.machine.includes(item.id)) && (!filter.process?.length || filter.process.includes(item.process))).map((item) => {
@@ -84,11 +86,14 @@ export function Machines({ go, figure, pick }: TabProps) {
   if (!row) return <Board {...board} picture={<Picture title={look.title}><p className="st-quiet">No machine matches the filters.</p></Picture>} panel={<Panel title="Machine">{null}</Panel>} />;
   const buckets = bucketsOf(range, stepOf(range)); const outages = (OUTAGES[row.id] ?? []).filter(([from, to]) => to >= range.from && from <= range.to);
   const split_ = overOpenDays(row.own.jobs); const openPer = (weekday: number) => sum(now.days.filter((day) => day.weekday === weekday).map((day) => day.to - day.from));
-  const parts = (item: typeof row) => { const own = overOpenDays(item.own.jobs); return [own.open, own.around, own.closed].map((value) => (item.ran ? (value / item.ran) * 100 : 0)); };
+  const courses = new Map(sorted.map((item) => [item.id, { now: buckets.map((bucket) => hours.value(within(item.own, bucket))), then: then && buckets.map((bucket) => hours.value(within({ jobs: then.jobs.filter((job) => job.machine === item.id), days: [] }, bucket, shift))) }]));
+  const highest = Math.max(...[...courses.values()].flatMap((item) => [...item.now, ...(item.then ?? [])])); const profiles = new Map(chosen === 'open' ? sorted.map((item) => [item.id, dayProfile(item.own.jobs, now.days)]) : []); const fullest = Math.max(0.01, ...[...profiles.values()].flat().map((item) => item.open + item.around));
+  const ranOn = (item: typeof row) => { const days_ = new Set<string>(); for (const job of item.own.jobs) for (let day = job.day; at(day, 0) < startOf(job) + job.hours; day = addDays(day, 1)) days_.add(day); return days_; };
+  const draw = (item: typeof row) => (chosen === 'hours' ? <Course buckets={buckets} range={range} values={courses.get(item.id)!.now} before={courses.get(item.id)!.then} top={highest} format={hoursText} names={[periodName, compareName(compare)]} /> : chosen === 'open' ? <OpenDayCourse hours={profiles.get(item.id)!} top={fullest} from={PROFILE_FROM} /> : <Days range={range} ran={ranOn(item)} out={(OUTAGES[item.id] ?? []).filter(([from, to]) => to >= range.from && from <= range.to)} />);
   const longest = chosen === 'open' ? now.days.map((day) => ({ day, hours: machinesDuring(day).find((item) => item.id === row.id)?.hours ?? 0 })).filter((item) => item.hours > 0).sort((a, b) => b.hours - a.hours || b.day.day.localeCompare(a.day.day)).slice(0, 3) : [];
   return <Board {...board}
-    picture={<Picture title={look.title} go={go} question={look.question} note={chosen === 'open' ? 'Before and after: the rest of a run that started on an open day, mostly the night.' : undefined} legend={chosen === 'open' ? <Legend items={['While open', 'Before and after', 'On other days']} /> : undefined} data={{ head: ['Machine', 'Hours', 'While open h', 'In use while open %', 'Days out'], rows: sorted.map((item) => [item.name, item.ran, overOpenDays(item.own.jobs).open, item.busy, item.out]) }} format={(value, column) => (column === 4 ? count(value) : value.toFixed(1))}>
-      <Ranking selected={row.id} onSelect={setPicked} rows={sorted.map((item) => ({ id: item.id, name: item.name, sub: item.process, value: look.value(item), text: look.text(item), parts: chosen === 'open' ? parts(item) : undefined, change: chosen === 'hours' ? <Change by={hours} now={item.ran} then={item.ranBefore} suffix={false} /> : chosen === 'open' ? <span className="st-change">{hoursText(item.ran)} in all</span> : undefined }))} /></Picture>}
+    picture={<Picture title={look.title} go={go} question={look.question} note={chosen === 'open' ? `An average open day and the night after it: on how many of the ${now.days.length} open days the machine ran in each hour.` : chosen === 'hours' ? `Hours per ${stepOf(range)}, all machines on the same scale.` : undefined} legend={chosen === 'open' ? <Legend items={['While open', 'Before and after']} /> : chosen === 'hours' ? <Legend items={[periodName]} before={then ? compareName(compare) : undefined} /> : <Keys items={[['bad', 'Out of order'], ['soft', 'Ran that day'], ['idle', 'Did not run']]} />} data={{ head: ['Machine', 'Hours', 'While open h', 'In use while open %', 'Days out'], rows: sorted.map((item) => [item.name, item.ran, overOpenDays(item.own.jobs).open, item.busy, item.out]) }} format={(value, column) => (column === 4 ? count(value) : value.toFixed(1))}>
+      <Rows selected={row.id} onSelect={setPicked} axis={chosen === 'open' ? [0, 4, 8, 12, 16, 20].map((hour) => ({ at: hour / 24, label: `${(hour + PROFILE_FROM) % 24}:00` })) : timeAxis(range)} rows={sorted.map((item) => ({ id: item.id, name: item.name, sub: item.process, text: look.text(item), draw: draw(item), change: chosen === 'hours' ? <Change by={hours} now={item.ran} then={item.ranBefore} suffix={false} /> : chosen === 'open' ? <span className="st-change">of its {hoursText(item.ran)}</span> : undefined }))} /></Picture>}
     panel={<Panel title={row.name} meta={outages.some(([, to]) => to === TODAY) ? `Out of order now: ${outages.find(([, to]) => to === TODAY)![2]}` : row.process}>
       {chosen === 'open' ? <>
         <div className="st-big"><strong>{percent(row.busy)}</strong><span className="st-change">of the open hours it was running</span></div>
@@ -102,7 +107,7 @@ export function Machines({ go, figure, pick }: TabProps) {
         <div className="st-big"><strong>{hoursText(row.ran)}</strong><Change by={hours} now={row.ran} then={row.ranBefore} /></div>
         <Part title={`Hours per ${stepOf(range)}`}><Columns label={`Hours of ${row.name}`} labels={buckets.map((item) => item.label)} titles={buckets.map((item) => item.title)} series={[{ name: 'Running time', values: buckets.map((item) => hours.value(within(row.own, item))) }]} format={hoursText} closed={buckets.map((item) => item.closed)} height={140} /></Part>
         <dl className="st-facts"><dt>Runs</dt><dd>{count(row.own.jobs.length)}</dd><dt>Average per week</dt><dd>{hoursText(row.ran / Math.max(1, daysBetween(range.from, range.to) / 7))}</dd><dt>Longest run</dt><dd>{hoursText(Math.max(0, ...row.own.jobs.map((job) => job.hours)))}</dd></dl>
-        <Button kind="tertiary" size="md" disabled={!row.own.jobs.length} onClick={() => showJobs(`Jobs on ${row.name}`, row.own.jobs)}>Show {count(row.own.jobs.length)} jobs</Button>
+        <JobsLink tab="machines" count={row.own.jobs.length} machine={row.id} />
       </>}
     </Panel>} />;
 }

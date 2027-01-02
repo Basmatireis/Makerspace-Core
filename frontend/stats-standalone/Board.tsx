@@ -1,5 +1,5 @@
 // Every tab looks the same: a row of figures, one picture of the chosen figure, and beside it the details of what is selected.
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { IconButton } from '@carbon/react';
 import { ChartColumn, Checkmark, Csv, DataTable, Explore, Information, WarningAlt } from '@carbon/icons-react';
 import { useNotify } from '../src/app/toasts';
@@ -40,8 +40,11 @@ export function Picture({ title, note, hint, legend, data, format = String, ques
   );
 }
 
+/** What was open last, so that the way back from the Jobs page leads there. */
+export const seen: { tab?: string; figure?: string } = {};
 export function Board({ tab, figures, chosen = '', onChoose, onPick, top, picture, panel }: { tab?: string; figures?: FigureItem[]; chosen?: string; onChoose?: (id: string) => void; onPick?: (id: string) => void; top?: ReactNode; picture: ReactNode; panel: ReactNode }) {
   const { range, filter, compare } = useStats();
+  useEffect(() => { if (tab) { seen.tab = tab; seen.figure = chosen; } }, [tab, chosen]);
   // What is unusual is said on the page it belongs to.
   const found = useMemo(() => (tab ? findings(range, filter, compare).filter((item) => item.go === tab) : []), [tab, range, filter, compare]);
   const notes = found.filter((item) => item.figure === chosen).slice(0, 2);

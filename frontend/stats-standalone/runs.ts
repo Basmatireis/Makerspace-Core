@@ -41,3 +41,19 @@ export function byHour(jobs: Job[]) {
 }
 /** How often an open day covered each weekday and hour. */
 export const openHoursOf = ({ days }: Slice) => { const open = new Set<string>(); for (const day of days) for (let hour = day.from; hour < day.to; hour += 1) open.add(`${day.weekday}-${hour}`); return open; };
+
+/** An open day from 8:00 to 8:00 the next morning: on how many of the open days some jobs ran in each hour, while open and before or after. */
+export const PROFILE_FROM = 8;
+export function dayProfile(jobs: Job[], days: OpenDay[]) {
+  const hours = Array.from({ length: 24 }, () => ({ open: 0, around: 0 })); const known = new Set(days.map((item) => item.day));
+  for (const job of jobs) {
+    let time = startOf(job); const end = time + job.hours;
+    while (time < end - 1e-6) {
+      const next = Math.min(end, Math.floor(time + 1e-6) + 1); const index = ((Math.floor(time + 1e-6) % 24) - PROFILE_FROM + 24) % 24; const day = new Date((Math.floor(time + 1e-6) - PROFILE_FROM) * 3_600_000).toISOString().slice(0, 10);
+      const open = known.has(day) ? byDay.get(day) : undefined; const hour = index + PROFILE_FROM;
+      if (open) hours[index][hour >= open.from && hour < open.to ? 'open' : 'around'] += next - time;
+      time = next;
+    }
+  }
+  return hours.map((item) => ({ open: item.open / Math.max(1, days.length), around: item.around / Math.max(1, days.length) }));
+}

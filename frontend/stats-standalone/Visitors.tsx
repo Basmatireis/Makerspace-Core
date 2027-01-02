@@ -5,14 +5,16 @@ import { EVENTS, TRAININGS, weekdayOf, type OpenDay } from './data';
 import { machinesDuring } from './runs';
 import { bucketsOf, count, decimal, hoursText, measure, occupancy, percent, stepOf, sum, WEEKDAYS, within } from './compute';
 import { Bars, Columns, Heat, Legend } from './charts';
-import { Board, Picture, Ranking, type TabProps } from './Board';
+import { Board, Picture, type TabProps } from './Board';
+import { Dots, evenScale, Keys, People, Rows } from './forms';
 import { Change, compareName, Panel, Part } from './parts';
 import { useStats } from './store';
+import { JobsLink } from './JobsLink';
 
 const mean = (days: OpenDay[], of: (day: OpenDay) => number) => (days.length ? sum(days.map(of)) / days.length : 0);
 const perShift = (days: OpenDay[]) => { const staff = sum(days.map((day) => day.staff * day.people.length)); return staff ? sum(days.flatMap((day) => day.people)) / staff : 0; };
 export function Visitors({ go, figure, pick }: TabProps) {
-  const { now, then, range, shift, compare, periodName, showJobs } = useStats();
+  const { now, then, range, shift, compare, periodName } = useStats();
   const [chosen, setChosen] = useState(figure ?? 'visits'); const [picked, setPicked] = useState<string | undefined>(pick);
   const choose = (id: string) => { setChosen(id); setPicked(undefined); };
   const visits = measure('visitors'); const step = stepOf(range); const buckets = bucketsOf(range, step);
@@ -47,16 +49,16 @@ export function Visitors({ go, figure, pick }: TabProps) {
     panel = <Panel title={year(day.day)} meta={`Open ${day.from}:00 – ${day.to}:00`}><div className="st-big"><strong>{count(day.visitors)} visits</strong><span className="st-change">{Math.max(...day.people)} people at once, {day.staff} on shift</span></div>
       <Part title="People in each hour"><Columns label="People in each hour" labels={day.people.map((_, index) => `${day.from + index}:00`)} series={[{ name: 'People', values: day.people }]} format={count} height={140} /></Part>
       <Part title="Machines that ran while open">{ran.length ? <Bars limit={4} rows={ran.map((item) => ({ key: item.id, name: item.name, value: item.hours, text: hoursText(item.hours) }))} /> : <p className="st-quiet">None.</p>}</Part>
-      <div className="st-row"><Button kind="tertiary" size="md" disabled={!started.length} onClick={() => showJobs(`Jobs started on ${year(day.day)}`, started)}>Show {started.length} jobs</Button><Button kind="ghost" size="md" onClick={() => go('machines', 'timeline', day.day)}>Timeline</Button></div></Panel>;
+      <div className="st-row"><JobsLink tab="visitors" count={started.length} from={day.day} to={day.day} /><Button kind="ghost" size="md" onClick={() => go('machines', 'timeline', day.day)}>Timeline</Button></div></Panel>;
   } else if (chosen === 'day') {
-    const slot = slots.find((item) => String(item.weekday) === picked) ?? [...slots].sort((a, b) => b.value - a.value)[0];
-    picture = <Picture title="Visits per open day, by weekday" go={go} question={{ measure: 'visitors', by: 'weekday', over: 'total' }} data={{ head: ['Weekday', 'Visits per open day', 'Open days', 'On shift'], rows: slots.map((item) => [WEEKDAYS[item.weekday], item.value, item.own.length, mean(item.own, (day) => day.staff)]) }} format={decimal}>
-      <Ranking selected={String(slot.weekday)} onSelect={setPicked} rows={slots.map((item) => ({ id: String(item.weekday), name: WEEKDAYS[item.weekday], sub: `${item.own[0].from}:00 – ${item.own[0].to}:00`, value: item.value, text: decimal(item.value), change: <Change by={visits} now={item.value} then={item.before} suffix={false} /> }))} /></Picture>;
+    const slot = slots.find((item) => String(item.weekday) === picked) ?? [...slots].sort((a, b) => b.value - a.value)[0]; const perOpen = evenScale(slots.flatMap((item) => item.own.map((day) => day.visitors)));
+    picture = <Picture title="Visits per open day, by weekday" legend={<Keys items={[['dot', 'One open day'], ['mean', 'Average']]} />} go={go} question={{ measure: 'visitors', by: 'weekday', over: 'total' }} data={{ head: ['Weekday', 'Visits per open day', 'Open days', 'On shift'], rows: slots.map((item) => [WEEKDAYS[item.weekday], item.value, item.own.length, mean(item.own, (day) => day.staff)]) }} format={decimal}>
+      <Rows selected={String(slot.weekday)} onSelect={setPicked} axis={perOpen.axis} rows={slots.map((item) => ({ id: String(item.weekday), name: WEEKDAYS[item.weekday], sub: `${item.own[0].from}:00 – ${item.own[0].to}:00`, text: decimal(item.value), change: <Change by={visits} now={item.value} then={item.before} suffix={false} />, draw: <Dots big values={item.own.map((day) => day.visitors)} place={perOpen.place} average={item.value} /> }))} /></Picture>;
     panel = <Panel title={WEEKDAYS[slot.weekday]} meta={`${slot.own.length} open days`}><div className="st-big"><strong>{decimal(slot.value)}</strong><Change by={visits} now={slot.value} then={slot.before} /></div><dl className="st-facts"><dt>Visits per open hour</dt><dd>{decimal(mean(slot.own, (day) => day.visitors / (day.to - day.from)))}</dd><dt>On shift</dt><dd>{decimal(mean(slot.own, (day) => day.staff))}</dd></dl><Part title="Each open day">{days(slot.own, 5)}</Part></Panel>;
   } else if (chosen === 'trained') {
     const row = trainings.find((item) => item.name === picked) ?? trainings[0];
-    picture = <Picture title="Trained people who used the machine" note="Used means at least one job of that kind in the period." data={{ head: ['Training', 'Trained', 'Used it', 'New in this period'], rows: trainings.map((item) => [item.name, item.total, item.used, item.added]) }} format={count}>
-      <Ranking selected={row.name} onSelect={setPicked} rows={trainings.map((item) => ({ id: item.name, name: item.name, sub: `${item.total} trained`, value: item.used, share: (item.used / item.total) * 100, text: percent((item.used / item.total) * 100), change: <span className="st-change">{item.used} people</span> }))} /></Picture>;
+    picture = <Picture title="Trained people who used the machine" legend={<Keys items={[['dot', 'Used it'], ['ring', 'Trained, did not use it']]} />} note="Used means at least one job of that kind in the period." data={{ head: ['Training', 'Trained', 'Used it', 'New in this period'], rows: trainings.map((item) => [item.name, item.total, item.used, item.added]) }} format={count}>
+      <Rows selected={row.name} onSelect={setPicked} rows={trainings.map((item) => ({ id: item.name, name: item.name, sub: `${item.total} trained`, text: percent((item.used / item.total) * 100), change: <span className="st-change">{item.used} people</span>, draw: <People most={Math.max(...trainings.map((entry) => entry.total))} kinds={[{ count: item.used, size: 1, color: 'var(--st-solo)' }, { count: item.total - item.used, size: 1, color: 'var(--st-idle)' }]} /> }))} /></Picture>;
     panel = <Panel title={row.name} meta="Training"><div className="st-big"><strong>{percent((row.used / row.total) * 100)}</strong><span className="st-change">used it in this period</span></div><dl className="st-facts"><dt>Trained in total</dt><dd>{count(row.total)}</dd><dt>New in this period</dt><dd>{count(row.added)}</dd><dt>Used it</dt><dd>{count(row.used)}</dd><dt>Did not use it</dt><dd>{count(row.total - row.used)}</dd></dl></Panel>;
   } else {
     const staff = chosen === 'shift'; const key = (item: { weekday: number; hour: number }) => `${item.weekday}-${item.hour}`;

@@ -1,12 +1,11 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE: small shared parts and helpers of the pages */
 import { useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { Dropdown, IconButton, Modal, Popover, PopoverContent, Tag, TextInput } from '@carbon/react';
+import { Dropdown, IconButton, Popover, PopoverContent, Tag, TextInput } from '@carbon/react';
 import { ArrowDown, ArrowUp, Calendar, Checkmark, ChevronDown, ChevronLeft, ChevronRight } from '@carbon/icons-react';
 import { BatchFilter } from '../src/app/BatchFilter';
 import { addDays, dayMonthLabel, daysBetween } from '../src/features/machinelogbook/statistics/period';
-import { FIRST_DAY, GROUPS, MACHINES, MATERIALS, TODAY, type Job } from './data';
-import { change, COMPARES, DIMENSIONS, dimension, euro, hoursText, PERIODS, SEMESTERS, type Measure } from './compute';
+import { FIRST_DAY, GROUPS, MACHINES, MATERIALS, TODAY } from './data';
+import { change, COMPARES, DIMENSIONS, dimension, PERIODS, SEMESTERS, type Measure } from './compute';
 import { PngButton } from './PngButton';
 import { useStats } from './store';
 
@@ -76,19 +75,6 @@ export function Panel({ title, meta, top, children }: { title?: string; meta?: R
   return <aside ref={panel} className="st-panel" aria-label={title ?? 'Details'}>{top}{title && <header><h2>{title}</h2><PngButton of={panel} title={title} />{meta && <p>{meta}</p>}</header>}{children}</aside>;
 }
 export const Part = ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => <section className="st-part"><div><h3>{title}</h3>{action}</div>{children}</section>;
-
-/** The jobs behind a number. */
-export function JobsDialog() {
-  const { jobs, closeJobs } = useStats();
-  const [page, setPage] = useState(1);
-  const rows = jobs ? [...jobs.rows].reverse() : [];
-  return createPortal(
-    <Modal open={jobs !== null} passiveModal size="lg" modalHeading={jobs?.title ?? ''} modalLabel={`${rows.length} ${rows.length === 1 ? 'job' : 'jobs'}`} onRequestClose={() => { setPage(1); closeJobs(); }} hasScrollingContent>
-      <table className="st-plain st-jobs"><thead><tr><th>Job</th><th>Started</th><th>Machine</th><th>Material</th><th>Outcome</th><th>Ran for</th><th>Charged</th></tr></thead>
-        <tbody>{rows.slice(0, page * 25).map((job: Job) => <tr key={job.no}><td>J-{job.day.slice(0, 4)}-{String(job.no).padStart(6, '0')}</td><td>{dayMonthLabel(job.day)}, {Math.floor(job.start)}:{String(Math.round((job.start % 1) * 60) % 60).padStart(2, '0')}</td><td>{dimension('machine').name(job.machine)}</td><td>{dimension('material').name(job.material)}</td><td>{job.outcome}{job.reason && <small>{job.reason}</small>}</td><td>{hoursText(job.hours)}</td><td>{euro(job.charged)}</td></tr>)}</tbody></table>
-      {rows.length > page * 25 && <button type="button" className="st-link" onClick={() => setPage(page + 1)}>Show 25 more</button>}
-    </Modal>, document.body);
-}
 
 /** A click on a bar narrows the whole page to it, a second click takes that back. */
 export function useNarrow() {

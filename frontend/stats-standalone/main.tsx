@@ -15,6 +15,7 @@ import { ToastProvider, useNotify } from '../src/app/toasts';
 import { PersonAvatar } from '../src/features/users/PersonAvatar';
 import './stats.scss';
 import { StatisticsPage } from './Page';
+import { CoreJobs } from './CoreJobs';
 import { Concept } from './Concept';
 import { StatsStore } from './store';
 import logo from '../public/brand/htumkr-symbol.png';
@@ -43,7 +44,7 @@ function Navigation({ pathname, onNavigate }: { pathname: string; onNavigate: ()
   const notify = useNotify();
   const elsewhere = (event: MouseEvent) => {
     const link = (event.target as Element).closest('a');
-    if (!link || ['/statistics', '/entwurf'].includes(link.getAttribute('href') ?? '')) return;
+    if (!link || ['/statistics', '/entwurf', '/workshop/jobs'].includes(link.getAttribute('href') ?? '')) return;
     event.preventDefault(); event.stopPropagation(); notify({ kind: 'info', title: `${link.textContent} ist nicht Teil des Entwurfs` });
   };
   return (
@@ -155,7 +156,7 @@ function Shell() {
 const TABS = ['visitors', 'machines', 'jobs', 'money', 'material', 'explore', 'report'];
 const start = location.hash.slice(1);
 const router = createMemoryRouter(
-  [{ element: <Shell />, children: [{ path: '/entwurf', element: <Concept /> }, { path: '*', element: <StatisticsPage /> }] }],
+  [{ element: <Shell />, children: [{ path: '/entwurf', element: <Concept /> }, { path: '/workshop/jobs', element: <CoreJobs /> }, { path: '*', element: <StatisticsPage /> }] }],
   { initialEntries: [start === 'concept' ? '/entwurf' : `/statistics${TABS.includes(start) ? `?tab=${start}` : ''}`] },
 );
 
