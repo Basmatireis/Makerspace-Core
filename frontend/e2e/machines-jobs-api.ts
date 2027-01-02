@@ -23,6 +23,14 @@ import { welcomeTourSeen } from './guide-progress';
  * `world.requests`, requests the mock does not know answer 500 and are recorded in `world.unhandled`.
  */
 
+// A one-page PDF (pdf.js tolerates the missing xref).
+const priceListPdf = Buffer.from(
+  '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n' +
+    '3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R>>endobj\n' +
+    '4 0 obj<</Length 36>>stream\n0 0 0 rg 20 20 160 160 re f\nendstream\nendobj\n' +
+    'trailer<</Root 1 0 R/Size 5>>\n%%EOF\n',
+);
+
 export const id = (n: number) => `0192f6f8-743e-7c77-a349-cd07c3e8${String(n).padStart(4, '0')}`;
 export const ids = {
   typePrinter: id(10),
@@ -1223,6 +1231,7 @@ export async function installMachinesJobsApi(page: Page, world: World = createWo
     if (path === '/api/v1/machine-job-operators') return ok(route, { items: [operator] });
     if (path === '/api/v1/organizations') return ok(route, pageOf([organization]));
     if (path === '/api/v1/pricing-members') return ok(route, { roles: [], organizationKinds: [], organizations: [] });
+    if (path === '/api/v1/price-list.pdf') return route.fulfill({ contentType: 'application/pdf', body: priceListPdf });
     if (path === '/api/v1/pricing-groups') return ok(route, { items: [pricingGroup] });
 
     // Machines

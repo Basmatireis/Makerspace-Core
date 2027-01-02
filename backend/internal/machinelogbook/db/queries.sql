@@ -2631,3 +2631,20 @@ FROM printer_spool_assignments WHERE slot_id=sqlc.arg(slot_id);
 SELECT DISTINCT ON (material_id) material_id, unit_acquisition_cost, occurred_at FROM inventory_transactions
 WHERE material_id = ANY(sqlc.arg(material_ids)::text[]::uuid[]) AND kind = 'purchase' AND total_purchase_price > 0 AND deleted_at IS NULL
 ORDER BY material_id, occurred_at DESC, id DESC;
+
+-- name: ListPriceListArticles :many
+-- The articles of the price list: active, not deleted, of active types. With the names and sections of the website,
+-- which are the only ones in two languages.
+SELECT m.id, m.display_id, m.name, m.unit, m.count_label, m.color_name, m.color_hex, m.material_type_id, m.variant_id, m.variant,
+       t.name AS type_name, t.kind AS type_kind, p.name AS section_name, COALESCE(p.slug, '')::text AS section_slug,
+       tn.name AS type_public_name, vn.name AS variant_public_name, cn.name AS color_public_name, w.name AS public_name
+FROM materials m
+JOIN material_types t ON t.id = m.material_type_id
+LEFT JOIN website_material_types wt ON wt.material_type_id = t.id
+LEFT JOIN website_places p ON p.kind = 'material_group' AND p.slug = wt.group_slug
+LEFT JOIN website_material_type_names tn ON tn.material_type_id = t.id
+LEFT JOIN website_material_variant_names vn ON vn.variant_id = m.variant_id
+LEFT JOIN website_color_names cn ON cn.color = lower(btrim(m.color_name))
+LEFT JOIN website_materials w ON w.material_id = m.id
+WHERE m.active AND m.deleted_at IS NULL AND t.active
+ORDER BY p.position NULLS LAST, t.position, lower(t.name), t.id, lower(m.name), m.id;
