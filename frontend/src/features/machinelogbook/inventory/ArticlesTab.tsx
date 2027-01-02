@@ -27,6 +27,7 @@ import { useCan } from '../shared/useCan';
 import { articleUnitLabel } from '../units';
 import { ArticleSide, type ArticleTab } from './ArticleSide';
 import { colorsOf, Swatch } from './colour';
+import { byColour } from './colourOrder';
 import { Figure } from './Figure';
 import { ListAndSide } from './ListAndSide';
 import { MaterialArt } from './MaterialArt';
@@ -45,6 +46,7 @@ const SHOW_FILTER = {
 };
 const LARGE_UNITS: readonly MaterialUnit[] = ['kg', 'm', 'm2', 'l'];
 const DECIMALS = new Intl.NumberFormat('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const ORDER = byColour<Material>((article) => article.name);
 const WHOLE = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 });
 /** Every row of a unit has the same number of decimals, so that numbers and units line up. The panel is exact. */
 const amountOf = (article: Material) =>
@@ -234,7 +236,7 @@ function Articles({ articles, waiting, onReceive }: { articles: Material[]; wait
               .filter(Boolean)
               .join(' ')
           }
-          defaultSort={{ key: 'name', direction: 'ASC' }}
+          defaultSort={ORDER}
           pageSizes={[50, 100]}
           onRowClick={(row) => toggle(row.id)}
           groups={{
