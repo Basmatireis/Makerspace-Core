@@ -40,4 +40,6 @@ export interface SignagePlayerLiveMachine {
   observedAt: string | null;
   /** True when the last status is older than 3 minutes or missing; the state is then `unknown`. */
   stale: boolean;
+  /** Staff marked the machine as in maintenance or out of order. */
+  outOfService?: boolean;
 }

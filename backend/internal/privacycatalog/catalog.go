@@ -309,7 +309,7 @@ func declarations() []privacy.Definition {
 		},
 		{
 			ID: WorkingGroupTasks, Owner: WorkingGroups, Name: "Working group tickets, to-dos, notes, status and machine maintenance",
-			Description:    "Tickets people wrote for a group, who has the same problem, to-dos of the group, the comments on both, pinboard notes, who set the status of a machine or place, and who plans, carries out and records the maintenance of machines.",
+			Description:    "Tickets people wrote for a group, who has the same problem, to-dos of the group or the whole makerspace, the comments on both, pinboard notes, who set the status of a machine or place, and who plans, carries out and records the maintenance of machines.",
 			Contains:       "Authors, assignees, followers, subjects, descriptions, titles, comments, pinboard notes, status notes, who changed a status, maintenance tasks with their notes and who did them, and who read the hours of a machine",
 			ErasureOutcome: privacy.ErasureUnlinked,
 			Fields: []string{

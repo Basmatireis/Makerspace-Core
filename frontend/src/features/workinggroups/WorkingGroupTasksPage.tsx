@@ -15,7 +15,7 @@ import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPane
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
 import { PagePlaceholder } from '../../app/PagePlaceholder';
 import { PageShell } from '../../app/PageShell';
-import { EmptyState, ErrorState } from '../../app/PageState';
+import { ErrorState } from '../../app/PageState';
 import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
 import { mayChangeThings } from '../auth/permissions';
@@ -39,10 +39,13 @@ import { TaskPanel } from './TaskPanel';
 import { TaskSummary, type ScopeFilter } from './TaskSummary';
 import { TaskToolbar, type TaskView } from './TaskToolbar';
 import {
+  isMakerspaceTodo,
   isMineTask,
   isOpen,
+  MAKERSPACE,
   maintenanceTask,
   personName,
+  repeatLabel,
   statusOf,
   ticketTask,
   todoTask,
@@ -68,8 +71,8 @@ const ALL = 'all';
 const KIND_HEADING = { ticket: 'Ticket', todo: 'To-do', maintenance: 'Maintenance' };
 
 /**
- * Working groups → Tickets & to-dos: the combined list or board of tickets and to-dos of one group or of all, and in
- * the list also the maintenance of machines that is due soon.
+ * Working groups → Tickets & to-dos: the combined list or board of tickets and to-dos of one group, of the whole
+ * makerspace or of all, and in the list also the maintenance of machines that is due soon.
  */
 export function WorkingGroupTasksPage() {
   const currentUser = useCurrentUser();
@@ -101,14 +104,9 @@ export function WorkingGroupTasksPage() {
   const panelFits = useListPanelLayout();
 
   const today = todayOn();
-  const own = groups.filter((group) => group.isMember || group.isLead);
   const requested = params.get('group');
   const groupId =
-    requested === ALL
-      ? ALL
-      : groups.some((group) => group.id === requested)
-        ? (requested as string)
-        : (own[0]?.id ?? ALL);
+    requested === ALL || groups.some((group) => group.id === requested) ? (requested as string) : MAKERSPACE;
   const selectedGroup = groups.find((group) => group.id === groupId);
   const detail = selectedGroup ? details.get(selectedGroup.id) : undefined;
   const insideGroup = (id: string) =>
@@ -127,7 +125,10 @@ export function WorkingGroupTasksPage() {
     [ticketsQuery.data, todosQuery.data, plans, today, mayWrite],
   );
   const scoped = useMemo(
-    () => allTasks.filter((task) => groupId === ALL || task.groupId === groupId),
+    () =>
+      allTasks.filter((task) =>
+        groupId === MAKERSPACE ? isMakerspaceTodo(task) : groupId === ALL || task.groupId === groupId,
+      ),
     [allTasks, groupId],
   );
 
@@ -214,8 +215,26 @@ export function WorkingGroupTasksPage() {
     notify(
       apiErrorCode(error) === 'working_group_task_state'
         ? { kind: 'warning', title: TASK_CHANGED }
-        : { kind: 'error', title: 'Not moved', subtitle: 'Reload the page and try again.' },
+        : { kind: 'error', title: 'Not saved', subtitle: 'Reload the page and try again.' },
     );
+
+  const tickOff = (task: Task) => {
+    if (doneTodo.isPending) return;
+    doneTodo.mutate(task, {
+      onSuccess: () => {
+        notify({
+          kind: 'success',
+          title: 'Done',
+          subtitle: task.repeatEveryDays
+            ? `${task.title}. It comes back ${repeatLabel(task.repeatEveryDays).toLowerCase()}.`
+            : task.title,
+        });
+        // The pressed button is gone with the open row.
+        listRef.current?.focus();
+      },
+      onError: failed,
+    });
+  };
 
   const moveTask = (task: Task, target: BoardTarget) => {
     if (!task.inside) return;
@@ -254,16 +273,7 @@ export function WorkingGroupTasksPage() {
       </PageShell>
     );
   }
-  if (groups.length === 0) {
-    return (
-      <PageShell title="Tickets & to-dos">
-        <EmptyState title="No working groups yet" description="Create a group first." />
-      </PageShell>
-    );
-  }
-
-  const canWriteTodo = mayWrite && (selectedGroup ? insideGroup(selectedGroup.id) : insideGroups.length > 0);
-  const todoGroups = selectedGroup ? [selectedGroup] : insideGroups;
+  const canWriteTodo = mayWrite && (!selectedGroup || insideGroup(selectedGroup.id));
   const canEditColumns = Boolean(selectedGroup && (detail?.canEdit ?? false));
   const panel = selected?.plan ? (
     <PlanPanel
@@ -300,7 +310,11 @@ export function WorkingGroupTasksPage() {
       tabs={
         <PageSectionTabs
           label="Working groups"
-          sections={[{ id: ALL, label: 'All groups' }, ...groups.map((group) => ({ id: group.id, label: group.name }))]}
+          sections={[
+            { id: ALL, label: 'All groups' },
+            { id: MAKERSPACE, label: 'Makerspace' },
+            ...groups.map((group) => ({ id: group.id, label: group.name })),
+          ]}
           selected={groupId}
           onChange={(id) => {
             setSelectedKey(null);
@@ -330,7 +344,9 @@ export function WorkingGroupTasksPage() {
             filters={filters}
             onFilters={setFilters}
             canWriteTodo={canWriteTodo}
-            onWriteTicket={mayWrite ? () => open({ type: 'ticket' }) : undefined}
+            onWriteTicket={
+              mayWrite && groupId !== MAKERSPACE && groups.length > 0 ? () => open({ type: 'ticket' }) : undefined
+            }
             onNewTodo={() => open({ type: 'todo' })}
             onEditColumns={
               canEditColumns && selectedGroup ? () => open({ type: 'columns', groupId: selectedGroup.id }) : undefined
@@ -357,7 +373,14 @@ export function WorkingGroupTasksPage() {
               onMove={moveTask}
             />
           ) : (
-            <TaskList tasks={visible} today={today} groups={details} selectedKey={selectedKey} onSelect={select} />
+            <TaskList
+              tasks={visible}
+              today={today}
+              groups={details}
+              selectedKey={selectedKey}
+              onSelect={select}
+              onDone={mayWrite ? tickOff : undefined}
+            />
           )}
         </div>
       </ListWithPanel>
@@ -382,7 +405,7 @@ export function WorkingGroupTasksPage() {
         <WriteTicketDialog groups={groups} initialGroupId={selectedGroup?.id ?? ''} onClose={closeDialog} />
       )}
       {dialog?.type === 'todo' && (
-        <NewTodoDialog groups={todoGroups} initialGroupId={selectedGroup?.id ?? ''} onClose={closeDialog} />
+        <NewTodoDialog groups={insideGroups} initialScope={selectedGroup?.id ?? MAKERSPACE} onClose={closeDialog} />
       )}
       {dialog?.type === 'plan' && (
         <PlanDialog task={dialog.task} columnId={dialog.columnId} me={me} onClose={closeDialog} />

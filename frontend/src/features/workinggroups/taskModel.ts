@@ -32,7 +32,7 @@ export interface Task {
   commentCount: number;
   isMine: boolean;
   isFollowing: boolean;
-  /** Tickets: the caller is inside the group. To-dos are only ever listed to people inside. */
+  /** Tickets: the caller is inside the group. To-dos are only ever listed to people who may change them. */
   inside: boolean;
   version: number;
   createdAt: string;
@@ -119,6 +119,11 @@ export function maintenanceTask(plan: MaintenancePlan, today: string): Task {
   };
 }
 
+/** The tab and choice that stand for the whole makerspace, next to the ids of the groups. */
+export const MAKERSPACE = 'makerspace';
+/** A to-do of the whole makerspace has no group; a ticket without one belongs to a machine nobody looks after. */
+export const isMakerspaceTodo = (task: Pick<Task, 'kind' | 'groupId'>) => task.kind === 'todo' && !task.groupId;
+
 export const isOpen = (task: Task) => task.state === 'new' || task.state === 'open';
 
 // Dates are plain `YYYY-MM-DD` strings; "today" is the calendar day in the app time zone.
@@ -127,6 +132,16 @@ const dayMs = 86_400_000;
 export const daysBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to.slice(0, 10)}T00:00:00Z`) - Date.parse(`${from.slice(0, 10)}T00:00:00Z`)) / dayMs);
 export const addDays = addCalendarDays;
+
+/** Days before its date at which a repeating to-do comes back on the screens; the API decides the same way. */
+const REPEAT_LEAD_DAYS = 2;
+/** The day from which a to-do of the makerspace stands on the screens; null when it does so from the start. */
+export const shownFrom = (task: Pick<Task, 'dueOn' | 'repeatEveryDays'>) =>
+  task.repeatEveryDays && task.dueOn ? addDays(task.dueOn, -REPEAT_LEAD_DAYS) : null;
+export function isOnScreens(task: Pick<Task, 'dueOn' | 'repeatEveryDays'>, today: string) {
+  const from = shownFrom(task);
+  return from === null || daysBetween(today, from) <= 0;
+}
 
 export function bucketOf(task: Task, today: string): Bucket {
   if (!isOpen(task)) return 'done';

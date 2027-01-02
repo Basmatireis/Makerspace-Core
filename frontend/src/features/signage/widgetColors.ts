@@ -70,13 +70,13 @@ function slots(draft: Draft): { get: () => string | null | undefined; set: (draf
         });
       }
     }
-    if (widget.type === 'poster') {
+    if (widget.type === 'poster' || widget.type === 'workshop') {
       for (const key of ['primary', 'secondary', 'accent'] as const) {
         list.push({
           get: () => widget.colors[key],
           set: (d, color) =>
             updateBlock(d, block.id, (b) =>
-              b.widget.type === 'poster'
+              b.widget.type === 'poster' || b.widget.type === 'workshop'
                 ? { ...b, widget: { ...b.widget, colors: { ...b.widget.colors, [key]: color } } }
                 : b,
             ),

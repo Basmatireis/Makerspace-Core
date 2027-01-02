@@ -151,16 +151,18 @@ type CommentInput struct {
 	Internal bool
 }
 
-// Todo is a task of a group; it is only ever shown to people inside the group.
+// Todo is a task of a group, only ever shown to people inside it, or without a group one of the whole makerspace, which
+// everybody with working_groups.read sees and changes.
 type Todo struct {
-	ID              uuid.UUID
-	GroupID         uuid.UUID
+	ID uuid.UUID
+	// GroupID and ColumnID are nil for a to-do of the whole makerspace; GroupName is empty then.
+	GroupID         *uuid.UUID
 	GroupName       string
 	Title           string
 	Assignee        *Person
 	CreatedBy       *Person
-	DueOn           time.Time
-	ColumnID        uuid.UUID
+	DueOn           *time.Time
+	ColumnID        *uuid.UUID
 	RepeatEveryDays *int
 	// MachineID is the machine of the group the to-do is about; MachineName is empty without one.
 	MachineID    *uuid.UUID
@@ -185,12 +187,13 @@ type TodoDetail struct {
 	NextTodoID *uuid.UUID
 }
 
-// CreateTodoInput is a new to-do; without a column it goes to the group's first column.
+// CreateTodoInput is a new to-do; without a column it goes to the group's first column. Without a group it is for the
+// whole makerspace: it has no column and no machine, and needs DueOn only when it repeats.
 type CreateTodoInput struct {
-	GroupID          uuid.UUID
+	GroupID          *uuid.UUID
 	Title            string
 	AssigneePersonID *uuid.UUID
-	DueOn            time.Time
+	DueOn            *time.Time
 	ColumnID         *uuid.UUID
 	RepeatEveryDays  *int
 	// MachineID must be a machine of the group.
@@ -202,7 +205,8 @@ type UpdateTodoInput struct {
 	ExpectedVersion int64
 	Title           *string
 	Assignee        OptionalID
-	DueOn           *time.Time
+	// DueOn set to null removes the date, which only a to-do of the whole makerspace that does not repeat allows.
+	DueOn           OptionalDate
 	ColumnID        *uuid.UUID
 	RepeatEveryDays OptionalInt
 	// Machine set to null removes the machine.

@@ -974,8 +974,12 @@ test('renders the Staffing people table with to-dos, filters and a person panel'
   await below.click();
   await filterButton.click();
   const filters = page.getByRole('group', { name: 'Staffing filters' });
-  for (const name of ['To do', 'Room access', 'System role', 'Open days', 'Extra role', 'Training', 'Lab rules']) {
+  for (const name of ['Room access', 'System role', 'Open days', 'Training', 'Lab rules']) {
     await expect(filters.getByRole('group', { name, exact: true })).toBeVisible();
+  }
+  // The to-do lists above the table set their filter themselves.
+  for (const name of ['To do', 'Extra role']) {
+    await expect(filters.getByRole('group', { name, exact: true })).toHaveCount(0);
   }
   await filters.getByRole('checkbox', { name: '3D printing' }).check({ force: true });
   await expect(table.getByRole('row', { name: /Alan Turing/ })).toHaveCount(0);

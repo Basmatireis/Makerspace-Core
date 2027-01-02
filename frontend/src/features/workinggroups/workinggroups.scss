@@ -2463,3 +2463,20 @@ button.wg-offer.is-missing {
     min-inline-size: 2rem;
   }
 }
+
+.wg-lmaker {
+  position: relative;
+}
+.wg-lmaker__do.cds--btn {
+  position: absolute;
+  inset-block-start: calc(50% - 1rem);
+  inset-inline-end: 7.5rem;
+  inline-size: 7rem;
+  max-inline-size: 7rem;
+}
+@media (max-width: 65.98rem) {
+  .wg-lmaker__do.cds--btn {
+    inset-block: auto 0.75rem;
+    inset-inline-end: 1rem;
+  }
+}

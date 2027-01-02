@@ -6,6 +6,7 @@ import type {
   SignageWidget,
 } from '../../api/generated/models';
 import { defaultPoster, type PosterBrand, posterError } from './poster';
+import { defaultWorkshop, workshopError } from './workshop';
 import { isMediaWidget } from './render/style';
 
 // The widget and block model shared by the scene editor, the media page and previews: defaults, the references a scene
@@ -30,6 +31,7 @@ export const WIDGET_LABELS: Record<WidgetType, string> = {
   timelapse: 'Timelapses',
   announcement: 'Announcement',
   poster: 'Poster',
+  workshop: 'Workshop screen',
 };
 export const WIDGET_TYPES = Object.keys(WIDGET_LABELS) as WidgetType[];
 
@@ -109,7 +111,7 @@ export function defaultBlockStyle(type: WidgetType): SignageBlockStyle {
   };
 }
 
-/** The settings a new widget starts with; a poster takes the name and colours of `brand`. */
+/** The settings a new widget starts with; a poster or workshop screen takes the name and colours of `brand`. */
 export function defaultWidget(type: WidgetType, brand?: PosterBrand): SignageWidget {
   switch (type) {
     case 'empty':
@@ -188,6 +190,8 @@ export function defaultWidget(type: WidgetType, brand?: PosterBrand): SignageWid
       };
     case 'poster':
       return defaultPoster(brand);
+    case 'workshop':
+      return defaultWorkshop(brand);
   }
 }
 
@@ -225,6 +229,7 @@ export const visibleWidgets = (blocks: readonly Pick<SignageBlock, 'widget' | 'h
 export const usesCameraContent = (widget: SignageWidget): boolean =>
   widget.type === 'camera' ||
   widget.type === 'timelapse' ||
+  (widget.type === 'workshop' && widget.machines.length > 0) ||
   (widget.type === 'poster' && widget.scenes.some(({ kind }) => kind === 'live' || kind === 'timelapse'));
 
 /** Machines a scene's widgets point at, so previews can show them even without access to the machine list. */
@@ -233,6 +238,7 @@ export const sceneMachineIds = (blocks: readonly Pick<SignageBlock, 'widget'>[])
     blocks.flatMap(({ widget }) => {
       if (widget.type === 'camera')
         return [...(widget.machineId ? [widget.machineId] : []), ...(widget.machineIds ?? [])];
+      if (widget.type === 'workshop') return widget.machines.map(({ machineId }) => machineId);
       return widget.type === 'status' || widget.type === 'poster' ? widget.machineIds : [];
     }),
   ),
@@ -397,6 +403,8 @@ export function widgetError(widget: SignageWidget): string | null {
       return widget.fallbackText.length > 500 ? 'The fallback text is limited to 500 characters.' : null;
     case 'poster':
       return posterError(widget);
+    case 'workshop':
+      return workshopError(widget);
     default:
       return null;
   }

@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ListTodos lists the open and done to-dos of the groups the caller is inside, optionally of one group. For everybody
-// else the result is empty: to-dos are never shown outside the group.
+// ListTodos lists the open and done to-dos of the whole makerspace and of the groups the caller is inside, optionally
+// of one group only: to-dos of a group are never shown outside it.
 func (s *Service) ListTodos(ctx context.Context, p authorization.Principal, groupID *uuid.UUID) ([]Todo, error) {
 	if err := requireRead(p); err != nil {
 		return nil, err
@@ -37,7 +37,7 @@ func (s *Service) ListTodos(ctx context.Context, p authorization.Principal, grou
 	return items, nil
 }
 
-// GetTodo returns one to-do with its comments; for a caller outside the group it does not exist (404).
+// GetTodo returns one to-do with its comments; for a caller outside its group it does not exist (404).
 func (s *Service) GetTodo(ctx context.Context, p authorization.Principal, id uuid.UUID) (TodoDetail, error) {
 	if err := requireRead(p); err != nil {
 		return TodoDetail{}, err
@@ -45,7 +45,7 @@ func (s *Service) GetTodo(ctx context.Context, p authorization.Principal, id uui
 	return loadTodoDetail(ctx, workinggroupsdb.New(s.pool), p, id)
 }
 
-// CreateTodo adds a to-do to a group the caller is inside. Without a column it goes to the group's first column.
+// CreateTodo adds a to-do to a group the caller is inside, or without a group one for the whole makerspace.
 func (s *Service) CreateTodo(
 	ctx context.Context,
 	p authorization.Principal,
@@ -57,46 +57,49 @@ func (s *Service) CreateTodo(
 	}
 	err = database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := workinggroupsdb.New(tx)
-		if _, err := q.LockWorkingGroup(ctx, input.GroupID); err != nil {
-			return noRows(err)
-		}
-		if err := requireInside(ctx, q, p, input.GroupID); err != nil {
-			return err
+		if input.GroupID != nil {
+			if _, err := q.LockWorkingGroup(ctx, *input.GroupID); err != nil {
+				return noRows(err)
+			}
+			if err := requireInside(ctx, q, p, *input.GroupID); err != nil {
+				return err
+			}
 		}
 		title, err := validateText(input.Title, "title", MaxTodoTitleRunes, true)
 		if err != nil {
 			return err
 		}
-		if input.DueOn.IsZero() {
-			return apperror.InvalidField("dueOn")
-		}
 		if err := validateRepeat(input.RepeatEveryDays); err != nil {
+			return err
+		}
+		if err := validateTodoDue(input.GroupID, input.DueOn, input.RepeatEveryDays != nil); err != nil {
 			return err
 		}
 		if err := requireGroupMachine(ctx, q, input.GroupID, input.MachineID); err != nil {
 			return err
 		}
 		if input.AssigneePersonID != nil {
-			if err := requireAssignee(ctx, q, input.GroupID, *input.AssigneePersonID); err != nil {
+			if err := requireTodoAssignee(ctx, q, p, input.GroupID, *input.AssigneePersonID); err != nil {
 				return err
 			}
 		}
-		var column uuid.UUID
-		if input.ColumnID != nil {
-			if err := requireColumn(ctx, q, input.GroupID, *input.ColumnID); err != nil {
+		column := input.ColumnID
+		if column != nil {
+			if err := requireTodoColumn(ctx, q, input.GroupID, *column); err != nil {
 				return err
 			}
-			column = *input.ColumnID
-		} else {
-			if column, err = firstColumn(ctx, q, input.GroupID); err != nil {
+		} else if input.GroupID != nil {
+			first, err := firstColumn(ctx, q, *input.GroupID)
+			if err != nil {
 				return err
 			}
+			column = &first
 		}
 		id := ids.New()
 		creator := p.PersonID
 		if err := q.CreateWorkingGroupTodo(ctx, workinggroupsdb.CreateWorkingGroupTodoParams{
 			ID: id, GroupID: input.GroupID, Title: title, AssigneePersonID: input.AssigneePersonID,
-			DueOn: dateParam(&input.DueOn), ColumnID: column, RepeatEveryDays: intPtr32(input.RepeatEveryDays),
+			DueOn: dateParam(input.DueOn), ColumnID: column, RepeatEveryDays: intPtr32(input.RepeatEveryDays),
 			CreatedByPersonID: &creator, MachineID: input.MachineID,
 		}); err != nil {
 			return err
@@ -138,28 +141,29 @@ func (s *Service) UpdateTodo(
 			}
 		}
 		if input.Assignee.Set && !sameID(input.Assignee.Value, assignee) {
+			// Nobody takes a to-do of the whole makerspace away from somebody else, except leads and management.
+			if core.GroupID == nil && assignee != nil && *assignee != p.PersonID {
+				if err := requireManageOrLeadOfAny(ctx, q, p); err != nil {
+					return err
+				}
+			}
 			if input.Assignee.Value != nil {
-				if err := requireAssignee(ctx, q, core.GroupID, *input.Assignee.Value); err != nil {
+				if err := requireTodoAssignee(ctx, q, p, core.GroupID, *input.Assignee.Value); err != nil {
 					return err
 				}
 			}
 			assignee = input.Assignee.Value
 			changed = append(changed, "assigneePersonId")
 		}
-		if input.DueOn != nil {
-			if input.DueOn.IsZero() {
-				return apperror.InvalidField("dueOn")
-			}
-			if !sameDate(input.DueOn, due) {
-				due = input.DueOn
-				changed = append(changed, "dueOn")
-			}
+		if input.DueOn.Set && !sameDate(input.DueOn.Value, due) {
+			due = input.DueOn.Value
+			changed = append(changed, "dueOn")
 		}
-		if input.ColumnID != nil && *input.ColumnID != column {
-			if err := requireColumn(ctx, q, core.GroupID, *input.ColumnID); err != nil {
+		if input.ColumnID != nil && !sameID(input.ColumnID, column) {
+			if err := requireTodoColumn(ctx, q, core.GroupID, *input.ColumnID); err != nil {
 				return err
 			}
-			column = *input.ColumnID
+			column = input.ColumnID
 			changed = append(changed, "columnId")
 		}
 		if input.RepeatEveryDays.Set {
@@ -187,6 +191,9 @@ func (s *Service) UpdateTodo(
 		if len(changed) == 0 {
 			return nil
 		}
+		if err := validateTodoDue(core.GroupID, due, repeat != nil); err != nil {
+			return err
+		}
 		if _, err := q.UpdateWorkingGroupTodo(ctx, workinggroupsdb.UpdateWorkingGroupTodoParams{
 			ID: id, Title: title, AssigneePersonID: assignee, DueOn: dateParam(due), ColumnID: column, RepeatEveryDays: repeat,
 			MachineID: machine,
@@ -197,8 +204,8 @@ func (s *Service) UpdateTodo(
 	})
 }
 
-// MarkTodoDone marks a to-do as done. A repeating to-do creates the next open one with the same title, assignee,
-// column, machine and interval in the same transaction, due after the interval from today.
+// MarkTodoDone marks a to-do as done. A repeating to-do creates the next open one with the same title, assignee (only
+// in a group), column, machine and interval in the same transaction, due after the interval from today.
 func (s *Service) MarkTodoDone(
 	ctx context.Context,
 	p authorization.Principal,
@@ -226,10 +233,12 @@ func (s *Service) MarkTodoDone(
 			successor = exists
 		}
 		if repeats && !successor {
-			assignee := core.AssigneePersonID
-			if assignee != nil {
+			// Whoever took a to-do of the whole makerspace took it once; the next one is open to everybody again.
+			var assignee *uuid.UUID
+			if core.GroupID != nil && core.AssigneePersonID != nil {
+				assignee = core.AssigneePersonID
 				member, err := q.IsWorkingGroupMember(ctx, workinggroupsdb.IsWorkingGroupMemberParams{
-					GroupID: core.GroupID, PersonID: *assignee,
+					GroupID: *core.GroupID, PersonID: *assignee,
 				})
 				if err != nil {
 					return err
@@ -313,7 +322,7 @@ func (s *Service) DeleteTodoComment(
 	})
 }
 
-// AddTodoComment adds a comment to a to-do; to-do comments are only ever seen inside the group.
+// AddTodoComment adds a comment to a to-do; only those who see the to-do see its comments.
 func (s *Service) AddTodoComment(
 	ctx context.Context,
 	p authorization.Principal,
@@ -336,9 +345,9 @@ func (s *Service) AddTodoComment(
 	})
 }
 
-// changeTodo runs one change of a to-do: read permission, to-do lookup, the group lock, the to-do read again under
-// the lock, the inside check (a caller outside the group gets 404, as if the to-do did not exist), the change with
-// its audit event and the reloaded to-do.
+// changeTodo runs one change of a to-do: read permission, to-do lookup, the lock of its group or, without one, of all
+// to-dos of the whole makerspace, the inside check (a caller outside the group gets 404, as if the to-do did not exist), the to-do read
+// again under the lock, the change with its audit event and the reloaded to-do.
 func (s *Service) changeTodo(
 	ctx context.Context,
 	p authorization.Principal,
@@ -354,15 +363,21 @@ func (s *Service) changeTodo(
 		if err != nil {
 			return noRows(err)
 		}
-		if _, err := q.LockWorkingGroup(ctx, core.GroupID); err != nil {
-			return noRows(err)
-		}
-		inside, err := isInside(ctx, q, p, core.GroupID)
-		if err != nil {
-			return err
-		}
-		if !inside {
-			return apperror.NotFound
+		if core.GroupID == nil {
+			if err := q.LockMakerspaceTodos(ctx); err != nil {
+				return err
+			}
+		} else {
+			if _, err := q.LockWorkingGroup(ctx, *core.GroupID); err != nil {
+				return noRows(err)
+			}
+			inside, err := isInside(ctx, q, p, *core.GroupID)
+			if err != nil {
+				return err
+			}
+			if !inside {
+				return apperror.NotFound
+			}
 		}
 		core, err = q.GetWorkingGroupTodoCore(ctx, id)
 		if err != nil {
@@ -405,7 +420,6 @@ func loadTodoDetail(ctx context.Context, q *workinggroupsdb.Queries, p authoriza
 }
 
 func todoFromRow(row workinggroupsdb.ListWorkingGroupTodosRow) Todo {
-	due := dateValue(row.DueOn)
 	var repeat *int
 	if row.RepeatEveryDays != nil {
 		value := int(*row.RepeatEveryDays)
@@ -415,25 +429,65 @@ func todoFromRow(row workinggroupsdb.ListWorkingGroupTodosRow) Todo {
 		ID: row.ID, GroupID: row.GroupID, GroupName: row.GroupName, Title: row.Title,
 		MachineID: row.MachineID, MachineName: row.MachineName,
 		Assignee: personRef(row.AssigneePersonID, row.AssigneeName), CreatedBy: personRef(row.CreatedByPersonID, row.CreatorName),
-		DueOn: *due, ColumnID: row.ColumnID, RepeatEveryDays: repeat, Done: row.DoneAt.Valid, DoneAt: timeValue(row.DoneAt),
+		DueOn: dateValue(row.DueOn), ColumnID: row.ColumnID, RepeatEveryDays: repeat, Done: row.DoneAt.Valid, DoneAt: timeValue(row.DoneAt),
 		IsMine: row.IsMine, CommentCount: row.CommentCount, Version: row.Version, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 		Link: taskLink(row.LinkKind, row.LinkID, row.LinkTitle, row.LinkStatus),
 	}
 }
 
 // requireGroupMachine checks that a to-do's machine, if any, belongs to the group.
-func requireGroupMachine(ctx context.Context, q *workinggroupsdb.Queries, groupID uuid.UUID, machineID *uuid.UUID) error {
+func requireGroupMachine(ctx context.Context, q *workinggroupsdb.Queries, groupID, machineID *uuid.UUID) error {
 	if machineID == nil {
 		return nil
 	}
+	if groupID == nil {
+		return machineNotInGroup(*machineID)
+	}
 	belongs, err := q.MachineBelongsToWorkingGroup(ctx, workinggroupsdb.MachineBelongsToWorkingGroupParams{
-		GroupID: groupID, MachineID: *machineID,
+		GroupID: *groupID, MachineID: *machineID,
 	})
 	if err != nil {
 		return err
 	}
 	if !belongs {
 		return machineNotInGroup(*machineID)
+	}
+	return nil
+}
+
+// requireTodoColumn checks that the column belongs to the to-do's group; without a group there are no columns.
+func requireTodoColumn(ctx context.Context, q *workinggroupsdb.Queries, groupID *uuid.UUID, columnID uuid.UUID) error {
+	if groupID == nil {
+		return apperror.InvalidField("columnId")
+	}
+	return requireColumn(ctx, q, *groupID, columnID)
+}
+
+// requireTodoAssignee allows a member of the group. Everybody may take a to-do of the whole makerspace; giving it to
+// somebody else is for those who may look up people: management and the leads of groups.
+func requireTodoAssignee(
+	ctx context.Context,
+	q *workinggroupsdb.Queries,
+	p authorization.Principal,
+	groupID *uuid.UUID,
+	personID uuid.UUID,
+) error {
+	if groupID != nil {
+		return requireAssignee(ctx, q, *groupID, personID)
+	}
+	if personID == p.PersonID {
+		return nil
+	}
+	if err := requireManageOrLeadOfAny(ctx, q, p); err != nil {
+		return err
+	}
+	return requirePerson(ctx, q, personID)
+}
+
+// validateTodoDue requires a date for the to-do of a group and for one that repeats.
+func validateTodoDue(groupID *uuid.UUID, due *time.Time, repeats bool) error {
+	if (due == nil && (groupID != nil || repeats)) || (due != nil && due.IsZero()) {
+		return apperror.InvalidField("dueOn")
 	}
 	return nil
 }
@@ -467,6 +521,41 @@ func intPtr32(value *int) *int32 {
 	}
 	result := int32(*value)
 	return &result
+}
+
+const (
+	// repeatingTodoLeadDays is how long before its date a repeating to-do comes back on the screens.
+	repeatingTodoLeadDays = 2
+	maxScreenTodos        = 50
+)
+
+// ScreenTodo is a to-do of the whole makerspace as a screen shows it: without any name.
+type ScreenTodo struct {
+	ID     uuid.UUID
+	Title  string
+	DueOn  *time.Time
+	DoneAt *time.Time
+	Taken  bool
+}
+
+// ScreenTodos lists what the screens in the makerspace show: the open to-dos without a group, soonest first, a repeating
+// one from two days before its date, and those ticked off since doneSince. The display is authorized by the caller.
+func (s *Service) ScreenTodos(ctx context.Context, now, doneSince time.Time) ([]ScreenTodo, error) {
+	local := now.In(s.location)
+	until := time.Date(local.Year(), local.Month(), local.Day()+repeatingTodoLeadDays, 0, 0, 0, 0, time.UTC)
+	rows, err := workinggroupsdb.New(s.pool).ListMakerspaceTodosForSignage(ctx, workinggroupsdb.ListMakerspaceTodosForSignageParams{
+		RepeatingDueUntil: dateParam(&until), DoneSince: doneSince, RowLimit: maxScreenTodos,
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]ScreenTodo, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, ScreenTodo{
+			ID: row.ID, Title: row.Title, DueOn: dateValue(row.DueOn), DoneAt: timeValue(row.DoneAt), Taken: row.Taken,
+		})
+	}
+	return items, nil
 }
 
 func sameInt(a, b *int) bool {

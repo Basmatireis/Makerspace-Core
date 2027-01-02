@@ -26,6 +26,12 @@ describe('announcements over the scene', () => {
     expect(shown(sceneWith({ whenMany: 'newest' }), items)).toEqual(['card']);
   });
 
+  it('stand in the notice area of a workshop screen, except those over the full screen', () => {
+    const items = [item('banner'), item('card', { showAs: 'card' }), item('a', { showAs: 'full' })];
+    expect(shown(sceneWith({ type: 'workshop' }), items)).toEqual(['a']);
+    expect(shown(sceneWith({ type: 'workshop' }, true), items)).toEqual(['banner', 'card', 'a']);
+  });
+
   it('cover the full screen even when the scene has a place, one after the other', () => {
     const items = [item('a', { showAs: 'full' }), item('b', { showAs: 'full' }), item('banner')];
     expect(shown(sceneWith({}), items)).toEqual(['a']);

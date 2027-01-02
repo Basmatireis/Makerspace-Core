@@ -146,7 +146,7 @@ func (s *Service) SetTodoLink(
 	requestID *uuid.UUID,
 ) (TodoDetail, error) {
 	return s.changeTodo(ctx, p, id, func(q *workinggroupsdb.Queries, tx pgx.Tx, core workinggroupsdb.GetWorkingGroupTodoCoreRow) error {
-		if err := checkLinkTarget(ctx, q, p, &core.GroupID, input); err != nil {
+		if err := checkLinkTarget(ctx, q, p, core.GroupID, input); err != nil {
 			return err
 		}
 		if input.ExpectedVersion < 1 {
