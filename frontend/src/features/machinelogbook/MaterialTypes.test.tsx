@@ -154,7 +154,7 @@ describe('Types and categories', () => {
     expect(within(table).getByText('Plywood')).toBeInTheDocument();
   });
 
-  it('narrows the types with the Process filter', async () => {
+  it('narrows the types by their status and offers no Process filter', async () => {
     auth.permissions = [PermissionId.inventoryread, PermissionId.machinesread];
     serveTypes();
     const user = userEvent.setup();
@@ -163,11 +163,11 @@ describe('Types and categories', () => {
     await within(table).findByText('PLA');
     await within(table).findAllByText('Laser');
     await user.click(screen.getByLabelText('Filters', { selector: 'button' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Laser' }));
+    expect(screen.queryByRole('checkbox', { name: 'Laser' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Inactive' }));
     await user.click(screen.getByRole('button', { name: 'Apply filters' }));
-    expect(await screen.findByText('Plywood')).toBeInTheDocument();
-    expect(screen.queryByText('PLA')).not.toBeInTheDocument();
-    expect(screen.queryByText('Fasteners')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('PLA')).not.toBeInTheDocument());
+    expect(screen.getByRole('group', { name: 'Applied filters' })).toHaveTextContent('Inactive');
   });
 
   it('creates a filament type in grams without asking for processes', async () => {

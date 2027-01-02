@@ -1,5 +1,6 @@
 import { Button, IconButton, Search } from '@carbon/react';
 import { Add, Column, Edit, List } from '@carbon/icons-react';
+import { FilterTags } from '../../app/components/FilterTags';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 
 export type TaskView = 'list' | 'board';
@@ -25,6 +26,7 @@ interface Props {
 export function TaskToolbar(props: Props) {
   return (
     <div className="wg-toolbar">
+      <FilterTags categories={props.filterCategories} values={props.filters} onChange={props.onFilters} />
       <div className="wg-toolbar__search">
         <Search
           id="wg-task-search"

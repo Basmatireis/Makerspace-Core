@@ -44,7 +44,7 @@ function Categories({ types, articles }: { types: MaterialType[]; articles: Mate
   const [selected, select] = useSelectedRow();
   const processes = useQuery({ ...processesQuery(), enabled: can('machines.read') });
   const processNames = new Map((processes.data?.items ?? []).map((item) => [item.id, item.name]));
-  // Without permission to read processes the column and filter stay out; the links themselves are unaffected.
+  // Without permission to read processes the column stays out; the links themselves are unaffected.
   const processLabels = (row: MaterialType) =>
     row.processIds.map((id) => processNames.get(id)).filter((name): name is string => Boolean(name));
   const website = useWebsiteMaterial();
@@ -54,7 +54,7 @@ function Categories({ types, articles }: { types: MaterialType[]; articles: Mate
     return name && (name.en ?? name.de);
   };
   const url = useUrlState('');
-  const [processIds, statusIds, show] = ['process', 'status', 'show'].map(url.list);
+  const [statusIds, show] = ['status', 'show'].map(url.list);
 
   const articlesOf = (row: MaterialType) =>
     articles.filter((article) => article.active && article.materialTypeId === row.id);
@@ -66,7 +66,6 @@ function Categories({ types, articles }: { types: MaterialType[]; articles: Mate
   const isLoss = (row: MaterialType) => prices.sharing(articlesOf(row), typeLevel(row)).some(prices.isLoss);
   const rows = types.filter(
     (row) =>
-      (processIds.length === 0 || processIds.some((id) => (row.processIds as string[]).includes(id))) &&
       (statusIds.length === 0 || statusIds.includes(row.active ? 'active' : 'inactive')) &&
       (show.length === 0 ||
         (show.includes('none') && isMissing(row)) ||
@@ -220,15 +219,6 @@ function Categories({ types, articles }: { types: MaterialType[]; articles: Mate
                 { id: 'loss', label: BELOW_COST },
               ],
             },
-            ...(processes.data
-              ? [
-                  {
-                    key: 'process',
-                    label: 'Process',
-                    options: processes.data.items.map(({ id, name }) => ({ id, label: name })),
-                  },
-                ]
-              : []),
             {
               key: 'status',
               label: 'Status',

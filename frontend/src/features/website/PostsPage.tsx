@@ -22,6 +22,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { WebsitePost } from '../../api/generated/models';
 import { formatDateTime } from '../../app/dateTime';
 import { useNow } from '../../app/useNow';
+import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
+import { FilterTags } from '../../app/components/FilterTags';
 import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
 import { DeletePostDialog } from './DeletePostDialog';
@@ -30,18 +32,27 @@ import { QueryBoundary, StatusTag, Swatch } from './parts';
 import { websitePaths } from './paths';
 import { colorsQuery, postsQuery } from './queries';
 
+const CATEGORIES: FilterCategory[] = [
+  { key: 'status', label: 'Status', options: ['Draft', 'Planned', 'Online'].map((label) => ({ id: label, label })) },
+];
+
 /** `/website/posts`: everything of the website that is written here. */
 export function PostsPage() {
   const navigate = useNavigate();
   const { canManage, canPublish } = useWebsiteRights();
   const now = useNow(30_000);
   const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<FilterValues>({});
   const [deleting, setDeleting] = useState<WebsitePost | null>(null);
   const posts = useQuery(postsQuery());
   const colors = useQuery(colorsQuery()).data?.items;
   const items = posts.data?.items ?? [];
   const needle = search.trim().toLowerCase();
-  const rows = items.filter(({ title }) => `${title.de} ${title.en ?? ''}`.toLowerCase().includes(needle));
+  const rows = items.filter(
+    (post) =>
+      `${post.title.de} ${post.title.en ?? ''}`.toLowerCase().includes(needle) &&
+      (!filter.status?.length || filter.status.includes(postStatus(post, now).label)),
+  );
   const newButton = canManage ? (
     <Button as={Link} to={websitePaths.newPost} renderIcon={Add}>
       New article
@@ -60,12 +71,21 @@ export function PostsPage() {
         ) : (
           <TableContainer className="list-table">
             <TableToolbar aria-label="Articles">
+              <FilterTags categories={CATEGORIES} values={filter} onChange={setFilter} />
               <TableToolbarContent>
                 <TableToolbarSearch
                   persistent
                   labelText="Search articles"
                   placeholder="Search"
                   onChange={(event) => setSearch(event ? event.target.value : '')}
+                />
+                <BatchFilter
+                  id="articles"
+                  label="Articles"
+                  categories={CATEGORIES}
+                  applied={filter}
+                  onApply={setFilter}
+                  onReset={() => setFilter({})}
                 />
                 {newButton}
               </TableToolbarContent>
@@ -125,7 +145,7 @@ export function PostsPage() {
                 })}
                 {rows.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={canManage ? 5 : 4}>No article matches your search.</TableCell>
+                    <TableCell colSpan={canManage ? 5 : 4}>No article matches the search and filters.</TableCell>
                   </TableRow>
                 )}
               </TableBody>
