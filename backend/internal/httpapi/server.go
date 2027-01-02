@@ -288,6 +288,7 @@ func NewServer(pool *pgxpool.Pool, cfg config.Config, relay *camerarelay.Hub, lo
 		WithWiRefMailer(invoicingService).WithCashRegister(ordersService).WithNotifications(notificationEmitter).
 		WithPDFTemplates(pdfTemplatesService)
 	ordersService.WithBudget(workingGroupsService)
+	signageService.WithTodos(screenTodos{workingGroups: workingGroupsService})
 	return &Server{
 		logger:             logger,
 		cameraRelay:        relay,

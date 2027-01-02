@@ -11537,7 +11537,7 @@ paths:
       tags: [Working groups]
       operationId: listWorkingGroupTodos
       summary: List to-dos
-      description: Requires `working_groups.read`. Returns the to-dos of the groups the caller is inside (a member or `working_groups.manage`), optionally of one group. Everybody else gets an empty list.
+      description: Requires `working_groups.read`. Returns the to-dos of the whole makerspace, which have no group, and those of the groups the caller is inside (a member or `working_groups.manage`); with `groupId` only those of that group.
       security: [{sessionCookie: []}]
       parameters:
         - {name: groupId, in: query, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -11550,7 +11550,7 @@ paths:
       tags: [Working groups]
       operationId: createWorkingGroupTodo
       summary: Add a to-do
-      description: "Requires being inside the group. Without a column the to-do goes to the group's first column. A machine must belong to the group (422 `machine_not_in_working_group`). Maintenance that comes back is a plan of `/machine-maintenance` instead."
+      description: "Requires being inside the group. Without a group the to-do is for the whole makerspace: everybody with `working_groups.read` may add, change, tick off and delete it, it has no column, machine or link, needs a date only when it repeats, and stands on the workshop screens. Everybody may take it; giving it to somebody else requires `working_groups.manage` or leading a group. Without a column the to-do of a group goes to its first column. A machine must belong to the group (422 `machine_not_in_working_group`). Maintenance that comes back is a plan of `/machine-maintenance` instead."
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/CreateWorkingGroupTodoRequest"}}}}
       responses:
@@ -11568,7 +11568,7 @@ paths:
       tags: [Working groups]
       operationId: getWorkingGroupTodo
       summary: Get a to-do
-      description: Requires being inside the group; for everybody else the to-do does not exist (404).
+      description: Requires being inside the group of the to-do, if it has one; for everybody else the to-do does not exist (404).
       security: [{sessionCookie: []}]
       responses:
         "200": {description: To-do., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroupTodoDetail"}}}}
@@ -11580,7 +11580,7 @@ paths:
       tags: [Working groups]
       operationId: updateWorkingGroupTodo
       summary: Change a to-do
-      description: Requires being inside the group (404 otherwise). Optimistic locking (409 `stale_write`).
+      description: Requires being inside the group of the to-do, if it has one (404 otherwise). Optimistic locking (409 `stale_write`).
       security: [{sessionCookie: [], csrfHeader: []}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateWorkingGroupTodoRequest"}}}}
       responses:
@@ -26221,16 +26221,16 @@ components:
     WorkingGroupTodo:
       type: object
       additionalProperties: false
-      required: [id, groupId, groupName, title, dueOn, columnId, done, isMine, commentCount, version, createdAt, updatedAt]
+      required: [id, title, done, isMine, commentCount, version, createdAt, updatedAt]
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
-        groupId: {$ref: "#/components/schemas/UUIDv7"}
-        groupName: {type: string}
+        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: Absent for a to-do of the whole makerspace.}
+        groupName: {type: string, description: Absent without a group.}
         title: {type: string}
         assignee: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], description: Absent when nobody is assigned or the person was deleted.}
         createdBy: {allOf: [{$ref: "#/components/schemas/WorkingGroupPerson"}], description: Absent when the person was deleted.}
-        dueOn: {type: string, format: date}
-        columnId: {$ref: "#/components/schemas/UUIDv7"}
+        dueOn: {type: string, format: date, description: Only a to-do of the whole makerspace may have none.}
+        columnId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: Absent without a group.}
         repeatEveryDays: {type: integer, format: int32, minimum: 1, maximum: 730}
         machineId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: "The machine of the group the to-do is about; absent without one or after the machine was deleted."}
         machineName: {type: string, description: Absent without a machine.}
@@ -26310,12 +26310,12 @@ components:
     CreateWorkingGroupTodoRequest:
       type: object
       additionalProperties: false
-      required: [groupId, title, dueOn]
+      required: [title]
       properties:
-        groupId: {$ref: "#/components/schemas/UUIDv7"}
+        groupId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: Left out for a to-do of the whole makerspace.}
         title: {type: string, minLength: 1, maxLength: 160}
         assigneePersonId: {$ref: "#/components/schemas/UUIDv7"}
-        dueOn: {type: string, format: date}
+        dueOn: {type: string, format: date, description: Required in a group and when the to-do repeats.}
         columnId: {$ref: "#/components/schemas/UUIDv7"}
         repeatEveryDays: {type: integer, format: int32, minimum: 1, maximum: 730}
         machineId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], description: A machine of the group.}
@@ -26327,8 +26327,8 @@ components:
       properties:
         expectedVersion: {$ref: "#/components/schemas/Version"}
         title: {type: string, minLength: 1, maxLength: 160}
-        assigneePersonId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "`null` clears the assignee."}
-        dueOn: {type: string, format: date}
+        assigneePersonId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "`null` clears the assignee. In a to-do of the whole makerspace, changing somebody else's assignment needs `working_groups.manage` or the lead of a group."}
+        dueOn: {type: string, format: date, nullable: true, description: "`null` removes the date, only without a group and without a repetition."}
         columnId: {$ref: "#/components/schemas/UUIDv7"}
         repeatEveryDays: {type: integer, format: int32, minimum: 1, maximum: 730, nullable: true, description: "`null` stops the repetition."}
         machineId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: "`null` removes the machine."}
@@ -33303,6 +33303,27 @@ components:
         timelapseCount: {type: integer, minimum: 1, maximum: 20, description: Number of newest clips the timelapse scene alternates.}
         timelapseMaxAgeDays: {type: integer, minimum: 0, maximum: 365, description: "Only runs that ended within this many days; 0 means any age."}
         qrUrl: {type: string, maxLength: 500, description: "An https:// address for the QR code; empty shows none."}
+    SignageWorkshopMachine:
+      type: object
+      additionalProperties: false
+      required: [machineId, drawing]
+      properties:
+        machineId: {$ref: "#/components/schemas/UUIDv7"}
+        drawing: {type: string, enum: [x1c, h2d, printer], x-enum-varnames: [SignageWorkshopMachineDrawingX1c, SignageWorkshopMachineDrawingH2d, SignageWorkshopMachineDrawingPrinter], description: "The line drawing shown while there is no camera picture; `printer` is a printer in general."}
+    SignageWorkshopWidget:
+      type: object
+      additionalProperties: false
+      required: [type, name, logoMediaId, colors, appearance, darkFrom, darkUntil, machines]
+      description: A whole screen in English over two monitors (32:9) for the people working in the makerspace. Clock, printers, notices and the next open day on the left monitor, the to-dos of the whole makerspace and the calendar on the right one.
+      properties:
+        type: {type: string, enum: [workshop], x-enum-varnames: [SignageWorkshopWidgetTypeWorkshop]}
+        name: {type: string, minLength: 1, maxLength: 40, description: Name of the makerspace in the column.}
+        logoMediaId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true, description: Logo at the bottom of the column (light on a coloured ground); null shows none.}
+        colors: {$ref: "#/components/schemas/SignagePosterColors"}
+        appearance: {type: string, enum: [light, dark, schedule], x-enum-varnames: [SignageWorkshopWidgetAppearanceLight, SignageWorkshopWidgetAppearanceDark, SignageWorkshopWidgetAppearanceSchedule], description: "`schedule` is dark from `darkFrom` until `darkUntil`."}
+        darkFrom: {type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"}
+        darkUntil: {type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", description: May be earlier than `darkFrom`; the dark hours then span midnight.}
+        machines: {type: array, maxItems: 3, items: {$ref: "#/components/schemas/SignageWorkshopMachine"}, description: "Distinct printers from left to right. One that prints shows its camera, if it has one."}
     SignageWidget:
       description: The content of a block. Fields are decoded strictly; unknown fields are rejected.
       oneOf:
@@ -33322,6 +33343,7 @@ components:
         - $ref: "#/components/schemas/SignageCalendarWidget"
         - $ref: "#/components/schemas/SignageTimelapseWidget"
         - $ref: "#/components/schemas/SignagePosterWidget"
+        - $ref: "#/components/schemas/SignageWorkshopWidget"
       discriminator:
         propertyName: type
         mapping:
@@ -33341,6 +33363,7 @@ components:
           calendar: "#/components/schemas/SignageCalendarWidget"
           timelapse: "#/components/schemas/SignageTimelapseWidget"
           poster: "#/components/schemas/SignagePosterWidget"
+          workshop: "#/components/schemas/SignageWorkshopWidget"
     SignageSceneFontFamily:
       type: string
       enum: [sans, serif, mono, custom]
@@ -33920,6 +33943,7 @@ components:
         remainingMinutes: {type: integer, minimum: 0, nullable: true}
         observedAt: {type: string, format: date-time, nullable: true}
         stale: {type: boolean, description: True when the last status is older than 3 minutes or missing; the state is then `unknown`.}
+        outOfService: {type: boolean, description: Staff marked the machine as in maintenance or out of order.}
     SignagePlayerLiveAnnouncement:
       type: object
       additionalProperties: false
@@ -34026,6 +34050,17 @@ components:
         sha256: {type: string, pattern: "^[0-9a-f]{64}$"}
         sizeBytes: {type: integer, format: int64, minimum: 1}
         url: {type: string, maxLength: 200, description: "Relative URL of the video (`/api/v1/signage/player/timelapses/{runId}/{sha256}`)."}
+    SignagePlayerTodo:
+      type: object
+      additionalProperties: false
+      required: [id, title, taken]
+      description: A to-do of the whole makerspace. Never names a person.
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        title: {type: string, maxLength: 160}
+        dueOn: {type: string, format: date}
+        taken: {type: boolean, description: Somebody takes care of it.}
+        doneAt: {type: string, format: date-time, description: "Set for a to-do that was just ticked off; it leaves the list within half a minute."}
     SignagePlayerLive:
       type: object
       additionalProperties: false
@@ -34045,7 +34080,7 @@ components:
         calendar:
           allOf: [{$ref: "#/components/schemas/SignagePlayerCalendar"}]
           nullable: true
-          description: Present only while the display's publication contains a calendar widget; holds only the categories a published calendar widget shows.
+          description: Present only while the display's publication contains a calendar widget, a poster with a calendar scene or a workshop screen; holds only the categories a published calendar widget shows.
         streams: {type: array, maxItems: 20, description: "Camera streams the device may watch right now: machines used by a camera widget of the published scene whose assignment has camera streaming on, respecting the display's `allowCameraOutside` setting.", items: {$ref: "#/components/schemas/SignagePlayerStream"}}
         timelapses:
           type: array
@@ -34056,6 +34091,13 @@ components:
             Present only while the display's publication contains a timelapse widget: the union of the clips the published timelapse widgets
             need, newest first, at most 50. Only finished recorded runs with a stored timelapse that are not hidden from signage.
             Empty for a display that is visible from outside without `allowCameraOutside`.
+        todos:
+          type: array
+          maxItems: 50
+          items: {$ref: "#/components/schemas/SignagePlayerTodo"}
+          description: >-
+            Present only while the display's publication contains a workshop screen: the open to-dos of the whole makerspace, soonest first,
+            a repeating one from two days before its date. To-dos of working groups never appear.
     SignageCalendar:
       type: object
       additionalProperties: false

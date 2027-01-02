@@ -34,8 +34,9 @@ import type { SignageStatusWidget } from './signageStatusWidget';
 import type { SignageTextWidget } from './signageTextWidget';
 import type { SignageTimelapseWidget } from './signageTimelapseWidget';
 import type { SignageVideoWidget } from './signageVideoWidget';
+import type { SignageWorkshopWidget } from './signageWorkshopWidget';
 
 /**
  * The content of a block. Fields are decoded strictly; unknown fields are rejected.
  */
-export type SignageWidget = SignageEmptyWidget | SignageImageWidget | SignageVideoWidget | SignageSlideshowWidget | SignageTextWidget | SignageQrWidget | SignageClockWidget | SignageCameraWidget | SignageStatusWidget | SignageOpenDaysWidget | SignageEventsWidget | SignageAnnouncementWidget | SignageAgendaWidget | SignageCalendarWidget | SignageTimelapseWidget | SignagePosterWidget;
+export type SignageWidget = SignageEmptyWidget | SignageImageWidget | SignageVideoWidget | SignageSlideshowWidget | SignageTextWidget | SignageQrWidget | SignageClockWidget | SignageCameraWidget | SignageStatusWidget | SignageOpenDaysWidget | SignageEventsWidget | SignageAnnouncementWidget | SignageAgendaWidget | SignageCalendarWidget | SignageTimelapseWidget | SignagePosterWidget | SignageWorkshopWidget;

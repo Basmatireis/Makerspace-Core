@@ -272,7 +272,8 @@ SELECT id FROM signage_display_groups WHERE id = ANY(sqlc.arg(ids)::text[]::uuid
 SELECT id FROM signage_displays WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]);
 
 -- name: ListSignageMachineNames :many
-SELECT id, name FROM machines WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]);
+SELECT id, name, (condition IN ('maintenance', 'out_of_order'))::boolean AS out_of_service
+FROM machines WHERE id = ANY(sqlc.arg(ids)::text[]::uuid[]);
 
 -- Displays ----------------------------------------------------------------------------------------------------
 

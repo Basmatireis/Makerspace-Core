@@ -168,6 +168,9 @@ type Querier interface {
 	ListMachinePlans(ctx context.Context, arg ListMachinePlansParams) ([]ListMachinePlansRow, error)
 	// The status changes of one machine since the window started and the last one before it, oldest first.
 	ListMachineStatusPoints(ctx context.Context, arg ListMachineStatusPointsParams) ([]ListMachineStatusPointsRow, error)
+	// What the workshop screen shows: open to-dos of the whole makerspace, a repeating one only when it is due by
+	// repeating_due_until, and the ones ticked off since done_since. Whether somebody took one, never who.
+	ListMakerspaceTodosForSignage(ctx context.Context, arg ListMakerspaceTodosForSignageParams) ([]ListMakerspaceTodosForSignageRow, error)
 	// The recent events of a group, built from the tables themselves. Tickets are public; everything else is for people
 	// inside the group (inside = true); purchases and projects are money matters and need see_money (a member of the group or a finance manager).
 	ListWorkingGroupActivity(ctx context.Context, arg ListWorkingGroupActivityParams) ([]ListWorkingGroupActivityRow, error)
@@ -228,12 +231,15 @@ type Querier interface {
 	// One query for the list and the single ticket: id, group and status are optional filters.
 	ListWorkingGroupTickets(ctx context.Context, arg ListWorkingGroupTicketsParams) ([]ListWorkingGroupTicketsRow, error)
 	ListWorkingGroupTodoComments(ctx context.Context, todoID *uuid.UUID) ([]ListWorkingGroupTodoCommentsRow, error)
-	// To-dos exist only for people inside the group (a member or working_groups.manage); everybody else gets no rows.
+	// To-dos of a group exist only for people inside it (a member or working_groups.manage); everybody else gets no rows.
+	// To-dos without a group are for everybody who may read working groups.
 	ListWorkingGroupTodos(ctx context.Context, arg ListWorkingGroupTodosParams) ([]ListWorkingGroupTodosRow, error)
 	ListWorkingGroups(ctx context.Context, callerPersonID uuid.UUID) ([]ListWorkingGroupsRow, error)
 	// The condition of a machine and the working group that looks after it, if any.
 	// NO KEY: the group's machine set (a foreign key to the machine) may be written while the row is held.
 	LockMachineCondition(ctx context.Context, machineID uuid.UUID) (LockMachineConditionRow, error)
+	// Serializes changes of the to-dos without a group, which have no group row to lock.
+	LockMakerspaceTodos(ctx context.Context) error
 	// Locks the group row; every mutation takes it first so lead and membership changes of one group are serialized.
 	LockWorkingGroup(ctx context.Context, id uuid.UUID) (LockWorkingGroupRow, error)
 	// Exclusive lock for changes of the period itself (edit, close, shares).

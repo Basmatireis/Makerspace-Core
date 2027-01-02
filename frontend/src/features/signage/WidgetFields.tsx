@@ -25,6 +25,7 @@ import { SlideshowFields } from './SlideshowFields';
 import { MediaPicker } from '../media/MediaPicker';
 import { PosterFields } from './PosterFields';
 import { TimelapseFields } from './TimelapseFields';
+import { WorkshopFields } from './WorkshopFields';
 import { WidgetColorFields } from './WidgetColorFields';
 import { clampInt, formatOf, LIMITS, widgetError, withRichText } from './widgets';
 
@@ -379,6 +380,8 @@ function TypeFields({ widget, assets, machines, machinesKnown = true, outsideDis
       );
     case 'poster':
       return <PosterFields widget={widget} assets={assets} machines={machines} onChange={onChange} />;
+    case 'workshop':
+      return <WorkshopFields widget={widget} machines={machines} onChange={onChange} />;
     case 'announcement':
       return (
         <>

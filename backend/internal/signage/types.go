@@ -178,6 +178,7 @@ const (
 	WidgetCalendar     WidgetType = "calendar"
 	WidgetTimelapse    WidgetType = "timelapse"
 	WidgetPoster       WidgetType = "poster"
+	WidgetWorkshop     WidgetType = "workshop"
 )
 
 // ClockMode is what a clock widget shows.
@@ -232,6 +233,15 @@ const (
 	PosterScenePhotos    PosterSceneKind = "photos"
 	PosterSceneCalendar  PosterSceneKind = "calendar"
 	PosterSceneTimelapse PosterSceneKind = "timelapse"
+)
+
+// WorkshopDrawing is the line drawing of a printer on a workshop screen.
+type WorkshopDrawing string
+
+const (
+	WorkshopDrawingX1C     WorkshopDrawing = "x1c"
+	WorkshopDrawingH2D     WorkshopDrawing = "h2d"
+	WorkshopDrawingPrinter WorkshopDrawing = "printer"
 )
 
 // PosterDrawing is one of the animated machine drawings of a poster.

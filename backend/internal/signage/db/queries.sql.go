@@ -2479,12 +2479,14 @@ func (q *Queries) ListSignageLiveStatuses(ctx context.Context, ids []string) ([]
 }
 
 const listSignageMachineNames = `-- name: ListSignageMachineNames :many
-SELECT id, name FROM machines WHERE id = ANY($1::text[]::uuid[])
+SELECT id, name, (condition IN ('maintenance', 'out_of_order'))::boolean AS out_of_service
+FROM machines WHERE id = ANY($1::text[]::uuid[])
 `
 
 type ListSignageMachineNamesRow struct {
-	ID   uuid.UUID
-	Name string
+	ID           uuid.UUID
+	Name         string
+	OutOfService bool
 }
 
 func (q *Queries) ListSignageMachineNames(ctx context.Context, ids []string) ([]ListSignageMachineNamesRow, error) {
@@ -2496,7 +2498,7 @@ func (q *Queries) ListSignageMachineNames(ctx context.Context, ids []string) ([]
 	items := []ListSignageMachineNamesRow{}
 	for rows.Next() {
 		var i ListSignageMachineNamesRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.OutOfService); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

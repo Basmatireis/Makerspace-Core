@@ -375,7 +375,7 @@ WHERE group_id = $1 AND assignee_person_id = $2
 `
 
 type ClearWorkingGroupTodoAssignmentsParams struct {
-	GroupID  uuid.UUID
+	GroupID  *uuid.UUID
 	PersonID *uuid.UUID
 }
 
@@ -959,11 +959,11 @@ VALUES ($1, $2, $3, $4, $5::date,
 
 type CreateWorkingGroupTodoParams struct {
 	ID                uuid.UUID
-	GroupID           uuid.UUID
+	GroupID           *uuid.UUID
 	Title             string
 	AssigneePersonID  *uuid.UUID
 	DueOn             pgtype.Date
-	ColumnID          uuid.UUID
+	ColumnID          *uuid.UUID
 	RepeatEveryDays   *int32
 	CreatedByPersonID *uuid.UUID
 	MachineID         *uuid.UUID
@@ -2225,11 +2225,11 @@ FROM working_group_todos WHERE id = $1
 
 type GetWorkingGroupTodoCoreRow struct {
 	ID               uuid.UUID
-	GroupID          uuid.UUID
+	GroupID          *uuid.UUID
 	Title            string
 	AssigneePersonID *uuid.UUID
 	DueOn            pgtype.Date
-	ColumnID         uuid.UUID
+	ColumnID         *uuid.UUID
 	RepeatEveryDays  *int32
 	DoneAt           pgtype.Timestamptz
 	Version          int64
@@ -2810,6 +2810,58 @@ func (q *Queries) ListMachineStatusPoints(ctx context.Context, arg ListMachineSt
 	for rows.Next() {
 		var i ListMachineStatusPointsRow
 		if err := rows.Scan(&i.Status, &i.ChangedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMakerspaceTodosForSignage = `-- name: ListMakerspaceTodosForSignage :many
+SELECT id, title, due_on, done_at, (assignee_person_id IS NOT NULL)::boolean AS taken
+FROM working_group_todos
+WHERE group_id IS NULL
+  AND ((done_at IS NULL AND (repeat_every_days IS NULL OR due_on <= $1::date))
+       OR done_at >= $2::timestamptz)
+ORDER BY due_on NULLS LAST, created_at, id
+LIMIT $3
+`
+
+type ListMakerspaceTodosForSignageParams struct {
+	RepeatingDueUntil pgtype.Date
+	DoneSince         time.Time
+	RowLimit          int32
+}
+
+type ListMakerspaceTodosForSignageRow struct {
+	ID     uuid.UUID
+	Title  string
+	DueOn  pgtype.Date
+	DoneAt pgtype.Timestamptz
+	Taken  bool
+}
+
+// What the workshop screen shows: open to-dos of the whole makerspace, a repeating one only when it is due by
+// repeating_due_until, and the ones ticked off since done_since. Whether somebody took one, never who.
+func (q *Queries) ListMakerspaceTodosForSignage(ctx context.Context, arg ListMakerspaceTodosForSignageParams) ([]ListMakerspaceTodosForSignageRow, error) {
+	rows, err := q.db.Query(ctx, listMakerspaceTodosForSignage, arg.RepeatingDueUntil, arg.DoneSince, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMakerspaceTodosForSignageRow{}
+	for rows.Next() {
+		var i ListMakerspaceTodosForSignageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.DueOn,
+			&i.DoneAt,
+			&i.Taken,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -5101,7 +5153,7 @@ func (q *Queries) ListWorkingGroupTodoComments(ctx context.Context, todoID *uuid
 }
 
 const listWorkingGroupTodos = `-- name: ListWorkingGroupTodos :many
-SELECT t.id, t.group_id, g.name AS group_name, t.title,
+SELECT t.id, t.group_id, COALESCE(g.name, '')::text AS group_name, t.title,
        t.assignee_person_id, COALESCE(btrim(assignee.first_name || ' ' || assignee.last_name), '')::text AS assignee_name,
        t.created_by_person_id, COALESCE(btrim(creator.first_name || ' ' || creator.last_name), '')::text AS creator_name,
        t.due_on, t.column_id, t.repeat_every_days, t.done_at,
@@ -5114,7 +5166,7 @@ SELECT t.id, t.group_id, g.name AS group_name, t.title,
        (CASE WHEN lv.ok THEN COALESCE(lpu.item, lpr.title, '') ELSE '' END)::text AS link_title,
        (CASE WHEN lv.ok THEN COALESCE(lpu.status, lpr.status, '') ELSE '' END)::text AS link_status
 FROM working_group_todos t
-JOIN working_groups g ON g.id = t.group_id
+LEFT JOIN working_groups g ON g.id = t.group_id
 CROSS JOIN LATERAL (SELECT ($2::boolean OR EXISTS (
     SELECT 1 FROM working_group_members me WHERE me.group_id = t.group_id AND me.person_id = $1
 )) AS ok) lv
@@ -5123,12 +5175,12 @@ LEFT JOIN working_group_projects lpr ON lpr.id = t.project_id
 LEFT JOIN people assignee ON assignee.id = t.assignee_person_id
 LEFT JOIN people creator ON creator.id = t.created_by_person_id
 LEFT JOIN machines m ON m.id = t.machine_id
-WHERE ($3::boolean OR EXISTS (
+WHERE ($3::boolean OR t.group_id IS NULL OR EXISTS (
           SELECT 1 FROM working_group_members me WHERE me.group_id = t.group_id AND me.person_id = $1
       ))
   AND ($4::uuid IS NULL OR t.id = $4::uuid)
   AND ($5::uuid IS NULL OR t.group_id = $5::uuid)
-ORDER BY (t.done_at IS NOT NULL), t.due_on, t.created_at, t.id
+ORDER BY (t.done_at IS NOT NULL), t.due_on NULLS LAST, t.created_at, t.id
 LIMIT $6
 `
 
@@ -5143,7 +5195,7 @@ type ListWorkingGroupTodosParams struct {
 
 type ListWorkingGroupTodosRow struct {
 	ID                uuid.UUID
-	GroupID           uuid.UUID
+	GroupID           *uuid.UUID
 	GroupName         string
 	Title             string
 	AssigneePersonID  *uuid.UUID
@@ -5151,7 +5203,7 @@ type ListWorkingGroupTodosRow struct {
 	CreatedByPersonID *uuid.UUID
 	CreatorName       string
 	DueOn             pgtype.Date
-	ColumnID          uuid.UUID
+	ColumnID          *uuid.UUID
 	RepeatEveryDays   *int32
 	DoneAt            pgtype.Timestamptz
 	MachineID         *uuid.UUID
@@ -5167,7 +5219,8 @@ type ListWorkingGroupTodosRow struct {
 	LinkStatus        string
 }
 
-// To-dos exist only for people inside the group (a member or working_groups.manage); everybody else gets no rows.
+// To-dos of a group exist only for people inside it (a member or working_groups.manage); everybody else gets no rows.
+// To-dos without a group are for everybody who may read working groups.
 func (q *Queries) ListWorkingGroupTodos(ctx context.Context, arg ListWorkingGroupTodosParams) ([]ListWorkingGroupTodosRow, error) {
 	rows, err := q.db.Query(ctx, listWorkingGroupTodos,
 		arg.CallerPersonID,
@@ -5316,6 +5369,16 @@ func (q *Queries) LockMachineCondition(ctx context.Context, machineID uuid.UUID)
 		&i.GroupID,
 	)
 	return i, err
+}
+
+const lockMakerspaceTodos = `-- name: LockMakerspaceTodos :exec
+SELECT pg_advisory_xact_lock(hashtextextended('makerspace_todos', 0))
+`
+
+// Serializes changes of the to-dos without a group, which have no group row to lock.
+func (q *Queries) LockMakerspaceTodos(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockMakerspaceTodos)
+	return err
 }
 
 const lockWorkingGroup = `-- name: LockWorkingGroup :one
@@ -5856,9 +5919,9 @@ WHERE group_id = $2 AND column_id = $3
 `
 
 type MoveWorkingGroupTodosToColumnParams struct {
-	ToColumnID   uuid.UUID
-	GroupID      uuid.UUID
-	FromColumnID uuid.UUID
+	ToColumnID   *uuid.UUID
+	GroupID      *uuid.UUID
+	FromColumnID *uuid.UUID
 }
 
 func (q *Queries) MoveWorkingGroupTodosToColumn(ctx context.Context, arg MoveWorkingGroupTodosToColumnParams) error {
@@ -5900,7 +5963,7 @@ func (q *Queries) OpenWorkingGroupFormOfProject(ctx context.Context, arg OpenWor
 const openWorkingGroupTodoSuccessorExists = `-- name: OpenWorkingGroupTodoSuccessorExists :one
 SELECT EXISTS (
     SELECT 1 FROM working_group_todos
-    WHERE group_id = $1 AND title = $2
+    WHERE group_id IS NOT DISTINCT FROM $1::uuid AND title = $2
       AND repeat_every_days IS NOT DISTINCT FROM $3::integer
       AND machine_id IS NOT DISTINCT FROM $4::uuid
       AND done_at IS NULL AND id <> $5
@@ -5908,7 +5971,7 @@ SELECT EXISTS (
 `
 
 type OpenWorkingGroupTodoSuccessorExistsParams struct {
-	GroupID         uuid.UUID
+	GroupID         *uuid.UUID
 	Title           string
 	RepeatEveryDays *int32
 	MachineID       *uuid.UUID
@@ -7147,7 +7210,7 @@ type UpdateWorkingGroupTodoParams struct {
 	Title            string
 	AssigneePersonID *uuid.UUID
 	DueOn            pgtype.Date
-	ColumnID         uuid.UUID
+	ColumnID         *uuid.UUID
 	RepeatEveryDays  *int32
 	MachineID        *uuid.UUID
 	ID               uuid.UUID

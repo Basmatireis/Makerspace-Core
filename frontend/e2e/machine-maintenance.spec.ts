@@ -51,7 +51,7 @@ test('does a maintenance: take the machine out of use, tick the steps, done', as
 });
 
 test('shows maintenance that is due among the to-dos of the working group', async ({ page }) => {
-  await page.goto('/working-groups/tasks');
+  await page.goto('/working-groups/tasks?group=all');
   await expect(page.getByText('Grease the Z screws').first()).toBeVisible();
   await expect(page.getByText('Replace the carbon filter')).toHaveCount(0);
   await expectNoAccessibilityViolations(page);

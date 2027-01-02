@@ -39,6 +39,8 @@ import {
   plural,
   ticketTask,
   todayOn,
+  isMakerspaceTodo,
+  isOnScreens,
   todoTask,
   type Task,
 } from './taskModel';
@@ -103,7 +105,7 @@ function taskLine(task: Task, today: string): Line {
           {task.commentCount > 0 && <RowComments task={task} />}
         </>
       ) : undefined,
-    from: task.groupName ?? NO_GROUP,
+    from: isMakerspaceTodo(task) ? 'Makerspace' : (task.groupName ?? NO_GROUP),
     when: task.plan ? <DueStatus plan={task.plan} /> : (dueHint(task, today)?.text ?? ''),
     to: taskLink(task),
   };
@@ -135,9 +137,12 @@ function eventLine(event: EventParticipation, now: number): Line[] {
   ];
 }
 
+/** To-dos of the whole makerspace on the pinboard; the rest is a click away. */
+const GENERAL_SHOWN = 5;
+
 /**
- * The pinboard of the dashboard: what waits for you, the machines and places something is wrong with, and what is
- * pinned. It only shows; every line leads to where it is dealt with. It loads lazily.
+ * The pinboard of the dashboard: what waits for you and for the whole team, the machines and places something is wrong
+ * with, and what is pinned. It only shows; every line leads to where it is dealt with. It loads lazily.
  */
 export default function DashboardPinboard() {
   const currentUser = useCurrentUser();
@@ -168,7 +173,6 @@ export default function DashboardPinboard() {
   const today = todayOn();
   const items = machines.items.filter((item) => item.state !== 'retired');
   const events = (upcoming.data?.items ?? []).flatMap((event) => eventLine(event, now));
-  if (items.length === 0 && notes.data.items.length === 0 && events.length === 0) return null;
 
   const yours = [
     ...(tickets.data?.items ?? []).map(ticketTask),
@@ -178,6 +182,12 @@ export default function DashboardPinboard() {
     .filter((task) => isOpen(task) && task.assignee?.personId === currentUser.person.id)
     .filter((task) => task.plan || ['overdue', 'week'].includes(bucketOf(task, today)))
     .sort((a, b) => (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999'));
+  const mine = new Set(yours.map((task) => task.key));
+  const general = (todos.data?.items ?? [])
+    .map(todoTask)
+    .filter((task) => isMakerspaceTodo(task) && isOpen(task) && isOnScreens(task, today) && !mine.has(task.key))
+    .sort((a, b) => (a.dueOn ?? '9999').localeCompare(b.dueOn ?? '9999'));
+  if (items.length + notes.data.items.length + events.length + general.length === 0) return null;
   const wrong = items
     .filter((item) => WORST_FIRST.includes(item.state))
     .sort((a, b) => WORST_FIRST.indexOf(a.state) - WORST_FIRST.indexOf(b.state) || a.name.localeCompare(b.name));
@@ -203,7 +213,7 @@ export default function DashboardPinboard() {
             Pinboard
           </h2>
           <div className="db-pb__actions">
-            <Button as={Link} to="/working-groups/tasks" kind="ghost">
+            <Button as={Link} to="/working-groups/tasks?group=all" kind="ghost">
               All tickets
             </Button>
             {groups.data.items.length > 0 && mayChangeThings(currentUser) && (
@@ -225,6 +235,10 @@ export default function DashboardPinboard() {
             empty="Everything is working and nothing is pinned."
             groups={[
               { title: 'For you', rows: yours.map((task) => taskLine(task, today)) },
+              {
+                title: 'To do in the makerspace',
+                rows: general.slice(0, GENERAL_SHOWN).map((task) => taskLine(task, today)),
+              },
               { title: 'Machines that need attention', rows: wrong.map(machineLine) },
               { title: 'Pinned', rows: [...events, ...pinned] },
             ]}

@@ -701,6 +701,7 @@ func signagePlayerLiveDTO(live signage.LiveData) openapi.SignagePlayerLive {
 			RemainingMinutes: nullableValue(
 				machine.RemainingMinutes,
 			), ObservedAt: nullableTimeValue(machine.ObservedAt), Stale: machine.Stale,
+			OutOfService: &machine.OutOfService,
 		})
 	}
 	announcements := make([]openapi.SignagePlayerLiveAnnouncement, 0, len(live.Announcements))
@@ -757,6 +758,7 @@ func signagePlayerLiveDTO(live signage.LiveData) openapi.SignagePlayerLive {
 		RuleNotices:   &ruleNotices,
 		OpenDays:      openDays, Events: events, Calendar: signageCalendarBlockDTO(live.Calendar), Streams: streams,
 		Timelapses: signageTimelapsesDTO(live.Timelapses, signagePlayerBase),
+		Todos:      signageTodosDTO(live.Todos),
 	}
 }
 
