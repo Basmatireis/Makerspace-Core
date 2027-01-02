@@ -9,6 +9,7 @@ import (
 	laborordnungdb "github.com/Basmatireis/Makerspace-Core/backend/internal/laborordnung/db"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // ConfirmationSort names the column a confirmation list is ordered by.
@@ -41,10 +42,12 @@ type Confirmation struct {
 
 // ConfirmationFilters selects and orders one page of confirmations.
 type ConfirmationFilters struct {
-	Search     string
-	VersionID  *uuid.UUID
-	PersonID   *uuid.UUID
-	Method     *ConfirmationMethod
+	Search    string
+	VersionID *uuid.UUID
+	PersonID  *uuid.UUID
+	Method    *ConfirmationMethod
+	// From and To bound the time of the confirmation, [From, To).
+	From, To   *time.Time
 	Sort       ConfirmationSort
 	Descending bool
 	Page       int
@@ -89,23 +92,27 @@ func (s *Service) ListConfirmations(
 	search := strings.TrimSpace(filters.Search)
 	queries := laborordnungdb.New(s.pool)
 	rows, err := queries.ListConfirmations(ctx, laborordnungdb.ListConfirmationsParams{
-		PersonID:   filters.PersonID,
-		VersionID:  filters.VersionID,
-		Method:     method,
-		Search:     search,
-		Sort:       string(filters.Sort),
-		Descending: filters.Descending,
-		PageOffset: int32((filters.Page - 1) * filters.PageSize),
-		PageLimit:  int32(filters.PageSize),
+		PersonID:      filters.PersonID,
+		VersionID:     filters.VersionID,
+		Method:        method,
+		ConfirmedFrom: pgTimestamp(filters.From),
+		ConfirmedTo:   pgTimestamp(filters.To),
+		Search:        search,
+		Sort:          string(filters.Sort),
+		Descending:    filters.Descending,
+		PageOffset:    int32((filters.Page - 1) * filters.PageSize),
+		PageLimit:     int32(filters.PageSize),
 	})
 	if err != nil {
 		return nil, 0, err
 	}
 	total, err := queries.CountConfirmations(ctx, laborordnungdb.CountConfirmationsParams{
-		PersonID:  filters.PersonID,
-		VersionID: filters.VersionID,
-		Method:    method,
-		Search:    search,
+		PersonID:      filters.PersonID,
+		VersionID:     filters.VersionID,
+		Method:        method,
+		ConfirmedFrom: pgTimestamp(filters.From),
+		ConfirmedTo:   pgTimestamp(filters.To),
+		Search:        search,
 	})
 	if err != nil {
 		return nil, 0, err
@@ -132,4 +139,12 @@ func (s *Service) ListConfirmations(
 		items = append(items, item)
 	}
 	return items, total, nil
+}
+
+// pgTimestamp turns an optional time into a nullable query parameter.
+func pgTimestamp(value *time.Time) pgtype.Timestamptz {
+	if value == nil {
+		return pgtype.Timestamptz{}
+	}
+	return pgtype.Timestamptz{Time: *value, Valid: true}
 }

@@ -28,6 +28,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ListPeopleSort, type Person } from '../../api/generated/models';
 import { getPersonMakerspaceStatus } from '../../api/generated/people/people';
 import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { FilterTags } from '../../app/components/FilterTags';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 import { PageShell } from '../../app/PageShell';
 import { ErrorState } from '../../app/PageState';
@@ -64,6 +65,8 @@ export function UsersPage() {
   const selectedLabRulesStatusOptions = LAB_RULES_STATUS_OPTIONS.filter((option) =>
     searchParams.getAll('labRules').includes(option.value),
   );
+  const mayReadAttendance = hasPermission(currentUser, PermissionId.attendanceread);
+  const onlyCheckedIn = mayReadAttendance && searchParams.get('here') === 'yes';
   // Sorted by the server so the order spans every page; kept in the URL as "key:ASC" like DirectoryTable.
   const [sortParam, sortDirectionParam] = (searchParams.get('sort') ?? '').split(':');
   const [searchValue, setSearchValue] = useState(search);
@@ -103,6 +106,7 @@ export function UsersPage() {
       sort: sort.key,
       order: sort.direction === 'DESC' ? 'desc' : 'asc',
       ...(search ? { search } : {}),
+      ...(onlyCheckedIn ? { checkedIn: true } : {}),
       ...(mayFilterRoles && selectedRoleIds.length ? { roleIds: selectedRoleIds } : {}),
       ...(showAccounts && selectedAccountStatusOptions.length
         ? { accountStatuses: selectedAccountStatusOptions.map((option) => option.value) }
@@ -182,12 +186,14 @@ export function UsersPage() {
       : {}),
   }));
 
-  const canFilter = showAccounts || mayFilterRoles || mayReadLabRules;
+  const canFilter = mayReadAttendance || showAccounts || mayFilterRoles || mayReadLabRules;
   const hasActiveFilters =
+    onlyCheckedIn ||
     (mayFilterRoles && selectedRoleIds.length > 0) ||
     (showAccounts && selectedAccountStatusOptions.length > 0) ||
     (mayReadLabRules && selectedLabRulesStatusOptions.length > 0);
   const filterCategories: FilterCategory[] = [
+    ...(mayReadAttendance ? [{ key: 'here', label: 'Right now', options: [{ id: 'yes', label: 'Checked in' }] }] : []),
     ...(mayFilterRoles
       ? [
           {
@@ -222,6 +228,7 @@ export function UsersPage() {
       : []),
   ];
   const appliedFilters: FilterValues = {
+    here: onlyCheckedIn ? ['yes'] : [],
     role: selectedRoleIds,
     labRules: selectedLabRulesStatusOptions.map((option) => option.value),
     status: selectedAccountStatusOptions.map((option) => option.value),
@@ -247,6 +254,7 @@ export function UsersPage() {
   const clearFilters = () => {
     const next = new URLSearchParams(searchParams);
     next.set('page', '1');
+    next.delete('here');
     next.delete('role');
     next.delete('status');
     next.delete('labRules');
@@ -328,6 +336,7 @@ export function UsersPage() {
                       batch={batch}
                     />
                   )}
+                  <FilterTags categories={filterCategories} values={appliedFilters} onChange={applyFilters} />
                   <TableToolbarContent>
                     <TableToolbarSearch
                       persistent

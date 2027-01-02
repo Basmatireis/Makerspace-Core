@@ -452,3 +452,82 @@ func TestEventSignupAfterShiftsEnded(t *testing.T) {
 		t.Fatalf("ended shift availability = %q", got)
 	}
 }
+
+func TestEventListFiltersByStatusHelpersAndPeriod(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	start := e.now.Add(48 * time.Hour).Truncate(time.Minute)
+
+	e.newEventFixture("Draft", start.Add(72*time.Hour), 2)
+	soon := e.newEventFixture("Soon", start, 1)
+	e.transition(&soon, events.EventStatusConfirmed)
+	full := e.newEventFixture("Full", start.Add(24*time.Hour), 1)
+	e.transition(&full, events.EventStatusConfirmed)
+	if _, err := e.events.Join(ctx, e.master, full.event.ID, full.shift.ID, full.requirement, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.events.Create(ctx, e.master, events.EventInput{Name: "Without a date"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	completed := e.newEventFixture("Completed", e.now.Add(-72*time.Hour), 1)
+	e.transition(&completed, events.EventStatusConfirmed)
+	e.transition(&completed, events.EventStatusCompleted)
+	cancelled := e.newEventFixture("Cancelled", start, 1)
+	e.transition(&cancelled, events.EventStatusCancelled)
+
+	at := func(offset time.Duration) *time.Time {
+		value := start.Add(offset)
+		return &value
+	}
+	for _, test := range []struct {
+		name  string
+		query events.ListQuery
+		want  string
+	}{
+		{"all planned", events.ListQuery{}, "Soon|Full|Draft|Without a date"},
+		{"drafts only", events.ListQuery{Statuses: []events.EventStatus{events.EventStatusDraft}}, "Draft|Without a date"},
+		{"helpers missing", events.ListQuery{HelpersMissing: true}, "Soon|Draft"},
+		{"missing helpers of confirmed events", events.ListQuery{
+			HelpersMissing: true, Statuses: []events.EventStatus{events.EventStatusConfirmed},
+		}, "Soon"},
+		// The fixtures last three hours: an event counts while any part of it lies in the period.
+		{"running at the start", events.ListQuery{From: at(2 * time.Hour)}, "Soon|Full|Draft"},
+		{"ends before the period", events.ListQuery{From: at(4 * time.Hour)}, "Full|Draft"},
+		{"the end is not included", events.ListQuery{To: at(24 * time.Hour)}, "Soon"},
+		{"between two days", events.ListQuery{From: at(20 * time.Hour), To: at(30 * time.Hour)}, "Full"},
+		{"past and cancelled", events.ListQuery{
+			Scope: events.ListScopePast, Statuses: []events.EventStatus{events.EventStatusCancelled},
+		}, "Cancelled"},
+		{"a status outside the scope", events.ListQuery{Statuses: []events.EventStatus{events.EventStatusCompleted}}, ""},
+	} {
+		if test.query.Scope == "" {
+			test.query.Scope = events.ListScopePlanned
+		}
+		page, err := e.events.List(ctx, e.master, test.query)
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		names := make([]string, 0, len(page.Items))
+		for _, item := range page.Items {
+			names = append(names, item.Name)
+			if test.query.HelpersMissing && item.OpenPlaces == 0 {
+				t.Fatalf("%s: %q has no open places", test.name, item.Name)
+			}
+		}
+		if got := strings.Join(names, "|"); got != test.want || page.Total != int64(len(names)) {
+			t.Fatalf("%s = %q (total %d), want %q", test.name, got, page.Total, test.want)
+		}
+	}
+	if _, err := e.events.List(ctx, e.master, events.ListQuery{Statuses: []events.EventStatus{"paused"}}); err == nil {
+		t.Fatal("an unknown status must be rejected")
+	}
+
+	// Asking for drafts does not reveal them to people who do not plan events.
+	reader := e.person("filter-reader", e.role("Event readers", nil, authorization.EventsRead).ID)
+	page, err := e.events.List(ctx, reader, events.ListQuery{
+		Scope: events.ListScopePlanned, Statuses: []events.EventStatus{events.EventStatusDraft},
+	})
+	if err != nil || page.Total != 0 {
+		t.Fatalf("draft filter without organizer rights = %#v, err=%v", page, err)
+	}
+}

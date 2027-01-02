@@ -8,19 +8,20 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { BillingParty, ExternalInvoiceRequestState, Order } from '../../api/generated/models';
 import { DetailPanel } from '../../app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
-import { DateInput } from '../../app/DateInput';
+import { PERIOD_KEYS, periodCategory, periodOf } from '../../app/components/periodCategory';
 import { PageShell } from '../../app/PageShell';
 import { RefLink } from '../../app/RefLink';
 import { RichNotification } from '../../app/RichNotification';
 import { PageSectionTabs } from '../machinelogbook/components/machineParts';
 import { billingPartySource } from '../machinelogbook/queries';
 import { PersonPicker } from '../users/PersonPicker';
-import { dateInAppTimeZone, formatDateTime } from '../../app/dateTime';
+import { formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import type { FilterCategory } from '../../app/BatchFilter';
+import { inPeriod } from '../../app/period';
 import { attentionDirectoryColumn, DirectoryTable, type Column } from '../machinelogbook/shared/DirectoryTable';
-import { customerTypeOptions, requestStateLabel } from './labels';
+import { requestStateLabel } from './labels';
 import {
   activeItems,
   customerLabel,
@@ -159,10 +160,8 @@ function OrdersTable({ orders }: { orders: Order[] }) {
     explicit === 'paid' || explicit === 'cancelled' || explicit === 'attention' ? explicit : (landing ?? 'open');
   const views = tab === 'open' ? STATUS_VIEWS.filter((view) => list(params.get('status')).includes(view.id)) : [];
   const reasons = tab === 'attention' ? list(params.get('attention')) : [];
-  const types = list(params.get('type'));
   const customerId = params.get('customer') ?? '';
-  const from = params.get('from') ?? '';
-  const to = params.get('to') ?? '';
+  const created = periodOf(Object.fromEntries(PERIOD_KEYS.map((key) => [key, list(params.get(key))])));
 
   // Each order's attention reasons, with the ones the list derives itself ("partly paid", "old draft"), once per list.
   const attention = useMemo(() => new Map(orders.map((order) => [order.id, orderAttention(order)])), [orders]);
@@ -208,25 +207,21 @@ function OrdersTable({ orders }: { orders: Order[] }) {
     [orders],
   );
 
-  const rows = orders.filter((order) => {
-    const day = dateInAppTimeZone(order.createdAt);
-    return (
+  const rows = orders.filter(
+    (order) =>
       inTab(order) &&
       (views.length === 0 || views.some((view) => view.has(order))) &&
       (reasons.length === 0 || reasonsOf(order).some((reason) => reasons.includes(reason.code))) &&
       (invoices.length === 0 || invoices.includes(invoiceKey(order))) &&
-      (types.length === 0 || types.includes(order.customerKind)) &&
       (!customerId || order.customer?.id === customerId) &&
-      (!from || day >= from) &&
-      (!to || day <= to)
-    );
-  });
+      inPeriod(created, order.createdAt),
+  );
 
   const columns: Column<Order>[] = [
     {
       key: 'order',
       header: 'Order',
-      className: 'list-main',
+      className: 'list-main sales-order-column',
       sortValue: (order) => order.reference,
       render: (order) => (
         <div className="mj-cell-stack" data-guide="orders-row">
@@ -272,6 +267,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
     {
       key: 'invoice',
       header: 'Invoice',
+      className: 'sales-roomy-column',
       narrow: true,
       render: (order) => {
         const state =
@@ -309,6 +305,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
     {
       key: 'updated',
       header: 'Updated',
+      className: 'sales-roomy-column',
       sortValue: (order) => order.updatedAt,
       firstDirection: 'DESC',
       narrow: true,
@@ -352,28 +349,9 @@ function OrdersTable({ orders }: { orders: Order[] }) {
           onChange={(item) => set('customer', item ? [item.id] : [])}
         />
       ),
+      describe: (values) => customers.find((item) => item.id === values.customer?.[0])?.displayName ?? 'One customer',
     },
-    {
-      key: 'created',
-      label: 'Created',
-      keys: ['from', 'to'],
-      render: ({ idPrefix, staged, set }) => (
-        <>
-          <DateInput
-            id={`${idPrefix}-from`}
-            labelText="Created from"
-            value={staged.from?.[0] ?? ''}
-            onChange={(value) => set('from', value ? [value] : [])}
-          />
-          <DateInput
-            id={`${idPrefix}-to`}
-            labelText="Created through"
-            value={staged.to?.[0] ?? ''}
-            onChange={(value) => set('to', value ? [value] : [])}
-          />
-        </>
-      ),
-    },
+    periodCategory({ label: 'Created' }),
   ];
 
   const readyNotice =
@@ -404,7 +382,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
             status: null,
             attention: null,
             // Needs attention has no Customer and Created filters, so their values must not narrow it unseen.
-            ...(id === 'attention' ? { customer: null, from: null, to: null } : {}),
+            ...(id === 'attention' ? { customer: null, period: null, from: null, to: null } : {}),
           })
         }
       />
@@ -458,7 +436,8 @@ function OrdersTable({ orders }: { orders: Order[] }) {
                     label: 'Status',
                     options: STATUS_VIEWS.map((view) => ({
                       id: view.id,
-                      label: `${view.label} (${counts.views[view.id]})`,
+                      label: view.label,
+                      count: counts.views[view.id],
                     })),
                   },
                 ]
@@ -470,7 +449,8 @@ function OrdersTable({ orders }: { orders: Order[] }) {
                     label: 'Needs attention',
                     options: ORDER_ATTENTION_KEYS.map((id) => ({
                       id,
-                      label: `${ATTENTION_LABEL[id]} (${counts.reasons[id]})`,
+                      label: ATTENTION_LABEL[id],
+                      count: counts.reasons[id],
                     })),
                   },
                 ]
@@ -478,9 +458,8 @@ function OrdersTable({ orders }: { orders: Order[] }) {
             {
               key: 'invoice',
               label: 'Invoice',
-              options: INVOICE_KEYS.map((id) => ({ id, label: `${invoiceLabel(id)} (${counts.invoices[id]})` })),
+              options: INVOICE_KEYS.map((id) => ({ id, label: invoiceLabel(id), count: counts.invoices[id] })),
             },
-            { key: 'type', label: 'Customer type', options: customerTypeOptions },
             ...(tab === 'attention' ? [] : customerAndCreated),
           ]}
           toolbarAction={

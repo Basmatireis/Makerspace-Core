@@ -66,11 +66,6 @@ export const billingFilterOptions: { id: JobBillingState; label: string }[] = [
   { id: 'price_incomplete', label: 'Price incomplete' },
   { id: 'nothing_to_bill', label: 'Nothing to bill' },
 ];
-export const sourceFilterOptions = [
-  { id: 'manual', label: 'Manual' },
-  { id: 'recorded', label: 'Recorded by a machine' },
-];
-
 const phaseStatuses: Record<JobPhase, WorkItemStatus[]> = {
   planned: ['planned'],
   running: ['running'],

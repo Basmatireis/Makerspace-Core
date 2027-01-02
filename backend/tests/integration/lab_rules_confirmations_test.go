@@ -118,6 +118,13 @@ func TestLabRulesConfirmationListFiltersSortsPagesAndRequiresPermission(t *testi
 	if err != nil || total != 2 {
 		t.Fatalf("method filter: total=%d err=%v", total, err)
 	}
+	from, to := base.Add(time.Minute), base.Add(2*time.Minute)
+	items, total, err = service.ListConfirmations(ctx, reader, filters(func(f *laborordnung.ConfirmationFilters) {
+		f.From, f.To = &from, &to
+	}))
+	if err != nil || total != 1 || len(items) != 1 || items[0].PersonName != "Bob Yarn" {
+		t.Fatalf("period filter includes its start and excludes its end: %#v total=%d err=%v", items, total, err)
+	}
 	items, total, err = service.ListConfirmations(ctx, reader, filters(func(f *laborordnung.ConfirmationFilters) {
 		f.Search = "FOLDER-b"
 	}))

@@ -21,6 +21,7 @@ import {
   removeWorkingGroupPlace,
   updateWorkingGroupPlace,
 } from '../../api/generated/working-groups/working-groups';
+import { FilterTags } from '../../app/components/FilterTags';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
@@ -367,6 +368,7 @@ function MachineList() {
       >
         <div className="mc-list list-table" data-guide="workshop-machines-table">
           <TableToolbar aria-label="Machines">
+            <FilterTags categories={categories} values={filter} onChange={setFilter} />
             <TableToolbarContent className="mc-toolbar">
               <TableToolbarSearch
                 persistent

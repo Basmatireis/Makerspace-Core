@@ -29,6 +29,7 @@ import {
   type AttentionItem,
 } from '../../../app/components/AttentionFlag';
 import { EmptyState } from '../../../app/PageState';
+import { FilterTags } from '../../../app/components/FilterTags';
 import { useLatestCallback } from '../../../app/useLatestCallback';
 import './shared.scss';
 
@@ -68,6 +69,14 @@ export type Option = { id: string; label: string };
 export type Sort = { key: string; direction: 'ASC' | 'DESC' };
 export const selectedOptions = (options: Option[], ids: string[]) =>
   options.filter((option) => ids.includes(option.id));
+
+/** Free text as the id of a filter option: the URL separates the chosen ids by commas. */
+export const textOptionId = (text: string) => text.replaceAll(',', '%2C');
+/** The texts as options of a filter, each once, sorted. */
+export const textOptions = (texts: (string | null | undefined)[]): Option[] =>
+  [...new Set(texts.filter((text): text is string => Boolean(text)))]
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+    .map((label) => ({ id: textOptionId(label), label }));
 
 /** Filter, search and page state of one table, kept in URL parameters under a prefix so several tables can share a page. */
 export function useUrlState(prefix: string) {
@@ -201,7 +210,7 @@ type Props<T extends { id: string }> = CommonProps<T> & (ClientProps<T> | Server
 
 /**
  * Directory-style table shared by every list: expandable search, a batch filter panel (staged choices applied at once),
- * an optional section switcher, primary action in the toolbar, sorting and pagination in the container. Client mode sorts and pages the full
+ * an optional section switcher, primary action in the toolbar, removable tags of the applied filters, sorting and pagination in the container. Client mode sorts and pages the full
  * filtered list; server mode renders one page and reports sort, page and search through URL parameters.
  */
 export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
@@ -331,6 +340,11 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
               </TableBatchActions>
             )}
             {switcher}
+            <FilterTags
+              categories={filterCategories ?? []}
+              values={applied}
+              onChange={(values) => url.set(toPatch(values, filterKeys))}
+            />
             <TableToolbarContent>
               {searchable && (
                 <TableToolbarSearch

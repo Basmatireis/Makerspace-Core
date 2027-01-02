@@ -9,7 +9,13 @@ import { ErrorState } from '../../app/PageState';
 import { formatDateTime } from '../../app/dateTime';
 import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
-import { DirectoryTable, useUrlState, type Column } from '../machinelogbook/shared/DirectoryTable';
+import {
+  DirectoryTable,
+  textOptionId,
+  textOptions,
+  useUrlState,
+  type Column,
+} from '../machinelogbook/shared/DirectoryTable';
 import { SettingsSection } from '../settings/SettingsPageLayout';
 import { CreateDeviceModal, OneTimeToken } from './components/DeviceFormModal';
 import { DeviceStatusTag } from './components/DeviceStatusTag';
@@ -109,7 +115,12 @@ export function ManagedDevicesPanel() {
   });
   const all = devices ?? [];
   const selectedStatuses = url.list('status');
-  const rows = selectedStatuses.length ? all.filter((device) => selectedStatuses.includes(device.status)) : all;
+  const selectedTypes = url.list('type');
+  const rows = all.filter(
+    (device) =>
+      (selectedTypes.length === 0 || selectedTypes.includes(textOptionId(device.deviceTypeName))) &&
+      (selectedStatuses.length === 0 || selectedStatuses.includes(device.status)),
+  );
 
   return (
     <SettingsSection
@@ -135,7 +146,10 @@ export function ManagedDevicesPanel() {
           totalCount={all.length}
           searchText={deviceSearchText}
           defaultSort={{ key: 'name', direction: 'ASC' }}
-          filterCategories={[{ key: 'status', label: 'Status', options: statusOptions }]}
+          filterCategories={[
+            { key: 'type', label: 'Type', options: textOptions(all.map((device) => device.deviceTypeName)) },
+            { key: 'status', label: 'Status', options: statusOptions },
+          ]}
           onRowClick={(device) => void navigate(devicePaths.detail(device.id))}
           toolbarAction={
             canManage ? (

@@ -6,6 +6,8 @@ export type ActivityFilters = {
   actorType?: AuditActorType;
   actorSearch?: string;
   resourceType?: string;
+  occurredFrom?: string;
+  occurredTo?: string;
 };
 
 export const activityKeys = {
@@ -24,6 +26,8 @@ export function activityQuery(filters: ActivityFilters) {
         actorType: filters.actorType,
         actorSearch: filters.actorSearch,
         resourceType: filters.resourceType,
+        occurredFrom: filters.occurredFrom,
+        occurredTo: filters.occurredTo,
       };
       return listAuditEvents(params, { signal });
     },

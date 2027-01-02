@@ -22,7 +22,7 @@ import {
 import { bookedAheadEntries, budgetIncomeQuery } from './budgetIncome';
 import { cashMovementReasonLabel } from './labels';
 import { formatCents, formatSignedCents, toCents } from './money';
-import { periodName, type Period } from './period';
+import { periodName, type Period } from '../../app/period';
 import { useFinanceMutation } from './queries';
 
 export type RegisterAction = 'count' | 'withdrawal' | 'deposit';

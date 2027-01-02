@@ -18,27 +18,24 @@ const noon = openDay(
 const past = openDay('past', [slot('d', '2026-10-20', '17:00', '21:00', [requirement('r4', 'supervisor', 1)])]);
 
 describe('filters and sections', () => {
-  it('filters by weekday, time of day, staffing, timeslots and series', () => {
+  it('filters by weekday, time of day and staffing', () => {
     expect(dayPasses(evening, { weekday: ['2'] }, now)).toBe(true);
     expect(dayPasses(evening, { weekday: ['3'] }, now)).toBe(false);
     expect(dayPasses(noon, { time: ['afternoon'] }, now)).toBe(true);
     expect(dayPasses(evening, { time: ['morning'] }, now)).toBe(false);
     expect(dayPasses(noon, { staffing: ['short'] }, now)).toBe(true);
     expect(dayPasses(evening, { staffing: ['short'] }, now)).toBe(false);
-    expect(dayPasses(noon, { slots: ['several'] }, now)).toBe(true);
-    expect(dayPasses(noon, { series: ['series'] }, now)).toBe(true);
-    expect(dayPasses(evening, { series: ['single'] }, now)).toBe(true);
   });
 
   it('counts chosen options for the red badge', () => {
-    expect(activeFilterCount({ weekday: ['1', '2'], time: ['evening'], slots: [] })).toBe(3);
+    expect(activeFilterCount({ weekday: ['1', '2'], time: ['evening'], support: [] })).toBe(3);
   });
 
-  it('offers the series filter only to the Leitung', () => {
+  it('offers the same filters to everybody who staffs open days', () => {
     const keys = (canManage: boolean) =>
       filterDefs([evening], { ...supervisorViewer, canManage }).map((def) => def.key);
-    expect(keys(false)).not.toContain('series');
-    expect(keys(true)).toContain('series');
+    expect(keys(false)).toEqual(['weekday', 'time', 'staffing', 'support']);
+    expect(keys(true)).toEqual(keys(false));
   });
 
   it('searches by date text and time', () => {

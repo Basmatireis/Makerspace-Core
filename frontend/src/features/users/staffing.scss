@@ -485,6 +485,7 @@
 
 // Rules tab.
 .st-rules {
+  container: staffing-rules / inline-size;
   display: grid;
   gap: $spacing-05;
   padding-block-start: $spacing-05;
@@ -499,9 +500,35 @@
 
 .st-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: $spacing-05;
   align-items: start;
+}
+
+.st-column {
+  display: grid;
+  gap: $spacing-05;
+}
+
+// Two columns: room access and the open days on the left, the system roles beside both.
+@container staffing-rules (min-width: 49rem) {
+  .st-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .st-column--roles {
+    grid-row: span 2;
+  }
+}
+
+@container staffing-rules (min-width: 74rem) {
+  .st-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .st-column--roles {
+    grid-row: auto;
+  }
 }
 
 .st-card.cds--tile {
@@ -558,14 +585,22 @@
   @include type-style('helper-text-01');
 }
 
-.st-savebar {
+// Stays below the app header while the rules scroll, with the message of a failed save.
+.st-save {
   position: sticky;
-  inset-block-end: env(safe-area-inset-bottom, 0);
+  inset-block-start: var(--app-top);
   z-index: 5;
+}
+
+.st-save .cds--inline-notification {
+  max-inline-size: none;
+}
+
+.st-savebar {
   display: flex;
   align-items: center;
   background: theme.$layer-01;
-  box-shadow: 0 -1px 0 theme.$border-subtle;
+  box-shadow: 0 1px 0 theme.$border-subtle;
 }
 
 .st-savebar p {
@@ -579,7 +614,7 @@
 .st-savebar.is-dirty {
   box-shadow:
     inset 3px 0 0 theme.$support-warning,
-    0 -2px 6px rgba(0, 0, 0, 0.15);
+    0 2px 6px rgba(0, 0, 0, 0.15);
 }
 
 .st-savebar.is-dirty p {
