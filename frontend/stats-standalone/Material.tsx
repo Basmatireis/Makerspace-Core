@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { WarningAlt } from '@carbon/icons-react';
 import { ARTICLES, MATERIALS, TODAY } from './data';
-import { bucketsOf, count, decimal, dimension, euro, lasts, measure, percent, split, stepOf, sum, within } from './compute';
-import { Bars, Columns } from './charts';
+import { bucketsOf, count, decimal, dimension, euro, lasts, measure, split, stepOf, sum, within } from './compute';
+import { Bars, Columns, Heat } from './charts';
 import { Board, Picture, type TabProps } from './Board';
-import { Blocks, Falling, Fill, Keys, Rows, Spots } from './forms';
+import { Blocks, Falling, Fill, Keys, Rows } from './forms';
 import { Change, Panel, Part } from './parts';
 import { useStats } from './store';
 import { JobsLink } from './JobsLink';
@@ -29,8 +29,9 @@ export function Material({ go, figure, pick }: TabProps) {
   const notes: Record<string, string> = { used: cost.hint, lost: lost.hint, stock: 'At the pace of the last eight open weeks, whatever the period.', buy: 'So that the stock lasts 10 open weeks and the minimum is still there. Costs at the last purchase price.' };
   const reasons = split({ jobs: now.jobs.filter((job) => job.outcome !== 'Successful' && all.some((item) => item.id === job.material)), days: [] }, { ...dimension('reason'), id: 'why', of: (job) => job.reason || job.outcome, name: (key) => key }, cost).sort((a, b) => b.value - a.value); const columns = [...reasons.slice(0, 5).map((item) => item.name), ...(reasons.length > 5 ? ['Other reasons'] : [])]; const columnOf = (job: (typeof now.jobs)[0]) => { const name = job.reason || job.outcome; return columns.includes(name) ? name : 'Other reasons'; };
   const WEEKS = 26; const legend = chosen === 'stock' ? <Keys items={[['soft', 'In stock'], ['danger', 'Below the minimum'], ['mean', 'Minimum reached']]} /> : chosen === 'buy' ? <Keys items={[['box', 'In stock'], ['dash', 'To buy'], ['mean', 'Minimum']]} /> : undefined;
+  const losing = sorted.filter((item) => item.lost > 0);
   const drawn = chosen === 'used' ? <Blocks label="Cost of the material used" selected={row?.id} onSelect={setPicked} blocks={sorted.map((item) => ({ id: item.id, name: item.name, value: item.value, text: euro(item.value), note: `${count(item.used)} ${item.unit}`, change: <Change by={cost} now={item.value} then={item.old && cost.value(item.old)} suffix={false} /> }))} />
-    : chosen === 'lost' ? <Spots selected={undefined} onSelect={(id) => setPicked(id.split('|')[0])} columns={columns} rows={sorted.filter((item) => item.lost > 0).map((item) => ({ id: item.id, name: item.name, sub: `${euro(item.lost)}, ${percent((item.lost / (item.value || 1)) * 100)} of what was used` }))} spots={sorted.flatMap((item) => columns.map((column) => { const value = sum(item.own.filter((job) => job.outcome !== 'Successful' && columnOf(job) === column).map((job) => job.cost)); return { id: `${item.id}|${column}`, row: item.id, column, value, text: euro(value) }; }))} />
+    : chosen === 'lost' ? <Heat tall label="Material lost by reason" onSelect={(key) => setPicked(key.split('|')[0])} rows={losing.map((item) => item.name)} columns={columns} cells={losing.flatMap((item, line) => columns.map((name, column) => { const value = sum(item.own.filter((job) => job.outcome !== 'Successful' && columnOf(job) === name).map((job) => job.cost)); return { key: `${item.id}|${name}`, row: line, column, value, text: value ? euro(value) : '', title: `${item.name}, ${name}: ${euro(value)}` }; }))} />
       : <Rows selected={row?.id} onSelect={setPicked} axis={chosen === 'stock' ? [0, 4, 8, 12, 16, 20].map((week) => ({ at: week / WEEKS, label: week === 0 ? 'Now' : week === 20 ? '20 weeks' : String(week) })) : []} rows={sorted.map((item) => (chosen === 'stock' ? { id: item.id, name: item.name, sub: `${count(item.stock)} ${item.unit} in stock`, text: item.weeks > WEEKS ? '> 26 weeks' : `${count(item.weeks)} ${Math.round(item.weeks) === 1 ? 'week' : 'weeks'}`, mark: item.weeks < 4.5 ? <WarningAlt size={16} aria-label="Running low" /> : undefined, draw: <Falling weeks={item.weeks} low={(item.stock - item.minimum) / (item.perWeek || 1e-9)} end={WEEKS} /> }
         : { id: item.id, name: item.name, sub: `${count(item.stock)} ${item.unit} in stock`, text: amount(item.need, item.unit), change: <span className="st-change">{euro(item.need * item.cost)}</span>, draw: <Fill there={item.stock} minimum={item.minimum} target={item.stock + item.need} /> }))} />;
   return <Board tab="material" figures={figures} chosen={chosen} onChoose={setChosen} onPick={setPicked}

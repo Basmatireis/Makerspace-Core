@@ -142,13 +142,19 @@ export function Blocks({ blocks, selected, onSelect, label }: { blocks: Block[];
       {block.parts && <i>{block.parts.map((part, index) => <b key={index} style={{ inlineSize: `${(part / all) * 100}%`, background: `var(--st-${index + 1})` }} />)}</i>}</button>; })}</div>;
 }
 
-export type Spot = { row: string; column: string; value: number; text: string; id: string; note?: string };
-/** Two questions at once, each answer as a circle as large as its value. */
-export function Spots({ rows, columns, spots, selected, onSelect }: { rows: { id: string; name: string; sub?: string }[]; columns: string[]; spots: Spot[]; selected?: string; onSelect: (id: string) => void }) {
-  const top = Math.max(1e-9, ...spots.map((spot) => spot.value));
-  return <div className="st-spots" style={{ gridTemplateColumns: `minmax(6rem, auto) repeat(${columns.length}, minmax(4.5rem, 1fr))`, '--rows': rows.length } as React.CSSProperties}><span />{columns.map((name) => <span key={name} className="st-spots__column">{name}</span>)}
-    {rows.map((row) => [<span key={row.id} className="st-lines"><strong>{row.name}</strong>{row.sub && <small>{row.sub}</small>}</span>, ...columns.map((column) => { const spot = spots.find((item) => item.row === row.id && item.column === column); return spot && spot.value > 0
-      ? <button type="button" key={column} aria-label={`${row.name}, ${column}, ${spot.text}`} aria-pressed={spot.id === selected} onClick={() => onSelect(spot.id)}><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r={Math.max(4, Math.sqrt(spot.value / top) * 48)} /></svg><span><strong>{spot.text}</strong>{spot.note && <small>{spot.note}</small>}</span></button> : <span key={column} className="st-spots__none">–</span>; })])}</div>;
+export type Point = { id: string; at: number; value: number; color: string; title: string; lines: [text: string, name: string][] };
+export type Zone = { from: number; to: number; name: string; note: string };
+/** Every single thing as a dot: when it happened and how much it is about. The time is divided into named zones. */
+export function Points({ points, zones, axis, format, selected, onSelect, label }: { points: Point[]; zones: Zone[]; axis: Tick[]; format: (value: number) => string; selected?: string; onSelect: (id: string) => void; label: string }) {
+  const [over, setOver] = useState<string>(); const tip = points.find((point) => point.id === over); const most = Math.max(1, ...points.map((point) => point.value)); const step = [0.5, 1, 2, 5, 10, 20, 50, 100].find((item) => most / item <= 5) ?? 200; const top = (Math.floor(most / step) + 1) * step;
+  return <div className="st-points" role="group" aria-label={label}>
+    <div className="st-points__axis" aria-hidden="true">{Array.from({ length: Math.round(top / step) + 1 }, (_, index) => <span key={index} style={{ insetBlockEnd: `${((index * step) / top) * 100}%` }}>{format(index * step).replace('.00', '')}</span>)}</div>
+    <div className="st-points__zones">{zones.map((zone) => <div key={zone.name} style={{ insetInlineStart: `${zone.from * 100}%`, inlineSize: `${(zone.to - zone.from) * 100}%` }}><strong>{zone.name}</strong><span>{zone.note}</span></div>)}</div>
+    <div className="st-points__plot">{Array.from({ length: Math.round(top / step) + 1 }, (_, index) => <hr key={index} className={index ? undefined : 'is-zero'} style={{ insetBlockEnd: `${((index * step) / top) * 100}%` }} />)}
+      {zones.filter((zone) => zone.from > 0).map((zone) => <i key={zone.name} style={{ insetInlineStart: `${zone.from * 100}%` }} />)}
+      {points.map((point) => <button type="button" key={point.id} aria-pressed={point.id === selected} aria-label={`${point.title}, ${point.lines.map(([text]) => text).join(', ')}`} style={{ insetInlineStart: `${point.at * 100}%`, insetBlockEnd: `${(point.value / top) * 100}%`, '--own': point.color } as React.CSSProperties} onPointerEnter={() => setOver(point.id)} onPointerLeave={() => setOver(undefined)} onFocus={() => setOver(point.id)} onBlur={() => setOver(undefined)} onClick={() => onSelect(point.id)}><b /></button>)}
+      {tip && <div className="st-tip" aria-hidden="true" style={{ insetBlockStart: 'auto', insetBlockEnd: `min(calc(100% - 6rem), ${(tip.value / top) * 100}%)`, ...(tip.at > 0.5 ? { insetInlineEnd: `calc(${(1 - tip.at) * 100}% + 1rem)` } : { insetInlineStart: `calc(${tip.at * 100}% + 1rem)` }) }}><span>{tip.title}</span>{tip.lines.map(([text, name], index) => <span key={text + name} className="st-tip__line"><i style={{ background: index ? 'transparent' : tip.color }} /><strong>{text}</strong><span>{name}</span></span>)}</div>}</div>
+    <div className="st-points__labels" aria-hidden="true">{axis.map((tick) => <span key={tick.at} className={tick.at > 0.94 ? 'is-end' : undefined} style={tick.at > 0.94 ? { insetInlineEnd: 0 } : { insetInlineStart: `${tick.at * 100}%` }}>{tick.label}</span>)}</div></div>;
 }
 
 /** A legend with the shapes of a picture. */

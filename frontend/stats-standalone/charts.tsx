@@ -130,16 +130,16 @@ export function Bars({ rows, onPick, hint, limit = 6 }: { rows: Bar[]; onPick?: 
 }
 
 export type Cell = { /** Underlined, for hours with an open day. */ mark?: boolean;  key: string; row: number; column: number; value: number; text: string; title: string };
-export function Heat({ rows, columns, cells, selected, onSelect, label }: { rows: string[]; columns: string[]; cells: Cell[]; selected?: string; onSelect?: (key: string) => void; label: string }) {
+export function Heat({ rows, columns, cells, selected, onSelect, label, tall }: { tall?: boolean; rows: string[]; columns: string[]; cells: Cell[]; selected?: string; onSelect?: (key: string) => void; label: string }) {
   const top = Math.max(1e-9, ...cells.map((cell) => cell.value));
   return (
-    <div className="st-heat" role="group" aria-label={label} style={{ gridTemplateColumns: `auto repeat(${columns.length}, minmax(0, 1fr))` }}>
+    <div className={tall ? 'st-heat st-heat--tall' : 'st-heat'} role="group" aria-label={label} style={{ gridTemplateColumns: `auto repeat(${columns.length}, minmax(0, 1fr))` }}>
       <span />{columns.map((name) => <span key={name} className="st-heat__column">{name.split(':')[0]}<span>{name.includes(':') && ':00'}</span></span>)}
       {rows.map((name, row) => [<span key={name} className="st-heat__row">{name}</span>, ...columns.map((_, column) => {
         const cell = cells.find((item) => item.row === row && item.column === column);
         if (!cell) return <span key={`${row}-${column}`} className="st-heat__none" />;
         const share = cell.value / top;
-        return <button type="button" key={cell.key} aria-label={cell.title} title={cell.title} aria-pressed={selected === cell.key} className={`${share > 0.8 ? 'is-strong' : ''}${cell.mark ? ' is-marked' : ''}`} style={{ '--share': `${Math.round(8 + share * 92)}%` } as React.CSSProperties} onClick={() => onSelect?.(cell.key)}>{cell.text}</button>;
+        return <button type="button" key={cell.key} aria-label={cell.title} title={cell.title} aria-pressed={selected === cell.key} className={`${share > 0.8 ? 'is-strong' : ''}${cell.mark ? ' is-marked' : ''}`} style={{ '--share': `${share ? Math.round(8 + share * 92) : tall ? 0 : 8}%` } as React.CSSProperties} onClick={() => onSelect?.(cell.key)}>{cell.text}</button>;
       })])}
     </div>
   );

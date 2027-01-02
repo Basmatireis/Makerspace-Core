@@ -12,7 +12,7 @@ export const setExtras = (next: Extra[]) => { extras = next; };
 
 const clock = (hour: number) => `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor((hour % 1) * 60 + 1e-6)).padStart(2, '0')}`;
 const startOf = (job: Job) => zonedDateTimeToISO(job.day, clock(job.start));
-const reference = (job: Job) => `J-${job.day.slice(0, 4)}-${String(job.no).padStart(6, '0')}`;
+export const reference = (job: Job) => `J-${job.day.slice(0, 4)}-${String(job.no).padStart(6, '0')}`;
 const FIRST = ['Anna', 'Ben', 'Clara', 'David', 'Ela', 'Felix', 'Greta', 'Hannes', 'Ida', 'Jonas', 'Kira', 'Luca', 'Mira', 'Nils', 'Olga', 'Paul', 'Rosa', 'Simon', 'Tina', 'Vera'];
 const LAST = ['Auer', 'Berger', 'Ebner', 'Fuchs', 'Gruber', 'Huber', 'Koller', 'Lang', 'Moser', 'Novak', 'Pichler', 'Reiter', 'Steiner', 'Wagner', 'Winkler', 'Zeller', 'Eder'];
 const nameOf = (person: number) => `${FIRST[person % 20]} ${LAST[person % 17]}`;

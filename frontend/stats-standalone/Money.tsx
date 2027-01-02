@@ -6,14 +6,15 @@ import { FIRST_DAY, TODAY } from './data';
 import { bucketsOf, count, decimal, dimension, euro, hoursText, measure, percent, split, stepOf, sum } from './compute';
 import { Bars, Columns, Legend } from './charts';
 import { Board, Picture, type TabProps } from './Board';
-import { Blocks, Keys, Spots } from './forms';
+import { Blocks, Keys, placeOf, Points, timeAxis } from './forms';
+import { reference } from './jobsApi';
 import { Flow } from './Flow';
 import { articleTree, between, filtered, incomeOf, ledgerOf, sourcesOf, spentOf, spentOn, type Node } from './ledger';
 import { Change, Panel, Part, useNarrow } from './parts';
 import { useStats } from './store';
 import { JobsLink } from './JobsLink';
 
-const AGES = [['Less than 2 weeks old', 0, 14], ['2 to 8 weeks old', 14, 56], ['Older than 8 weeks', 56, 9999]] as const;
+const AGES = [['Under 2 weeks', 0, 14], ['2 to 8 weeks', 14, 56], ['Over 8 weeks', 56, 9999]] as const;
 const signed = (value: number) => `${value > 0 ? '+' : ''}${euro(value)}`;
 export function Money({ go, figure, pick }: TabProps) {
   const { now, then, shift, range, filter, periodName } = useStats();
@@ -26,7 +27,7 @@ export function Money({ go, figure, pick }: TabProps) {
   const income = incomeOf(ledger); const spent = spentOf(ledger); const spending = spentOn(ledger.purchases);
   const age = (day: string) => (Date.parse(TODAY) - Date.parse(day)) / 86_400_000; const total = (rows: typeof jobs) => sum(rows.map((job) => job.charged));
   const open = [['Not on an order', jobs.filter((job) => !job.billed && job.charged > 0)], ['Ordered, not paid', jobs.filter((job) => job.billed && !job.paid && job.charged > 0)]] as const;
-  const openAll = open.flatMap(([, rows]) => rows); const ages = open.flatMap(([name, rows]) => AGES.map(([when, from, to]) => { const own = rows.filter((job) => age(job.day) >= from && age(job.day) < to); return { id: `${name} ${when}`, name, sub: when, own, value: total(own), from: [range.from, addDays(TODAY, 1 - to)].sort()[1], to: [range.to, addDays(TODAY, -from)].sort()[0] }; })).filter((item) => item.own.length);
+  const openAll = open.flatMap(([, rows]) => rows);
   const machines = split(now, dimension('machine'), charged); const groups = split(now, dimension('group'), charged); const firstGroup = [...groups].sort((a, b) => b.value - a.value)[0];
   const figures = [
     { id: 'flow', group: 'Overall', label: 'Income and expenses', value: signed(income - spent), change: <span className="st-change">{euro(income)} in, {euro(spent)} out</span> },
@@ -81,9 +82,17 @@ export function Money({ go, figure, pick }: TabProps) {
       <Part title="On which machines"><Bars limit={5} rows={split(row.data, dimension('machine'), charged).map((item) => ({ key: item.key, name: item.name, value: item.value, text: euro(item.value) }))} /></Part>
       <Button kind="tertiary" size="md" onClick={() => narrow('group', row.key)}>{filter.group?.includes(row.key) ? 'Remove this filter' : `Show only ${row.name}`}</Button></Panel> : <Panel title="Pricing groups">{null}</Panel>;
   } else {
-    const row = ages.find((item) => item.id === picked) ?? [...ages].sort((a, b) => b.value - a.value)[0];
-    picture = <Picture title="Finished jobs that are not paid" data={{ head: ['State', 'Age', 'Jobs', '€'], rows: ages.map((item) => [item.name, item.sub, item.own.length, item.value]) }} format={(value, column) => (column === 2 ? count(value) : euro(value))}><Spots selected={row?.id} onSelect={setPicked} columns={AGES.map(([when]) => when)} rows={open.map(([name, rows]) => ({ id: name, name, sub: `${euro(total(rows))} in ${count(rows.length)} jobs` }))} spots={ages.map((item) => ({ id: item.id, row: item.name, column: item.sub, value: item.value, text: euro(item.value), note: `${item.own.length} jobs` }))} /></Picture>;
-    panel = row ? <Panel title={row.name} meta={row.sub}><div className="st-big"><strong>{euro(row.value)}</strong><span className="st-change">{row.own.length} jobs</span></div><Part title="Largest"><Bars rows={[...row.own].sort((a, b) => b.charged - a.charged).slice(0, 5).map((job) => ({ key: String(job.no), name: dimension('machine').name(job.machine), value: job.charged, text: euro(job.charged) }))} /></Part><JobsLink tab="money" count={row.own.length} from={row.from} to={row.to} billing={row.name === 'Not on an order' ? 'not_on_order' : 'on_order'} more={row.name === 'Not on an order' ? [] : [{ key: 'unpaid', ids: ['yes'] }]} /></Panel> : <Panel title="Not paid yet"><p className="st-quiet">Everything is paid.</p></Panel>;
+    const all = { from: range.from, to: range.to < TODAY ? range.to : TODAY }; const job = openAll.find((item) => String(item.no) === picked); const stateOf = (item: (typeof jobs)[0]) => (item.billed ? 'Ordered, not paid' : 'Not on an order'); const days = (item: (typeof jobs)[0]) => `${count(age(item.day))} days old`;
+    const zones = [...AGES].reverse().map(([name, from, to]) => { const own = openAll.filter((item) => age(item.day) >= from && age(item.day) < to); return { name, note: own.length ? `${euro(total(own))}, ${count(own.length)} ${own.length === 1 ? 'job' : 'jobs'}` : 'None', from: Math.max(0, placeOf(all, addDays(TODAY, 1 - to))), to: Math.min(1, placeOf(all, addDays(TODAY, -from), 24)) }; }).filter((zone) => zone.to > zone.from);
+    const oldest = [...openAll].sort((a, b) => a.day.localeCompare(b.day)).slice(0, 4); const machine = dimension('machine').name;
+    picture = <Picture title="Finished jobs that are not paid" note="Further left is older, further up is more money." legend={<Legend items={open.map(([name]) => name)} />} data={{ head: ['Job', 'Day', 'Days old', 'Machine', 'State', '€'], rows: [...openAll].sort((a, b) => a.day.localeCompare(b.day)).map((item) => [reference(item), item.day, age(item.day), machine(item.machine), stateOf(item), item.charged]) }} format={(value, column) => (column === 2 ? count(value) : euro(value))}>
+      {openAll.length ? <Points label="Jobs that are not paid, by day and price" selected={job && String(job.no)} onSelect={(id) => setPicked(id === picked ? undefined : id)} axis={timeAxis(all)} zones={zones} format={euro} points={openAll.map((item) => ({ id: String(item.no), at: placeOf(all, item.day, item.start), value: item.charged, color: item.billed ? 'var(--st-2)' : 'var(--st-1)', title: `${dayMonthLabel(item.day)} ${item.day.slice(0, 4)}, ${days(item)}`, lines: [[euro(item.charged), stateOf(item)], [machine(item.machine), '']] }))} /> : <p className="st-quiet">Everything is paid.</p>}</Picture>;
+    panel = job ? <Panel title={machine(job.machine)} meta={reference(job)}><div className="st-big"><strong>{euro(job.charged)}</strong><span className="st-change">{stateOf(job)}</span></div>
+      <dl className="st-facts"><dt>Finished</dt><dd>{dayMonthLabel(job.day)} {job.day.slice(0, 4)}</dd><dt>Age</dt><dd>{count(age(job.day))} days</dd><dt>Material</dt><dd>{dimension('material').name(job.material)}</dd><dt>Pricing group</dt><dd>{job.group}</dd></dl>
+      <div className="st-row"><JobsLink tab="money" count={1} search={reference(job)} from={job.day} to={job.day} /><Button kind="ghost" size="md" onClick={() => setPicked(undefined)}>Back to all</Button></div></Panel>
+      : <Panel title="Not paid yet"><div className="st-big"><strong>{euro(total(openAll))}</strong><span className="st-change">{count(openAll.length)} jobs</span></div>
+        {open.map(([name, rows], index) => rows.length > 0 && <Part key={name} title={name}><dl className="st-facts"><dt>{count(rows.length)} {rows.length === 1 ? 'job' : 'jobs'}</dt><dd>{euro(total(rows))}</dd></dl><JobsLink tab="money" count={rows.length} what={rows.length === 1 ? 'job' : 'jobs'} billing={index ? 'on_order' : 'not_on_order'} more={index ? [{ key: 'unpaid', ids: ['yes'] }] : []} /></Part>)}
+        {oldest.length > 0 && <Part title="Oldest"><ul className="st-lined">{oldest.map((item) => <li key={item.no}><button type="button" onClick={() => setPicked(String(item.no))}>{machine(item.machine)}, {euro(item.charged)}<small>{dayMonthLabel(item.day)}, {stateOf(item).toLowerCase()}</small></button></li>)}</ul></Part>}</Panel>;
   }
   return <Board tab="money" figures={figures} chosen={chosen} onChoose={choose} onPick={setPicked} picture={picture} panel={panel} />;
 }
