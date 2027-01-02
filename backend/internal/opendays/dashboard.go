@@ -103,9 +103,22 @@ func (s *Service) OwnStatistics(
 	principal authorization.Principal,
 	now time.Time,
 ) (OwnStatistics, error) {
+	return s.StatisticsOf(ctx, principal, principal.PersonID, now)
+}
+
+// StatisticsOf are the same figures for any person. Those of somebody else need `supervisor_dashboard.read`.
+func (s *Service) StatisticsOf(
+	ctx context.Context,
+	principal authorization.Principal,
+	personID uuid.UUID,
+	now time.Time,
+) (OwnStatistics, error) {
+	if personID != principal.PersonID && !principal.Has(authorization.SupervisorDashboardRead) {
+		return OwnStatistics{}, apperror.PermissionDenied
+	}
 	row, err := opendaysdb.New(s.pool).GetOwnOpenDayStatistics(
 		ctx,
-		opendaysdb.GetOwnOpenDayStatisticsParams{PersonID: principal.PersonID, Now: now},
+		opendaysdb.GetOwnOpenDayStatisticsParams{PersonID: personID, Now: now},
 	)
 	if err != nil {
 		return OwnStatistics{}, err

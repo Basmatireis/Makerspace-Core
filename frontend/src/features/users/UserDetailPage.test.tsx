@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { Account, CreateAccountRequest } from '../../api/generated/models';
+import type { Account, CreateAccountRequest, PersonStatistics } from '../../api/generated/models';
 import { PermissionId } from '../../api/generated/models';
 import { App } from '../../app/App';
 import {
@@ -75,6 +75,32 @@ describe('User detail page', () => {
 
     await waitFor(() => expect(request).toEqual({ expectedVersion: 1, phone: '+43 660 1' }));
     expect(await screen.findByText('Details saved')).toBeInTheDocument();
+  });
+
+  it('shows the statistics of the person, each part only when the API sends it', async () => {
+    let sent: PersonStatistics = { memberSince: '2025-01-01', membership: null };
+    server.use(
+      http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture([PermissionId.peoplereadall]))),
+      http.get(`*/api/v1/people/${otherPersonId}`, () => HttpResponse.json(personFixture())),
+      http.get(`*/api/v1/people/${otherPersonId}/statistics`, () => HttpResponse.json(sent)),
+    );
+    const first = renderRoute(<App />, `/people/${otherPersonId}?tab=statistics`);
+    expect(await screen.findByText('Joined')).toBeInTheDocument();
+    expect(screen.queryByText('Event shifts')).not.toBeInTheDocument();
+    expect(screen.queryByText('Machine time')).not.toBeInTheDocument();
+    expect(screen.queryByText('Recent jobs')).not.toBeInTheDocument();
+    first.unmount();
+
+    sent = { ...sent, openDaysStaffed: 14, openDayHours: 56, lastStaffedAt: null, recentJobs: [], recentOrders: [] };
+    renderRoute(<App />, `/people/${otherPersonId}?tab=statistics`);
+    expect(await screen.findByText('56 hours staffed')).toBeInTheDocument();
+    expect(screen.queryByText('Event shifts')).not.toBeInTheDocument();
+    expect(screen.getByText('No jobs yet.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'All orders' })).toHaveAttribute(
+      'href',
+      `/orders?customer=${otherPersonId}`,
+    );
+    expect(screen.getByRole('link', { name: 'All jobs' }).getAttribute('href')).toContain(`customer=${otherPersonId}`);
   });
 
   it('shows the details read-only without people.update.all', async () => {

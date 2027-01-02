@@ -173,3 +173,32 @@ func TestOwnOrdersAndJobsAreScopedToTheCaller(t *testing.T) {
 		t.Fatalf("statistics without machine_jobs.read: %v", e)
 	}
 }
+
+func TestRecentJobsOfSomebodyElseNameTheOrderOnlyWithOrdersRead(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	member := f.principal(t, memberPermissions...)
+	job := f.personJob(t, member.PersonID, f.person, uuid.Nil, "", "successful", 3)
+	payment := ownPayment("10.00", nil, []uuid.UUID{job.ID}, receipt("cash", "10"))
+	if _, err := f.s.PayOwn(ctx, member, payment, nil); err != nil {
+		t.Fatal(err)
+	}
+	own := f.principal(t, authorization.MachineJobsRead)
+	own.PersonID = member.PersonID
+	for name, test := range map[string]struct {
+		reader authorization.Principal
+		named  bool
+	}{
+		"own, without orders.read":   {own, true},
+		"other, without orders.read": {f.principal(t, authorization.MachineJobsRead), false},
+		"other, with orders.read":    {f.principal(t, authorization.MachineJobsRead, authorization.OrdersRead), true},
+	} {
+		jobs, err := f.jobs.RecentJobsOf(ctx, test.reader, member.PersonID)
+		if err != nil || len(jobs) != 1 || jobs[0].Billing == nil {
+			t.Fatalf("%s: recent jobs = %+v, %v", name, jobs, err)
+		}
+		if (jobs[0].OrderReference != nil) != test.named {
+			t.Fatalf("%s: order reference = %v", name, jobs[0].OrderReference)
+		}
+	}
+}

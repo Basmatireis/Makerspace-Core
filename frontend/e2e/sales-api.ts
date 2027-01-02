@@ -711,7 +711,7 @@ export async function installSalesApi(page: Page, world: SalesWorld = createSale
       const input = body ?? {};
       if (input.kind === 'inventory_item') {
         const sold = world.materials.find((entry) => entry.id === input.materialId)!;
-        const groupPrice = sold.prices.find((price) => price.pricingGroupId === world.groups[0].id);
+        const groupPrice = sold.prices.find((price) => price.pricingGroupId === ids.members);
         const unitPrice = (input.unitPrice as string | undefined) ?? groupPrice?.rate;
         if (!unitPrice)
           return ok(
@@ -758,6 +758,21 @@ export async function installSalesApi(page: Page, world: SalesWorld = createSale
         version: found.version + 1,
       });
       return ok(route, found, 201);
+    }
+
+    // Finalize, together with its payments if there are any.
+    if ((match = path.match(/^\/api\/v1\/orders\/([^/]+)\/checkout$/)) && method === 'POST') {
+      const found = world.orders.find((entry) => entry.id === match![1])!;
+      const paid = (body!.payments as { amount: string }[]).reduce((sum, entry) => sum + Number(entry.amount), 0);
+      const rest = Number(found.totalAmount) - paid;
+      Object.assign(found, {
+        status: 'finalized',
+        settledAmount: paid.toFixed(2),
+        outstandingAmount: rest.toFixed(2),
+        settlementState: rest > 0 ? (paid > 0 ? 'partially_paid' : 'unpaid') : 'paid',
+        version: found.version + 1,
+      });
+      return ok(route, found);
     }
 
     // Price changes of a draft: items first, then the total.
@@ -1025,6 +1040,11 @@ export async function installSalesApi(page: Page, world: SalesWorld = createSale
           },
         ],
       });
+    if ((match = path.match(/^\/api\/v1\/materials\/([^/]+)$/)) && method === 'GET')
+      return ok(
+        route,
+        world.materials.find((entry) => entry.id === match![1]),
+      );
     if (path === '/api/v1/materials') return ok(route, { ...pageOf(world.materials), totalInventoryValue: '20.00' });
     if (path === '/api/v1/machines') return ok(route, pageOf([]));
     if (path === '/api/v1/pricing/quote')

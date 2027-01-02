@@ -126,6 +126,7 @@
   .cds--data-table:has(
     .mj-cell-stack > :nth-child(2):not(.mj-show-narrow),
     .ev-cell-stack > :nth-child(2),
+    .people-table__lines > :nth-child(2),
     .od-cell-2,
     .an-name + small:not(.an-narrow)
   )

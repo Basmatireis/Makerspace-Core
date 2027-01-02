@@ -845,6 +845,7 @@ export * from './personMakerspaceStatus';
 export * from './personNotificationSettings';
 export * from './personOpenDayAssignmentSummary';
 export * from './personPage';
+export * from './personStatistics';
 export * from './planWorkingGroupTicketRequest';
 export * from './postSessionDestination';
 export * from './previewConfigurationImportParams';

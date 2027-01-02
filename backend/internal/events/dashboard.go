@@ -6,6 +6,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	eventsdb "github.com/Basmatireis/Makerspace-Core/backend/internal/events/db"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/google/uuid"
 )
 
@@ -104,9 +105,28 @@ func (s *Service) OwnShiftStatistics(
 	principal authorization.Principal,
 	now time.Time,
 ) (OwnShiftStatistics, error) {
+	return s.ShiftStatisticsOf(ctx, principal, principal.PersonID, now)
+}
+
+// CanReadShiftStatistics reports whether the principal may see what somebody else did in event shifts: whoever reads
+// events and sees who fills a place.
+func CanReadShiftStatistics(principal authorization.Principal) bool {
+	return canRead(principal) && canSeeHelperNames(principal)
+}
+
+// ShiftStatisticsOf are the same figures for any person. Those of somebody else need CanReadShiftStatistics.
+func (s *Service) ShiftStatisticsOf(
+	ctx context.Context,
+	principal authorization.Principal,
+	personID uuid.UUID,
+	now time.Time,
+) (OwnShiftStatistics, error) {
+	if personID != principal.PersonID && !CanReadShiftStatistics(principal) {
+		return OwnShiftStatistics{}, apperror.PermissionDenied
+	}
 	row, err := eventsdb.New(s.pool).GetOwnShiftStatistics(
 		ctx,
-		eventsdb.GetOwnShiftStatisticsParams{PersonID: &principal.PersonID, Now: now},
+		eventsdb.GetOwnShiftStatisticsParams{PersonID: &personID, Now: now},
 	)
 	if err != nil {
 		return OwnShiftStatistics{}, err

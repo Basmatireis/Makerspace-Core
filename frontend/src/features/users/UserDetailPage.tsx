@@ -30,7 +30,11 @@ const PersonNotifications = lazy(() =>
   import('./detail/PersonNotifications').then(({ PersonNotifications }) => ({ default: PersonNotifications })),
 );
 
-type TabKey = 'overview' | 'account' | 'notifications';
+const PersonStatistics = lazy(() =>
+  import('./detail/PersonStatistics').then(({ PersonStatistics }) => ({ default: PersonStatistics })),
+);
+
+type TabKey = 'overview' | 'statistics' | 'account' | 'notifications';
 
 /** Links from before the page had three tabs. Everything else opens the overview. */
 const formerTabs: Record<string, TabKey> = { 'account-access': 'account', 'roles-permissions': 'account' };
@@ -72,6 +76,7 @@ function UserDetailContent({ person }: { person: Person }) {
 
   const tabs: Array<{ key: TabKey; label: string }> = [
     { key: 'overview', label: 'Overview' },
+    { key: 'statistics', label: 'Statistics' },
     { key: 'account', label: 'Account & roles' },
     ...(access.canReadNotifications ? [{ key: 'notifications' as const, label: 'Notifications' }] : []),
   ];
@@ -107,6 +112,12 @@ function UserDetailContent({ person }: { person: Person }) {
 
   const renderTab = (tab: TabKey) => {
     if (tab === 'account') return <AccountTab person={person} account={account} access={access} ctrl={ctrl} />;
+    if (tab === 'statistics')
+      return (
+        <Suspense fallback={<LoadingSkeleton kind="cards" label="Loading statistics" />}>
+          <PersonStatistics personId={person.id} />
+        </Suspense>
+      );
     if (tab === 'notifications')
       return (
         <Suspense fallback={<LoadingSkeleton label="Loading notification settings" />}>
