@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { InlineNotification, Select, SelectItem, Tab, TabList, TabPanel, TabPanels, Tabs } from '@carbon/react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { Membership, OpenDayPeriod, SupervisorRow } from '../../api/generated/models';
+import { useUrlFilters } from '../../app/useUrlFilters';
 import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { PageShell } from '../../app/PageShell';
 import { ErrorState } from '../../app/PageState';
@@ -39,12 +40,13 @@ const TABS = [
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
+const FILTER_KEYS = ['todo', 'access', 'membership', 'days', 'training', 'labRules'];
 
 function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDayPeriod[] }) {
   const currentUser = useCurrentUser();
   const [periodId, setPeriodId] = useState<string | undefined>(undefined);
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState<StaffingFilterValues>({});
+  const [filters, setFilters] = useUrlFilters(FILTER_KEYS);
   const [sort, setSort] = useState<SortState>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
@@ -63,6 +65,14 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
   const record = useRoomAccess();
   const query = useQuery({ ...staffingDashboardOptions(periodId), placeholderData: keepPreviousData });
 
+  // Forget a finished to-do list for good, so that an Undo does not filter the table again.
+  const people = query.data?.supervisors;
+  useEffect(() => {
+    if (!people) return;
+    const open = dropDoneTodos(filters, people);
+    if (open.todo?.length !== filters.todo?.length) setFilters(open);
+  }, [people, filters, setFilters]);
+
   if (query.isPending) return <LoadingSkeleton kind="list-panel" label="Loading staffing" />;
   if (query.isError || !query.data) {
     return (
@@ -79,8 +89,6 @@ function PeopleTab({ canManage, periods }: { canManage: boolean; periods: OpenDa
   const period = periods.find((item) => item.id === semester?.periodId);
   const defs = filterDefs(supervisors);
   const applied = dropDoneTodos(filters, supervisors);
-  // Forget a finished to-do list for good, so that an Undo does not filter the table again.
-  if (applied.todo?.length !== filters.todo?.length) setFilters(applied);
   const visible = sortRows(filterRows(supervisors, search, applied), sort);
   // Only people the table shows can be chosen: whoever a filter hides must not change unseen.
   const chosen = visible.filter((row) => chosenIds.includes(row.personId));

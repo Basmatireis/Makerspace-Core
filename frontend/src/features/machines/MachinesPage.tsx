@@ -17,7 +17,8 @@ import { Controller, useForm } from 'react-hook-form';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { addWorkingGroupPlace, removeWorkingGroupPlace } from '../../api/generated/working-groups/working-groups';
 import { FilterTags } from '../../app/components/FilterTags';
-import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
+import { useUrlFilters } from '../../app/useUrlFilters';
+import { BatchFilter, type FilterCategory } from '../../app/BatchFilter';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
 import { ListWithPanel, useListPanelLayout } from '../../app/components/ListWithPanel';
 import { DestructiveActionDialog } from '../../app/DestructiveActionDialog';
@@ -223,6 +224,7 @@ function AddButton({ onAdd }: { onAdd: (what: 'machine' | 'place') => void }) {
 
 const STATES: MachineState[] = ['free', 'running', 'limited', 'maintenance', 'out_of_order', 'check', 'retired'];
 const NO_GROUP = 'none';
+const FILTER_KEYS = ['status', 'process', 'group', 'todo'];
 
 function MachineList() {
   const { now, items, status, refetch } = useMachineItems();
@@ -232,7 +234,7 @@ function MachineList() {
   const fits = useListPanelLayout();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<FilterValues>({});
+  const [filter, setFilter] = useUrlFilters(FILTER_KEYS);
   const [adding, setAdding] = useState<'machine' | 'place' | null>(null);
 
   const problemsOf = (item: MachineItem) =>

@@ -5,7 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { MachineHistoryEntry, MachineHistoryKind, MaintenancePlan } from '../../api/generated/models';
 import { removeMachineHistoryEntry } from '../../api/generated/machines/machines';
-import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
+import { useUrlFilters } from '../../app/useUrlFilters';
+import { BatchFilter, type FilterCategory } from '../../app/BatchFilter';
 import { FilterTags } from '../../app/components/FilterTags';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
 import { StackCard } from '../../app/components/CardList';
@@ -298,6 +299,7 @@ const SHOW_KINDS: { id: string; label: string; kinds: MachineHistoryKind[] }[] =
 const showIdOf = (kind: MachineHistoryKind) => SHOW_KINDS.find((item) => item.kinds.includes(kind))?.id ?? 'other';
 const ANYBODY = 'anybody';
 const NO_GROUP = 'none';
+const FILTER_KEYS = ['show', 'machine', 'due', 'who', 'group'];
 
 /**
  * The maintenance plans by when they are due, the selected one always beside them; of all machines or of one. The
@@ -310,7 +312,7 @@ export function MaintenanceTable({ item }: { item?: MachineItem }) {
   const history = useQuery({ ...machineHistoryOptions(item?.id ?? ''), enabled: Boolean(item) });
   const fits = useListPanelLayout();
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<FilterValues>({});
+  const [filter, setFilter] = useUrlFilters(FILTER_KEYS);
   const [picked, setPicked] = useState('');
   const [doing, setDoing] = useState<MaintenancePlan | null>(null);
   const [editing, setEditing] = useState<{ plan?: MaintenancePlan } | null>(null);

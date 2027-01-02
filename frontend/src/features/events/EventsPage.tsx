@@ -22,6 +22,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { dateOf, longDate } from '../opendays/model/dates';
 import type { Event, EventListScope, EventStatus } from '../../api/generated/models';
 import { LoadingSkeleton } from '../../app/LoadingSkeleton';
+import { useUrlFilters } from '../../app/useUrlFilters';
 import { appliedFilters, BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 import { FilterTags } from '../../app/components/FilterTags';
 import { periodCategory, periodOf } from '../../app/components/periodCategory';
@@ -106,6 +107,7 @@ const PAST_FILTERS: FilterCategory[] = [
   periodCategory(),
   OWNER,
 ];
+const FILTER_KEYS = ['status', 'staffing', 'period', 'from', 'to', 'owner', 'past'];
 
 const matches = (ref: ShiftRef, search: string) =>
   !search ||
@@ -132,8 +134,10 @@ export function EventsPage({
   const [creating, setCreating] = useState(false);
   // Filters in the table toolbar instead of extra tabs.
   const [onlyMine, setOnlyMine] = useState(false);
-  const [withPast, setWithPast] = useState(false);
-  const [filters, setFilters] = useState<FilterValues>({});
+  const [urlFilters, setUrlFilters] = useUrlFilters(FILTER_KEYS);
+  const withPast = Boolean(urlFilters.past?.length);
+  // The address holds only the id of the owner; the name is what was chosen or what the list says.
+  const [ownerName, setOwnerName] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -163,7 +167,15 @@ export function EventsPage({
   const section: Section =
     requested && sections.some((item) => item.id === requested) ? requested : organizer ? 'events' : 'open';
   const setSection = (id: string) => {
-    setParams(id === (organizer ? 'events' : 'open') ? {} : { tab: id }, { replace: true });
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (id === (organizer ? 'events' : 'open')) next.delete('tab');
+        else next.set('tab', id);
+        return next;
+      },
+      { replace: true },
+    );
     setSelectedShift(null);
     setSelectedEvent(null);
   };
@@ -171,18 +183,19 @@ export function EventsPage({
   const debouncedSearch = useDebouncedValue(search.trim());
   const scope: EventListScope = withPast ? 'past' : 'planned';
   const filterCategories = withPast ? PAST_FILTERS : PLANNED_FILTERS;
-  const applyFilters = (values: FilterValues) => {
-    setFilters(values);
+  const applyFilters = (values: FilterValues, past = withPast) => {
+    setUrlFilters({ ...values, past: past ? ['1'] : [] });
+    setOwnerName(values.ownerName?.[0] ?? '');
     setPage(1);
   };
   const list = useQuery({
     ...eventListQueryOptions({
       scope,
       search: debouncedSearch || undefined,
-      ownerPersonId: filters.owner?.[0],
-      status: filters.status?.length ? (filters.status as EventStatus[]) : undefined,
-      helpersMissing: filters.staffing?.length ? true : undefined,
-      ...periodInstants(periodOf(filters, !withPast)),
+      ownerPersonId: urlFilters.owner?.[0],
+      status: urlFilters.status?.length ? (urlFilters.status as EventStatus[]) : undefined,
+      helpersMissing: urlFilters.staffing?.length ? true : undefined,
+      ...periodInstants(periodOf(urlFilters, !withPast)),
       page,
       pageSize,
     }),
@@ -191,6 +204,9 @@ export function EventsPage({
   });
   const events = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
+  const owner = urlFilters.owner?.[0];
+  const ownerLabel = ownerName || events.find((event) => event.ownerPersonId === owner)?.ownerName;
+  const filters: FilterValues = { ...urlFilters, ownerName: owner && ownerLabel ? [ownerLabel] : [] };
 
   const isShiftSection = section === 'open' || section === 'short';
   const mineOnly = section === 'open' && onlyMine;
@@ -334,9 +350,8 @@ export function EventsPage({
                       className={withPast ? 'evl-filter is-on' : 'evl-filter'}
                       aria-pressed={withPast}
                       onClick={() => {
-                        setWithPast((value) => !value);
                         // Status, staffing and period differ between the two lists; the owner stays.
-                        applyFilters({ owner: filters.owner ?? [], ownerName: filters.ownerName ?? [] });
+                        applyFilters({ owner: filters.owner ?? [], ownerName: filters.ownerName ?? [] }, !withPast);
                         setSelectedEvent(null);
                       }}
                     >

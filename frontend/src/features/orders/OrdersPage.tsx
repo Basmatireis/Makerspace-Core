@@ -168,7 +168,7 @@ function OrdersTable({ orders }: { orders: Order[] }) {
   const reasonsOf = (order: Order) => attention.get(order.id) ?? [];
   const inTab = (order: Order) => (tab === 'attention' ? reasonsOf(order).length > 0 : sectionOf(order) === tab);
 
-  // Counts every order once per tab, status view, attention reason and invoice state, so it is kept until the orders change.
+  // Counts every order once per tab, status view, and attention reason, so it is kept until the orders change.
   const counts = useMemo(() => {
     const reasonsOfOrder = (order: Order) => attention.get(order.id) ?? [];
     return {
@@ -187,11 +187,9 @@ function OrdersTable({ orders }: { orders: Order[] }) {
       views: Object.fromEntries(
         STATUS_VIEWS.map((view) => [view.id, orders.filter((order) => view.has(order)).length]),
       ),
-      invoices: Object.fromEntries(
-        INVOICE_KEYS.map((id) => [id, orders.filter((order) => invoiceKey(order) === id).length]),
-      ),
     };
   }, [orders, attention]);
+  const invoicesInTab = orders.filter(inTab).map(invoiceKey);
   const customers = useMemo(
     () =>
       [
@@ -458,7 +456,11 @@ function OrdersTable({ orders }: { orders: Order[] }) {
             {
               key: 'invoice',
               label: 'Invoice',
-              options: INVOICE_KEYS.map((id) => ({ id, label: invoiceLabel(id), count: counts.invoices[id] })),
+              options: INVOICE_KEYS.map((id) => ({
+                id,
+                label: invoiceLabel(id),
+                count: invoicesInTab.filter((key) => key === id).length,
+              })),
             },
             ...(tab === 'attention' ? [] : customerAndCreated),
           ]}

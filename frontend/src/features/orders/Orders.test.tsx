@@ -143,6 +143,17 @@ describe('orders list', () => {
     expect(rows()).toHaveLength(before);
   });
 
+  it('counts the invoice states of the open tab only', async () => {
+    as(everything);
+    orderList(all);
+    const user = userEvent.setup();
+    renderRoute(<App />, '/orders?section=paid');
+    await screen.findByRole('table', { name: 'Orders' });
+    await user.click(screen.getByLabelText('Filters', { selector: 'button' }));
+    expect(screen.getByRole('checkbox', { name: 'No invoice (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Awaiting approval (0)' })).toBeInTheDocument();
+  });
+
   it('searches the invoice request reference and the status label, not only reference and customer', async () => {
     as(everything);
     orderList(all);

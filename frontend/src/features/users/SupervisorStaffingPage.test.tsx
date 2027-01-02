@@ -171,6 +171,15 @@ describe('Staffing people', () => {
     expect(bodyRows()).toHaveLength(7);
   });
 
+  it('keeps its filters in the address and forgets a to-do list nobody is on', async () => {
+    serve(members, read);
+    const { router } = renderRoute(<App />, '/people/staffing?days=missing&todo=take');
+    await screen.findByRole('table', { name: 'People this semester' });
+    expect(screen.getByRole('button', { name: 'Below minimum' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(router.state.location.search).toBe('?days=missing'));
+    expect(bodyRows()).toHaveLength(1);
+  });
+
   it('records access from a to-do and undoes it from the confirmation', async () => {
     const user = userEvent.setup();
     const bodies: unknown[] = [];

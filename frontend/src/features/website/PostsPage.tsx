@@ -22,7 +22,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { WebsitePost } from '../../api/generated/models';
 import { formatDateTime } from '../../app/dateTime';
 import { useNow } from '../../app/useNow';
-import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
+import { useUrlFilters } from '../../app/useUrlFilters';
+import { BatchFilter, type FilterCategory } from '../../app/BatchFilter';
 import { FilterTags } from '../../app/components/FilterTags';
 import { PageShell } from '../../app/PageShell';
 import { EmptyState } from '../../app/PageState';
@@ -35,6 +36,7 @@ import { colorsQuery, postsQuery } from './queries';
 const CATEGORIES: FilterCategory[] = [
   { key: 'status', label: 'Status', options: ['Draft', 'Planned', 'Online'].map((label) => ({ id: label, label })) },
 ];
+const FILTER_KEYS = ['status'];
 
 /** `/website/posts`: everything of the website that is written here. */
 export function PostsPage() {
@@ -42,7 +44,7 @@ export function PostsPage() {
   const { canManage, canPublish } = useWebsiteRights();
   const now = useNow(30_000);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<FilterValues>({});
+  const [filter, setFilter] = useUrlFilters(FILTER_KEYS);
   const [deleting, setDeleting] = useState<WebsitePost | null>(null);
   const posts = useQuery(postsQuery());
   const colors = useQuery(colorsQuery()).data?.items;

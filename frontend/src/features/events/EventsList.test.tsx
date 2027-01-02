@@ -68,6 +68,31 @@ describe('Event list', () => {
     expect(urls.at(-1)?.searchParams.get('page')).toBe('1');
   });
 
+  it('reads its filters from the address and names the owner from the list', async () => {
+    server.use(
+      http.get('*/api/v1/auth/me', () =>
+        HttpResponse.json(currentUserFixture([PermissionId.eventsread, PermissionId.eventsmanage])),
+      ),
+      http.get(`*/api/v1/events/${eventId}/**`, () => HttpResponse.json({ items: [] })),
+    );
+    const urls = listRequests();
+    const user = userEvent.setup();
+    const owner = eventFixture().ownerPersonId!;
+    const { router } = renderRoute(<App />, `/events?past=1&status=cancelled&owner=${owner}`);
+    await screen.findByRole('link', { name: 'Autumn exhibition' });
+    const query = urls.at(-1)!.searchParams;
+    expect([query.get('scope'), query.getAll('status'), query.get('ownerPersonId')]).toEqual([
+      'past',
+      ['cancelled'],
+      owner,
+    ]);
+    const tags = screen.getByRole('group', { name: 'Applied filters' });
+    expect(tags).toHaveTextContent('Cancelled');
+    expect(tags).toHaveTextContent('Grace Hopper');
+    await user.click(screen.getByRole('button', { name: 'Past events' }));
+    await waitFor(() => expect(router.state.location.search).toBe(`?owner=${owner}`));
+  });
+
   it('shows helpers the shifts they can take across events and joins with one click', async () => {
     let joined = false;
     server.use(
