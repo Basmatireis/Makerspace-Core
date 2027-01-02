@@ -157,5 +157,12 @@ export function Points({ points, zones, axis, format, selected, onSelect, label 
     <div className="st-points__labels" aria-hidden="true">{axis.map((tick) => <span key={tick.at} className={tick.at > 0.94 ? 'is-end' : undefined} style={tick.at > 0.94 ? { insetInlineEnd: 0 } : { insetInlineStart: `${tick.at * 100}%` }}>{tick.label}</span>)}</div></div>;
 }
 
+export type Level = { id: string; name: string; note: string; text: string; total: number; recent: number; earlier: number };
+/** Equally tall columns that fill up: all of them are the whole, so the levels can be compared across very different sizes. */
+export function Levels({ columns, selected, onSelect, label }: { columns: Level[]; selected?: string; onSelect: (id: string) => void; label: string }) {
+  return <div className="st-levels" role="group" aria-label={label}>{columns.map((item) => { const rest = item.total - item.recent - item.earlier; const part = (value: number, kind: string) => value > 0 && <i className={`is-${kind}`} style={{ flexGrow: value }}>{value / item.total > 0.055 && value}</i>; return (
+    <button type="button" key={item.id} aria-pressed={item.id === selected} aria-label={`${item.name}, ${item.text} of ${item.note}: ${item.recent} in the last 4 weeks, ${item.earlier} earlier, ${rest} not`} onClick={() => onSelect(item.id)}><strong>{item.text}</strong><span>{part(rest, 'rest')}{part(item.earlier, 'earlier')}{part(item.recent, 'recent')}</span><span className="st-lines"><strong>{item.name}</strong><small>{item.note}</small></span></button>); })}</div>;
+}
+
 /** A legend with the shapes of a picture. */
-export const Keys = ({ items }: { items: [kind: 'box' | 'soft' | 'bad' | 'dot' | 'ring' | 'mean' | 'line' | 'dash' | 'fine' | 'idle' | 'danger', text: string, color?: string][] }) => <ul className="st-legend">{items.map(([kind, text, color]) => <li key={text}><i className={`st-key st-key--${kind}`} style={color ? { background: color } : undefined} />{text}</li>)}</ul>;
+export const Keys = ({ items }: { items: [kind: 'box' | 'soft' | 'bad' | 'dot' | 'ring' | 'mean' | 'line' | 'dash' | 'fine' | 'idle' | 'danger' | 'empty', text: string, color?: string][] }) => <ul className="st-legend">{items.map(([kind, text, color]) => <li key={text}><i className={`st-key st-key--${kind}`} style={color ? { background: color } : undefined} />{text}</li>)}</ul>;

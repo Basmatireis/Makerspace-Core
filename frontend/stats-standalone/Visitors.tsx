@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { dayMonthLabel, daysBetween } from '../src/features/machinelogbook/statistics/period';
+import { addDays, dayMonthLabel, daysBetween } from '../src/features/machinelogbook/statistics/period';
 import { Button } from '@carbon/react';
 import { EVENTS, TRAININGS, weekdayOf, type OpenDay } from './data';
 import { machinesDuring } from './runs';
 import { bucketsOf, count, decimal, hoursText, measure, occupancy, percent, stepOf, sum, WEEKDAYS, within } from './compute';
 import { Bars, Columns, Heat, Legend } from './charts';
 import { Board, Picture, type TabProps } from './Board';
-import { Dots, evenScale, Keys, People, Rows } from './forms';
+import { Dots, evenScale, Keys, Levels, Rows } from './forms';
 import { Change, compareName, Panel, Part } from './parts';
 import { useStats } from './store';
 import { JobsLink } from './JobsLink';
@@ -24,7 +24,7 @@ export function Visitors({ go, figure, pick }: TabProps) {
   const days = (list: OpenDay[], limit = 6) => <Bars limit={limit} rows={[...list].reverse().map((day) => ({ key: day.day, name: `${WEEKDAYS[day.weekday].slice(0, 3)}, ${dayMonthLabel(day.day)}`, value: day.visitors, text: count(day.visitors) }))} />;
   const slots = [...new Set(now.days.map((day) => day.weekday))].sort().map((weekday) => { const own = now.days.filter((day) => day.weekday === weekday); const old = then?.days.filter((day) => day.weekday === weekday); return { weekday, own, value: mean(own, (day) => day.visitors), before: old?.length ? mean(old, (day) => day.visitors) : null }; });
   const months = daysBetween(range.from, range.to) / 30.4;
-  const trainings = TRAININGS.map((item) => { const people = new Set(now.jobs.filter((job) => job.process === item.process).map((job) => job.person)).size; const added = Math.round(item.perMonth * months); const total = item.before + added; return { ...item, added, total, used: Math.min(total, people) }; });
+  const trainings = TRAININGS.map((item) => { const people = new Set(now.jobs.filter((job) => job.process === item.process).map((job) => job.person)).size; const added = Math.round(item.perMonth * months); const total = item.before + added; const used = Math.min(total, people); const recent = Math.min(used, new Set(now.jobs.filter((job) => job.process === item.process && job.day > addDays(range.to, -28)).map((job) => job.person)).size); return { ...item, added, total, used, recent }; });
   const perDay = mean(now.days, (day) => day.visitors);
   const figures = [
     { id: 'visits', group: 'When', label: 'Visits', value: visits.format(visits.value(now)), change: <Change by={visits} now={visits.value(now)} then={then && visits.value(then)} suffix={false} /> },
@@ -57,9 +57,9 @@ export function Visitors({ go, figure, pick }: TabProps) {
     panel = <Panel title={WEEKDAYS[slot.weekday]} meta={`${slot.own.length} open days`}><div className="st-big"><strong>{decimal(slot.value)}</strong><Change by={visits} now={slot.value} then={slot.before} /></div><dl className="st-facts"><dt>Visits per open hour</dt><dd>{decimal(mean(slot.own, (day) => day.visitors / (day.to - day.from)))}</dd><dt>On shift</dt><dd>{decimal(mean(slot.own, (day) => day.staff))}</dd></dl><Part title="Each open day">{days(slot.own, 5)}</Part></Panel>;
   } else if (chosen === 'trained') {
     const row = trainings.find((item) => item.name === picked) ?? trainings[0];
-    picture = <Picture title="Trained people who used the machine" legend={<Keys items={[['dot', 'Used it'], ['ring', 'Trained, did not use it']]} />} note="Used means at least one job of that kind in the period." data={{ head: ['Training', 'Trained', 'Used it', 'New in this period'], rows: trainings.map((item) => [item.name, item.total, item.used, item.added]) }} format={count}>
-      <Rows selected={row.name} onSelect={setPicked} rows={trainings.map((item) => ({ id: item.name, name: item.name, sub: `${item.total} trained`, text: percent((item.used / item.total) * 100), change: <span className="st-change">{item.used} people</span>, draw: <People most={Math.max(...trainings.map((entry) => entry.total))} kinds={[{ count: item.used, size: 1, color: 'var(--st-solo)' }, { count: item.total - item.used, size: 1, color: 'var(--st-idle)' }]} /> }))} /></Picture>;
-    panel = <Panel title={row.name} meta="Training"><div className="st-big"><strong>{percent((row.used / row.total) * 100)}</strong><span className="st-change">used it in this period</span></div><dl className="st-facts"><dt>Trained in total</dt><dd>{count(row.total)}</dd><dt>New in this period</dt><dd>{count(row.added)}</dd><dt>Used it</dt><dd>{count(row.used)}</dd><dt>Did not use it</dt><dd>{count(row.total - row.used)}</dd></dl></Panel>;
+    picture = <Picture title="Trained people who used the machine" legend={<Keys items={[['box', 'Used it in the last 4 weeks'], ['soft', 'Used it earlier in the period'], ['empty', 'Did not use it']]} />} note="Used means at least one job of that kind in the period." data={{ head: ['Training', 'Trained', 'Used it', 'Last 4 weeks', 'New in this period'], rows: trainings.map((item) => [item.name, item.total, item.used, item.recent, item.added]) }} format={count}>
+      <Levels label="Trained people by last use" selected={row.name} onSelect={setPicked} columns={trainings.map((item) => ({ id: item.name, name: item.name, note: `${count(item.total)} trained`, text: percent((item.used / item.total) * 100), total: item.total, recent: item.recent, earlier: item.used - item.recent }))} /></Picture>;
+    panel = <Panel title={row.name} meta="Training"><div className="st-big"><strong>{percent((row.used / row.total) * 100)}</strong><span className="st-change">used it in this period</span></div><dl className="st-facts"><dt>Trained in total</dt><dd>{count(row.total)}</dd><dt>New in this period</dt><dd>{count(row.added)}</dd><dt>Used it in the last 4 weeks</dt><dd>{count(row.recent)}</dd><dt>Used it earlier</dt><dd>{count(row.used - row.recent)}</dd><dt>Did not use it</dt><dd>{count(row.total - row.used)}</dd></dl></Panel>;
   } else {
     const staff = chosen === 'shift'; const key = (item: { weekday: number; hour: number }) => `${item.weekday}-${item.hour}`;
     const most = [...cells].sort((a, b) => (staff ? b.perStaff - a.perStaff : b.average - a.average))[0]; const cell = cells.find((item) => key(item) === picked) ?? most; const old = cellsThen?.find((item) => key(item) === key(cell));
