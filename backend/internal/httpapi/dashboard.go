@@ -48,6 +48,8 @@ func (s *Server) GetPersonalDashboard(
 			PositionName:      item.PositionName,
 			PlaceKind:         (*openapi.StaffingKind)(item.PlaceKind),
 			AssignmentVersion: item.AssignmentVersion,
+			RegistrationName:  item.RegistrationName,
+			CanCancel:         item.CanCancel,
 		})
 	}
 	response.ComingUp = &comingUp

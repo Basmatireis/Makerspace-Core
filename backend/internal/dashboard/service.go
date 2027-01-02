@@ -28,6 +28,8 @@ type ItemKind string
 const (
 	ItemOpenDay    ItemKind = "open_day"
 	ItemEventShift ItemKind = "event_shift"
+	// ItemEventRegistration is an event the person attends.
+	ItemEventRegistration ItemKind = "event_registration"
 )
 
 type Person struct {
@@ -60,6 +62,7 @@ type Staffing struct {
 
 // ComingUpItem is one upcoming commitment. OpenDayID, PeriodID PlaceKind and ShortStaffed are set for open days, EventID,
 // EventTitle, ShiftName, PositionName, PublicID and AssignmentVersion for event shifts; the version only while the shift can be left.
+// Registrations as an attendee set EventID, EventTitle, RegistrationName, PublicID and CanCancel.
 type ComingUpItem struct {
 	Kind             ItemKind
 	ID               uuid.UUID
@@ -78,6 +81,9 @@ type ComingUpItem struct {
 	PublicID  *string
 	// AssignmentVersion is what leaving the event shift expects.
 	AssignmentVersion *int64
+	// RegistrationName is the programme item or shift the person attends; nil for the whole event.
+	RegistrationName *string
+	CanCancel        *bool
 	// openSupervisorPlaces feeds NextOpenDay; it is not part of the item itself.
 	openSupervisorPlaces int
 }
@@ -196,6 +202,25 @@ func (s *Service) Get(ctx context.Context, principal authorization.Principal) (D
 		}
 		if shift.PublicID != "" {
 			item.PublicID = &shift.PublicID
+		}
+		result.ComingUp = append(result.ComingUp, item)
+	}
+	registrations, err := s.events.OwnComingUpRegistrations(ctx, principal, now)
+	if err != nil {
+		return Dashboard{}, err
+	}
+	for _, registration := range registrations {
+		item := ComingUpItem{
+			Kind: ItemEventRegistration, ID: registration.AttendeeID, Title: registration.EventTitle,
+			StartsAt: registration.StartsAt, EndsAt: registration.EndsAt, EventID: &registration.EventID,
+			EventTitle: &registration.EventTitle, CanCancel: &registration.CanCancel,
+		}
+		if registration.ItemName != "" {
+			item.Title += " – " + registration.ItemName
+			item.RegistrationName = &registration.ItemName
+		}
+		if registration.PublicID != "" {
+			item.PublicID = &registration.PublicID
 		}
 		result.ComingUp = append(result.ComingUp, item)
 	}

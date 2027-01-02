@@ -1,6 +1,6 @@
 # Personal calendar subscription
 
-Every signed-in person can subscribe to their own commitments in a calendar application: the open-day timeslots they hold and the event shifts they signed up for.
+Every signed-in person can subscribe to their own commitments in a calendar application: the open-day timeslots they hold, the event shifts they signed up for and the events they are registered for as an attendee.
 
 ## Endpoints
 
@@ -21,5 +21,6 @@ From 30 days back on, without an upper bound:
 
 - one event per held open-day timeslot: `SUMMARY` "Open day · Supervisor" or "Open day · Trainee", `UID` the timeslot id, `SEQUENCE` the open day's version, `STATUS:CANCELLED` for a cancelled day;
 - one event per active event shift sign-up of non-draft events: `SUMMARY` "event name · shift name", `LOCATION` of the session or event when known, `UID` the shift id, `SEQUENCE` the sum of shift and event versions, `STATUS:CANCELLED` when the shift or event is cancelled.
+- one event per programme item the person attends, by their own sign-up or an accepted invitation: the item or shift the registration is for, or every programme item when it is for the whole event. `SUMMARY` "event name · item name", `UID` the id of the item, the rest as for shifts. Invitations without an answer are not in the feed.
 
 The feed names no other person.
