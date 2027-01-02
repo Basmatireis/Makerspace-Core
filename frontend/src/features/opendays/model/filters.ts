@@ -2,7 +2,7 @@ import type { OpenDay } from '../../../api/generated/models';
 import { clockOf, dateOf, longDate, weekdayName, weekdayOf } from './dates';
 import { free, isShortStaffed, supervisorsOf, supporters, type Viewer } from './state';
 
-export type FilterKey = 'weekday' | 'time' | 'staffing' | 'support' | 'slots' | 'series';
+export type FilterKey = 'weekday' | 'time' | 'staffing' | 'support';
 export type FilterValues = Partial<Record<FilterKey, string[]>>;
 
 export type FilterDef = { key: FilterKey; label: string; options: { id: string; label: string }[] };
@@ -33,28 +33,7 @@ export function filterDefs(days: OpenDay[], viewer: Viewer): FilterDef[] {
       ],
     });
   }
-  defs.push(
-    { key: 'support', label: 'Planned support', options: support.map((label) => ({ id: label, label })) },
-    {
-      key: 'slots',
-      label: 'Timeslots',
-      options: [
-        { id: 'one', label: 'One timeslot' },
-        { id: 'several', label: 'Several timeslots' },
-      ],
-    },
-  );
-  if (viewer.canManage) {
-    defs.push({
-      key: 'series',
-      label: 'Series',
-      options: [
-        { id: 'series', label: 'Part of a series' },
-        { id: 'separate', label: 'Edited separately' },
-        { id: 'single', label: 'Single open day' },
-      ],
-    });
-  }
+  defs.push({ key: 'support', label: 'Planned support', options: support.map((label) => ({ id: label, label })) });
   return defs;
 }
 
@@ -77,15 +56,7 @@ export function dayPasses(day: OpenDay, values: FilterValues, now: Date): boolea
           ? isShortStaffed(day, now)
           : day.status !== 'cancelled' && !day.timeslots.some((slot) => free(supervisorsOf(slot)) > 0),
     ) &&
-    matches('support', (id) => supporters(day).includes(id)) &&
-    matches('slots', (id) => (id === 'one') === (day.timeslots.length === 1)) &&
-    matches('series', (id) =>
-      id === 'series'
-        ? Boolean(day.seriesId)
-        : id === 'separate'
-          ? Boolean(day.detachedFromSeriesId && !day.seriesId)
-          : !day.seriesId && !day.detachedFromSeriesId,
-    )
+    matches('support', (id) => supporters(day).includes(id))
   );
 }
 

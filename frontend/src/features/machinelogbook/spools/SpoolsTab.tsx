@@ -23,7 +23,14 @@ import { MaterialArt } from '../inventory/MaterialArt';
 import { PanelHero } from '../inventory/PanelHero';
 import { materialTypesQuery } from '../inventoryQueries';
 import { printerQuery } from '../queries';
-import { DirectoryTable, useUrlState, type Column, type Option } from '../shared/DirectoryTable';
+import {
+  DirectoryTable,
+  textOptionId,
+  textOptions,
+  useUrlState,
+  type Column,
+  type Option,
+} from '../shared/DirectoryTable';
 import { QueryBoundary } from '../shared/QueryBoundary';
 import { useSpoolPermissions } from '../shared/useSpoolPermissions';
 import { allSpoolsQuery, filamentMaterialsQuery } from '../spoolData';
@@ -196,7 +203,9 @@ function Spools({
   const [tab, setTab] = useState<SpoolTab>('history');
   const [dialog, setDialog] = useState<SpoolDialog | null>(null);
   const url = useUrlState('');
-  const [show, typeIds, machineIds] = ['show', 'type', 'printer'].map(url.list);
+  const [show, typeIds, colours, makers, machineIds] = ['show', 'type', 'colour', 'manufacturer', 'printer'].map(
+    url.list,
+  );
   const printers = usePrinterSlots(spools);
   const mounts = mountedSlots(printers, spools);
 
@@ -222,6 +231,8 @@ function Spools({
     (spool) =>
       (typeIds.length === 0 || typeIds.includes(spool.materialTypeName)) &&
       (show.length === 0 || show.some((id) => matches(spool, id))) &&
+      (colours.length === 0 || colours.includes(textOptionId(spool.colorName ?? ''))) &&
+      (makers.length === 0 || makers.includes(textOptionId(spool.manufacturer ?? ''))) &&
       (machineIds.length === 0 || machineIds.includes(spool.mountedOn?.machineId ?? '')),
   );
   const typeOrder = new Map(types.map((type, index) => [type.name, index]));
@@ -394,6 +405,12 @@ function Spools({
           filterCategories={[
             { key: 'show', label: 'Show only', options: SHOW },
             { key: 'type', label: 'Material', options: typeOptions },
+            { key: 'colour', label: 'Colour', options: textOptions(spools.map((spool) => spool.colorName)) },
+            {
+              key: 'manufacturer',
+              label: 'Manufacturer',
+              options: textOptions(spools.map((spool) => spool.manufacturer)),
+            },
             ...(machineOptions.length > 0 ? [{ key: 'printer', label: 'Printer', options: machineOptions }] : []),
           ]}
           empty={{

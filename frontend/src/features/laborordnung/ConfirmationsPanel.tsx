@@ -8,6 +8,8 @@ import {
   ListLaborordnungConfirmationsSort,
   type ListLaborordnungConfirmationsParams,
 } from '../../api/generated/models';
+import { PERIOD_KEYS, periodCategory, periodOf } from '../../app/components/periodCategory';
+import { periodInstants } from '../../app/period';
 import { formatDateTime } from '../../app/dateTime';
 import { DirectoryTable, useServerTableState, type Column } from '../machinelogbook/shared/DirectoryTable';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
@@ -62,6 +64,7 @@ export function ConfirmationsPanel({ versions }: { versions: LaborordnungVersion
   const table = useServerTableState('conf-', { key: 'confirmedAt', direction: 'DESC' });
   const requestedVersion = table.url.get('version');
   const requestedMethod = table.url.get('method');
+  const period = periodOf(Object.fromEntries(PERIOD_KEYS.map((key) => [key, table.url.list(key)])));
   const params: ListLaborordnungConfirmationsParams = {
     search: table.search || undefined,
     versionId: versions.some((version) => version.id === requestedVersion) ? requestedVersion : undefined,
@@ -69,6 +72,7 @@ export function ConfirmationsPanel({ versions }: { versions: LaborordnungVersion
       requestedMethod && methods.includes(requestedMethod)
         ? (requestedMethod as LaborordnungConfirmationMethod)
         : undefined,
+    ...periodInstants(period),
     sort: (sortKeys.includes(table.sort.key) ? table.sort.key : 'confirmedAt') as ListLaborordnungConfirmationsSort,
     direction:
       table.sort.direction === 'ASC'
@@ -97,6 +101,7 @@ export function ConfirmationsPanel({ versions }: { versions: LaborordnungVersion
             sort={table.sort}
             onSortChange={table.setSort}
             filterCategories={[
+              periodCategory(),
               {
                 key: 'version',
                 label: 'Revision',

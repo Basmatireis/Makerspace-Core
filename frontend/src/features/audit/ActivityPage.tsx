@@ -22,7 +22,10 @@ import { useInfiniteQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import type { AuditActorType } from '../../api/generated/models';
 import { LoadingSkeleton } from '../../app/LoadingSkeleton';
-import { BatchFilter, type FilterCategory } from '../../app/BatchFilter';
+import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
+import { FilterTags } from '../../app/components/FilterTags';
+import { PERIOD_KEYS, periodCategory, periodOf } from '../../app/components/periodCategory';
+import { periodInstants } from '../../app/period';
 import { PageShell } from '../../app/PageShell';
 import { ErrorState } from '../../app/PageState';
 import { formatDateTime } from '../../app/dateTime';
@@ -35,7 +38,13 @@ const headers = [
   { key: 'action', header: 'Action' },
   { key: 'target', header: 'Target' },
 ];
-const FILTER_KEYS = ['actorType', 'action', 'resourceType'];
+const FILTER_KEYS = [...PERIOD_KEYS, 'actorType', 'action', 'resourceType'];
+const ACTOR_TYPES: Record<string, string> = {
+  user: 'Users',
+  system: 'System',
+  device: 'Devices',
+  unknown: 'Unavailable actors',
+};
 const sortedLabels = (labels: Record<string, string>) =>
   Object.entries(labels).sort((left, right) => left[1].localeCompare(right[1]));
 
@@ -62,9 +71,11 @@ const selectCategory = (
       ))}
     </Select>
   ),
+  describe: (values) => labels[values[key]?.[0]] ?? values[key]?.[0] ?? null,
 });
 
 const filterCategories: FilterCategory[] = [
+  periodCategory(),
   {
     key: 'actorType',
     label: 'Actor type',
@@ -77,12 +88,12 @@ const filterCategories: FilterCategory[] = [
         onChange={(value) => set('actorType', value ? [String(value)] : [])}
       >
         <RadioButton id={`${idPrefix}-any`} value="" labelText="All actor types" />
-        <RadioButton id={`${idPrefix}-user`} value="user" labelText="Users" />
-        <RadioButton id={`${idPrefix}-system`} value="system" labelText="System" />
-        <RadioButton id={`${idPrefix}-device`} value="device" labelText="Devices" />
-        <RadioButton id={`${idPrefix}-unknown`} value="unknown" labelText="Unavailable actors" />
+        {Object.entries(ACTOR_TYPES).map(([value, text]) => (
+          <RadioButton key={value} id={`${idPrefix}-${value}`} value={value} labelText={text} />
+        ))}
       </RadioButtonGroup>
     ),
+    describe: (values) => ACTOR_TYPES[values.actorType?.[0]] ?? null,
   },
   selectCategory('action', 'Action', 'All actions', actionLabels),
   selectCategory('resourceType', 'Target type', 'All target types', resourceLabels),
@@ -90,7 +101,14 @@ const filterCategories: FilterCategory[] = [
 
 export function ActivityPage() {
   const [params, setParams] = useSearchParams();
+  const applied = Object.fromEntries(
+    FILTER_KEYS.map((key) => [key, params.get(key) ? [params.get(key) as string] : []]),
+  );
+  const { from: occurredFrom, to: end } = periodInstants(periodOf(applied));
   const filters: ActivityFilters = {
+    occurredFrom,
+    // The log includes its upper bound, so the period stops just before the next day.
+    occurredTo: end && new Date(Date.parse(end) - 1).toISOString(),
     action: params.get('action') || undefined,
     actorType: (params.get('actorType') || undefined) as AuditActorType | undefined,
     actorSearch: params.get('actorSearch') || undefined,
@@ -110,9 +128,8 @@ export function ActivityPage() {
       { replace: true },
     );
   };
-  const applied = Object.fromEntries(
-    FILTER_KEYS.map((key) => [key, params.get(key) ? [params.get(key) as string] : []]),
-  );
+  const applyFilters = (values: FilterValues) =>
+    updateFilter(Object.fromEntries(FILTER_KEYS.map((key) => [key, values[key]?.[0] ?? null])));
   const events = query.data?.pages.flatMap((page) => page.items) ?? [];
   const rows = events.map((event) => ({
     id: event.id,
@@ -126,6 +143,7 @@ export function ActivityPage() {
     <PageShell title="Audit Log" width="wide" className="activity-page table-page">
       <TableContainer className="list-table">
         <TableToolbar aria-label="Audit Log table toolbar">
+          <FilterTags categories={filterCategories} values={applied} onChange={applyFilters} />
           <TableToolbarContent>
             <TableToolbarSearch
               id="activity-actor-search"
@@ -141,10 +159,8 @@ export function ActivityPage() {
               label="Audit Log"
               categories={filterCategories}
               applied={applied}
-              onApply={(values) =>
-                updateFilter(Object.fromEntries(FILTER_KEYS.map((key) => [key, values[key]?.[0] ?? null])))
-              }
-              onReset={() => updateFilter(Object.fromEntries(FILTER_KEYS.map((key) => [key, null])))}
+              onApply={applyFilters}
+              onReset={() => applyFilters({})}
             />
           </TableToolbarContent>
         </TableToolbar>

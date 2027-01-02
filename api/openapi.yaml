@@ -3912,6 +3912,10 @@ paths:
         - {name: scope, in: query, schema: {$ref: "#/components/schemas/EventListScope"}}
         - {name: search, in: query, description: "Case-insensitive substring match on internal name, public title, location and the organizer's full name.", schema: {type: string, maxLength: 200}}
         - {name: ownerPersonId, in: query, schema: {$ref: "#/components/schemas/UUIDv7"}}
+        - {name: status, in: query, description: "Only events of these statuses, within the scope.", style: form, explode: true, schema: {type: array, maxItems: 4, items: {$ref: "#/components/schemas/EventStatus"}}}
+        - {name: helpersMissing, in: query, description: "true returns only events with `openPlaces` above zero.", schema: {type: boolean, default: false}}
+        - {name: from, in: query, description: Only events that end at or after this time; events without a date never match., schema: {type: string, format: date-time}}
+        - {name: to, in: query, description: Only events that start before this time; events without a date never match., schema: {type: string, format: date-time}}
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PageSize"
       responses:
@@ -4953,6 +4957,8 @@ paths:
         - {name: versionId, in: query, description: Only confirmations of this Lab Rules version., schema: {$ref: "#/components/schemas/UUIDv7"}}
         - {name: personId, in: query, description: Only confirmations of this person., schema: {$ref: "#/components/schemas/UUIDv7"}}
         - {name: method, in: query, description: Only confirmations made this way., schema: {$ref: "#/components/schemas/LaborordnungConfirmationMethod"}}
+        - {name: from, in: query, description: Inclusive lower bound on the time of the confirmation., schema: {type: string, format: date-time}}
+        - {name: to, in: query, description: Exclusive upper bound on the time of the confirmation., schema: {type: string, format: date-time}}
         - {name: sort, in: query, schema: {type: string, enum: [person, version, method, confirmedAt], default: confirmedAt}}
         - {name: direction, in: query, schema: {type: string, enum: [asc, desc], default: desc}}
         - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}

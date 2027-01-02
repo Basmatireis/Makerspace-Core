@@ -92,7 +92,6 @@ describe('filterRows', () => {
     expect(names(filterRows(rows, '', { days: ['missing', 'next'] }))).toEqual(['Ada Lovelace', 'Grace Hopper']);
     expect(names(filterRows(rows, '', { todo: ['give', 'ready'] }))).toEqual(['Grace Hopper', 'Alan Turing']);
     expect(names(filterRows(rows, '', { access: ['no'] }))).toEqual(['Alan Turing']);
-    expect(names(filterRows(rows, '', { extra: ['__none__'] }))).toEqual(['Ada Lovelace', 'Alan Turing']);
     expect(names(filterRows(rows, '', { days: ['next'] }))).toEqual(['Grace Hopper']);
     expect(names(filterRows(rows, '', { labRules: ['confirmed'], days: ['idle'] }))).toEqual(['Ada Lovelace']);
   });
@@ -105,10 +104,14 @@ describe('filterRows', () => {
     expect(names(filterRows(rows, 'laser cutting', {}))).toEqual(['Grace Hopper']);
   });
 
-  it('offers the extra roles people hold as filter options', () => {
-    const extra = filterDefs(rows).find((def) => def.key === 'extra');
-    expect(extra?.options.map((option) => option.label)).toEqual(['Laser', 'No extra role']);
-    expect(activeFilterCount({ days: ['missing'], extra: ['Laser', '__none__'] })).toBe(3);
+  it('leaves out what the to-do lists and the other columns already say', () => {
+    const defs = filterDefs(rows);
+    expect(defs.map((def) => def.key)).toEqual(['access', 'membership', 'days', 'training', 'labRules']);
+    expect(defs.find((def) => def.key === 'membership')?.options.map((option) => option.label)).toEqual([
+      'Supervisor',
+      'Trainee',
+    ]);
+    expect(activeFilterCount({ days: ['missing'], access: ['no', 'unknown'] })).toBe(3);
   });
 });
 

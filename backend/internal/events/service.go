@@ -77,12 +77,27 @@ func (s *Service) List(ctx context.Context, principal authorization.Principal, q
 	}
 	now := time.Now().UTC()
 	params := eventsdb.ListEventPageParams{
-		Scope:         string(query.Scope),
-		Now:           now,
-		OwnerPersonID: query.OwnerPersonID,
-		Search:        query.Search,
-		PageOffset:    int32((query.Page - 1) * query.PageSize),
-		PageLimit:     int32(query.PageSize),
+		Scope:          string(query.Scope),
+		Now:            now,
+		OwnerPersonID:  query.OwnerPersonID,
+		Search:         query.Search,
+		HelpersMissing: query.HelpersMissing,
+		PageOffset:     int32((query.Page - 1) * query.PageSize),
+		PageLimit:      int32(query.PageSize),
+	}
+	for _, status := range query.Statuses {
+		switch status {
+		case EventStatusDraft, EventStatusConfirmed, EventStatusCompleted, EventStatusCancelled:
+			params.Statuses = append(params.Statuses, string(status))
+		default:
+			return EventPage{}, apperror.Invalid("unknown event status")
+		}
+	}
+	if query.From != nil {
+		params.EndsFrom = pgtype.Timestamptz{Time: *query.From, Valid: true}
+	}
+	if query.To != nil {
+		params.StartsBefore = pgtype.Timestamptz{Time: *query.To, Valid: true}
 	}
 	if !canSeeDrafts(principal) {
 		params.HelperPersonID = &principal.PersonID

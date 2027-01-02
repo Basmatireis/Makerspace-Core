@@ -20,9 +20,12 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { dateOf, longDate } from '../opendays/model/dates';
-import type { Event, EventListScope } from '../../api/generated/models';
+import type { Event, EventListScope, EventStatus } from '../../api/generated/models';
 import { LoadingSkeleton } from '../../app/LoadingSkeleton';
-import { BatchFilter, type FilterValues } from '../../app/BatchFilter';
+import { appliedFilters, BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
+import { FilterTags } from '../../app/components/FilterTags';
+import { periodCategory, periodOf } from '../../app/components/periodCategory';
+import { COMING_PERIODS, periodInstants } from '../../app/period';
 import { PanelFrame } from '../../app/components/PanelFrame';
 import { PageShell } from '../../app/PageShell';
 import { EmptyState, ErrorState } from '../../app/PageState';
@@ -69,6 +72,41 @@ function OwnerFilter({
   );
 }
 
+const OWNER: FilterCategory = {
+  key: 'owner',
+  keys: ['owner', 'ownerName'],
+  label: 'Owner',
+  render: (context) => <OwnerFilter {...context} />,
+  describe: (values) => values.ownerName?.[0] || 'One owner',
+};
+const PLANNED_FILTERS: FilterCategory[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { id: 'draft', label: 'Draft' },
+      { id: 'confirmed', label: 'Confirmed' },
+    ],
+  },
+  { key: 'staffing', label: 'Staffing', options: [{ id: 'missing', label: 'Helpers missing' }] },
+  periodCategory({ presets: COMING_PERIODS }),
+  OWNER,
+];
+const PAST_FILTERS: FilterCategory[] = [
+  {
+    key: 'status',
+    label: 'Status',
+    options: [
+      { id: 'completed', label: 'Completed' },
+      { id: 'cancelled', label: 'Cancelled' },
+      // Over, but nobody has completed it yet.
+      { id: 'confirmed', label: 'Confirmed' },
+    ],
+  },
+  periodCategory(),
+  OWNER,
+];
+
 const matches = (ref: ShiftRef, search: string) =>
   !search ||
   `${ref.event.eventName} ${ref.shift.name} ${ref.shift.positions.map((item) => item.name).join(' ')}`
@@ -95,7 +133,7 @@ export function EventsPage({
   // Filters in the table toolbar instead of extra tabs.
   const [onlyMine, setOnlyMine] = useState(false);
   const [withPast, setWithPast] = useState(false);
-  const [owner, setOwner] = useState<FilterValues>({});
+  const [filters, setFilters] = useState<FilterValues>({});
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
@@ -132,11 +170,19 @@ export function EventsPage({
 
   const debouncedSearch = useDebouncedValue(search.trim());
   const scope: EventListScope = withPast ? 'past' : 'planned';
+  const filterCategories = withPast ? PAST_FILTERS : PLANNED_FILTERS;
+  const applyFilters = (values: FilterValues) => {
+    setFilters(values);
+    setPage(1);
+  };
   const list = useQuery({
     ...eventListQueryOptions({
       scope,
       search: debouncedSearch || undefined,
-      ownerPersonId: owner.owner?.[0],
+      ownerPersonId: filters.owner?.[0],
+      status: filters.status?.length ? (filters.status as EventStatus[]) : undefined,
+      helpersMissing: filters.staffing?.length ? true : undefined,
+      ...periodInstants(periodOf(filters, !withPast)),
       page,
       pageSize,
     }),
@@ -201,8 +247,8 @@ export function EventsPage({
     <EmptyState
       title="No events here"
       description={
-        debouncedSearch || owner.owner?.length
-          ? 'Try another search or owner.'
+        debouncedSearch || appliedFilters(filterCategories, filters).length > 0
+          ? 'Try different search terms or filters.'
           : withPast
             ? 'No completed or cancelled events yet.'
             : 'Create an event, add its programme and helper shifts, then put the public page live.'
@@ -242,6 +288,9 @@ export function EventsPage({
         <div className="od-split">
           <div className="od-main list-table">
             <TableToolbar aria-label="Events toolbar">
+              {section === 'events' && (
+                <FilterTags categories={filterCategories} values={filters} onChange={applyFilters} />
+              )}
               <TableToolbarContent>
                 <TableToolbarSearch
                   id="events-search"
@@ -273,23 +322,10 @@ export function EventsPage({
                     <BatchFilter
                       id="events"
                       label="Events"
-                      categories={[
-                        {
-                          key: 'owner',
-                          keys: ['owner', 'ownerName'],
-                          label: 'Owner',
-                          render: (context) => <OwnerFilter {...context} />,
-                        },
-                      ]}
-                      applied={owner}
-                      onApply={(values) => {
-                        setOwner(values);
-                        setPage(1);
-                      }}
-                      onReset={() => {
-                        setOwner({});
-                        setPage(1);
-                      }}
+                      categories={filterCategories}
+                      applied={filters}
+                      onApply={applyFilters}
+                      onReset={() => applyFilters({})}
                     />
                     <Button
                       kind="ghost"
@@ -299,7 +335,8 @@ export function EventsPage({
                       aria-pressed={withPast}
                       onClick={() => {
                         setWithPast((value) => !value);
-                        setPage(1);
+                        // Status, staffing and period differ between the two lists; the owner stays.
+                        applyFilters({ owner: filters.owner ?? [], ownerName: filters.ownerName ?? [] });
                         setSelectedEvent(null);
                       }}
                     >

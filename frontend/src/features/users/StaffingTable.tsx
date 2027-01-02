@@ -19,6 +19,7 @@ import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { Download, Locked, Unlocked, UserFollow, WarningFilled } from '@carbon/icons-react';
 import type { SupervisorRow } from '../../api/generated/models';
 import { EmptyState } from '../../app/PageState';
+import { FilterTags } from '../../app/components/FilterTags';
 import { TableFilters } from '../../app/components/TableFilters';
 import { formatDate } from '../../app/dateTime';
 import { AccessLabel, DayPips, StaffingPicture } from './StaffingParts';
@@ -29,6 +30,7 @@ import {
   labRulesGroup,
   membershipLabel,
   nextOpenDayText,
+  TODO_FILTER,
   type FilterDef,
   type FilterKey,
   type SortKey,
@@ -173,6 +175,7 @@ export function StaffingTable({
             )}
           </TableBatchActions>
         )}
+        <FilterTags categories={[TODO_FILTER, ...filterDefs]} values={filters} onChange={onFilters} />
         <TableToolbarContent aria-hidden={batching || undefined} inert={batching}>
           <TableToolbarSearch
             persistent

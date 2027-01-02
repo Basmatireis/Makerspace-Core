@@ -8,11 +8,14 @@ import './batchFilter.scss';
 /** Staged or applied selection: category key -> chosen ids. Single-value criteria (a date, one customer) use a list of at most one id. */
 export type FilterValues = Record<string, string[]>;
 
+/** `count` stands behind the label in the panel, not on the tag of an applied filter. */
+export type FilterChoice = { id: string; label: string; count?: number };
+
 export type FilterCategory = {
   key: string;
   /** Column heading and checkbox group legend. */
   label: string;
-  options?: { id: string; label: string }[];
+  options?: FilterChoice[];
   helperText?: string;
   /** Radio buttons instead of checkboxes, for a criterion that holds at most one value (e.g. a server filter that takes a single status). */
   single?: boolean;
@@ -24,6 +27,8 @@ export type FilterCategory = {
     staged: FilterValues;
     set: (key: string, value: string[]) => void;
   }) => ReactNode;
+  /** For a category with `render`: what is applied in a few words, or null. All its keys count as one filter. */
+  describe?: (values: FilterValues) => string | null;
 };
 
 type Props = {
@@ -39,6 +44,28 @@ type Props = {
 
 const ANY = '__any__';
 const keysOf = (category: FilterCategory) => category.keys ?? [category.key];
+const choiceText = ({ label, count }: FilterChoice) => (count === undefined ? label : `${label} (${count})`);
+
+/** Every applied filter with its words and the values that remain without it. */
+export function appliedFilters(categories: FilterCategory[], applied: Partial<FilterValues>) {
+  const values = Object.fromEntries(Object.entries(applied).map(([key, list]) => [key, list ?? []])) as FilterValues;
+  return categories.flatMap((category) => {
+    if (category.render) {
+      const keys = keysOf(category);
+      if (!keys.some((key) => values[key]?.length)) return [];
+      const text = category.describe ? category.describe(values) : category.label;
+      const without = { ...values, ...Object.fromEntries(keys.map((key) => [key, []])) };
+      return text ? [{ id: category.key, text, without }] : [];
+    }
+    return (category.options ?? [])
+      .filter((option) => values[category.key]?.includes(option.id))
+      .map((option) => ({
+        id: `${category.key}-${option.id}`,
+        text: option.label,
+        without: { ...values, [category.key]: values[category.key].filter((id) => id !== option.id) },
+      }));
+  });
+}
 
 /** Reads a comma separated URL parameter as the list this component works with. */
 export const toList = (value: string | null | undefined) => (value ?? '').split(',').filter(Boolean);
@@ -58,10 +85,9 @@ export function BatchFilter({ id, label, categories, applied, onApply, onReset }
   const panel = useRef<HTMLDivElement>(null);
   const headingId = useId();
   useFilterPanelPlace(wrapper, panel, open);
-  const count = categories.reduce(
-    (total, category) => total + keysOf(category).reduce((sum, key) => sum + (applied[key]?.length ?? 0), 0),
-    0,
-  );
+  // A list without a single value has nothing to choose from, for example machines nobody planned maintenance for.
+  const shown = categories.filter(({ render, options, helperText }) => render || options?.length || helperText);
+  const count = appliedFilters(categories, applied).length;
 
   const close = (returnFocus: boolean) => {
     setOpen(false);
@@ -126,24 +152,27 @@ export function BatchFilter({ id, label, categories, applied, onApply, onReset }
       }}
     >
       <Popover open={open} align="bottom-end" isTabTip className="app-batch-filter__popover">
-        <Button
-          ref={trigger}
-          hasIconOnly
-          kind="ghost"
-          size="md"
-          renderIcon={Filter}
-          tooltipPosition="bottom"
-          className={`app-batch-filter__trigger${open ? ' app-batch-filter__trigger--open' : ''}${count ? ' app-batch-filter__trigger--active' : ''}`}
-          iconDescription={count ? `Filters (${count} applied)` : 'Filters'}
-          aria-expanded={open}
-          aria-controls={`${id}-filters`}
-          onClick={toggle}
-        />
-        {count > 0 && (
-          <span className="app-batch-filter__badge" aria-hidden="true">
-            {count}
-          </span>
-        )}
+        {/* Carbon places the panel below the last child before the content, so button and badge are one. */}
+        <span className="app-batch-filter__anchor">
+          <Button
+            ref={trigger}
+            hasIconOnly
+            kind="ghost"
+            size="md"
+            renderIcon={Filter}
+            tooltipPosition="bottom"
+            className={`app-batch-filter__trigger${open ? ' app-batch-filter__trigger--open' : ''}${count ? ' app-batch-filter__trigger--active' : ''}`}
+            iconDescription={count ? `Filters (${count} applied)` : 'Filters'}
+            aria-expanded={open}
+            aria-controls={`${id}-filters`}
+            onClick={toggle}
+          />
+          {count > 0 && (
+            <span className="app-batch-filter__badge" aria-hidden="true">
+              {count}
+            </span>
+          )}
+        </span>
         <PopoverContent>
           {open && (
             <div
@@ -158,7 +187,7 @@ export function BatchFilter({ id, label, categories, applied, onApply, onReset }
                 {label} filters
               </h2>
               <div className="app-batch-filter__columns">
-                {categories.map((category) => (
+                {shown.map((category) => (
                   <div key={category.key} className="app-batch-filter__column">
                     {category.render ? (
                       <div className="app-batch-filter__custom">
@@ -180,7 +209,7 @@ export function BatchFilter({ id, label, categories, applied, onApply, onReset }
                             key={option.id}
                             id={`${id}-${category.key}-${option.id}`}
                             value={option.id}
-                            labelText={option.label}
+                            labelText={choiceText(option)}
                           />
                         ))}
                       </RadioButtonGroup>
@@ -190,7 +219,7 @@ export function BatchFilter({ id, label, categories, applied, onApply, onReset }
                           <Checkbox
                             key={option.id}
                             id={`${id}-${category.key}-${option.id}`}
-                            labelText={option.label}
+                            labelText={choiceText(option)}
                             checked={(staged[category.key] ?? []).includes(option.id)}
                             onChange={(_event, { checked }) => toggleOption(category.key, option.id, checked)}
                           />

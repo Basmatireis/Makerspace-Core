@@ -123,18 +123,24 @@ describe('orders list', () => {
     expect(rows()[0]).toContain('Cancelled');
   });
 
-  it('filters by invoice state and customer type through the filter panel', async () => {
+  it('filters by status through the filter panel and takes the filter off again with its tag', async () => {
     as(everything);
     orderList(all);
     const user = userEvent.setup();
     const { router } = renderRoute(<App />, '/orders');
     await screen.findByRole('table', { name: 'Orders' });
     await user.click(screen.getByLabelText('Filters', { selector: 'button' }));
-    await user.click(screen.getByRole('checkbox', { name: /^Person/ }));
+    expect(screen.queryByText('Customer type')).not.toBeInTheDocument();
+    const before = rows().length;
+    await user.click(screen.getByRole('checkbox', { name: /^Drafts \(/ }));
     await user.click(screen.getByRole('button', { name: 'Apply filters' }));
-    await waitFor(() => expect(router.state.location.search).toContain('type=person'));
-    expect(rows()).toHaveLength(1);
-    expect(rows()[0]).toContain('Awaiting customer');
+    await waitFor(() => expect(router.state.location.search).toContain('status=drafts'));
+    expect(rows().length).toBeLessThan(before);
+    const tags = screen.getByRole('group', { name: 'Applied filters' });
+    expect(tags).toHaveTextContent('Drafts');
+    await user.click(within(tags).getByRole('button'));
+    await waitFor(() => expect(router.state.location.search).not.toContain('status'));
+    expect(rows()).toHaveLength(before);
   });
 
   it('searches the invoice request reference and the status label, not only reference and customer', async () => {

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import type { FilterCategory } from '../../app/BatchFilter';
 import { Button, TableCell } from '@carbon/react';
 import { Download } from '@carbon/icons-react';
@@ -25,7 +25,7 @@ import {
 } from './cashJournal';
 import { ExportCashbookModal } from './ExportCashbookModal';
 import { formatCents, toCents } from './money';
-import { FilterTags, usePeriodFilter } from './PeriodFilter';
+import { usePeriodFilter } from './PeriodFilter';
 import { DifferenceText, EntryPanel, RegisterPanel, type RegisterAction } from './RegisterPanel';
 import { cashJournalQuery } from './queries';
 
@@ -123,7 +123,6 @@ export function CashRegisterTab() {
                     if (panelFits) select(entry.id === selected?.id ? null : entry.id);
                     else if (entry.source === 'payment') void navigate(`/payments/${entry.id}`);
                   }}
-                  filterTags={periodFilter.tag}
                   categories={[periodFilter.category, { key: 'kind', label: 'Kind', options: journalKindOptions }]}
                   onExport={() => setDialog('export')}
                 />
@@ -132,7 +131,6 @@ export function CashRegisterTab() {
           );
         }}
       </QueryBoundary>
-      {periodFilter.dialog}
       {dialog === 'count' && <CashCountModal onClose={() => setDialog(null)} />}
       {(dialog === 'withdrawal' || dialog === 'deposit') && (
         <CashMovementModal kind={dialog} onClose={() => setDialog(null)} />
@@ -164,7 +162,6 @@ function JournalTable({
   panelFits,
   canBudget,
   onSelect,
-  filterTags,
   categories,
   onExport,
 }: {
@@ -173,7 +170,6 @@ function JournalTable({
   panelFits: boolean;
   canBudget: boolean;
   onSelect: (entry: CashJournalEntry) => void;
-  filterTags: ReactNode;
   categories: FilterCategory[];
   onExport: () => void;
 }) {
@@ -246,7 +242,6 @@ function JournalTable({
       rows={journal.items}
       total={journal.total}
       onRowClick={onSelect}
-      switcher={<FilterTags period={filterTags} categories={categories} />}
       filterCategories={categories}
       groups={{
         of: (entry) => entry.day,

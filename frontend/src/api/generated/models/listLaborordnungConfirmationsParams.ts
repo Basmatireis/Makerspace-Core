@@ -32,6 +32,10 @@ export type ListLaborordnungConfirmationsParams = {
   personId?: UUIDv7;
   /** Only confirmations made this way. */
   method?: LaborordnungConfirmationMethod;
+  /** Inclusive lower bound on the time of the confirmation. */
+  from?: string;
+  /** Exclusive upper bound on the time of the confirmation. */
+  to?: string;
   sort?: ListLaborordnungConfirmationsSort;
   direction?: ListLaborordnungConfirmationsDirection;
   /** @minimum 1 */
