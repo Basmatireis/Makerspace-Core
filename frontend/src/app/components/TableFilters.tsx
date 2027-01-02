@@ -1,6 +1,7 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Button, Checkbox, CheckboxGroup, Popover, PopoverContent } from '@carbon/react';
 import { Filter } from '@carbon/icons-react';
+import { useFilterPanelPlace } from './useFilterPanelPlace';
 import './blocks.scss';
 import { countFilterChoices, type FilterGroup, type FilterSelection } from './filterChoices';
 
@@ -22,6 +23,9 @@ export function TableFilters<K extends string>({
 }) {
   const [open, setOpen] = useState(false);
   const idPrefix = useId();
+  const wrapper = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useFilterPanelPlace(wrapper, panel, open);
   const count = countFilterChoices(values);
   const toggle = (key: K, id: string, checked: boolean) => {
     const current = values[key] ?? [];
@@ -29,6 +33,7 @@ export function TableFilters<K extends string>({
   };
   return (
     <div
+      ref={wrapper}
       className="table-filters"
       // The wrapper only receives Escape bubbling up from the controls inside it; it is not a control itself.
       role="presentation"
@@ -39,7 +44,14 @@ export function TableFilters<K extends string>({
         }
       }}
     >
-      <Popover open={open} align="bottom-end" isTabTip onRequestClose={() => setOpen(false)} dropShadow>
+      <Popover
+        open={open}
+        align="bottom-end"
+
+        isTabTip
+        onRequestClose={() => setOpen(false)}
+        dropShadow
+      >
         <Button
           kind="ghost"
           size="lg"
@@ -57,7 +69,7 @@ export function TableFilters<K extends string>({
         </Button>
         <PopoverContent>
           {open && (
-            <div className="table-filters__panel" role="group" aria-label={label}>
+            <div ref={panel} className="table-filters__panel" role="group" aria-label={label}>
               <div className="table-filters__columns">
                 {defs
                   .filter((def) => def.options.length)
