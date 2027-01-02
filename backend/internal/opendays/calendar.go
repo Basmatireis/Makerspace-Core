@@ -423,6 +423,34 @@ func (s *Service) DeleteAcademicBreak(
 	return tx.Commit(ctx)
 }
 
+// BreakCleanupInterval is how often breaks that ended long ago are looked for.
+const BreakCleanupInterval = 6 * time.Hour
+
+// DeleteExpiredBreaks deletes the academic breaks that ended more than six months ago and returns their number.
+// It runs as a scheduled job, without a person behind it.
+func (s *Service) DeleteExpiredBreaks(ctx context.Context, now time.Time) (int, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	ids, err := opendaysdb.New(tx).DeleteExpiredAcademicBreaks(ctx, pgDate(s.localDate(now)))
+	if err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		if err := audit.Write(ctx, tx, audit.Event{
+			ActorType:    audit.ActorSystem,
+			Action:       "open_day_academic_break.deleted",
+			ResourceType: "open_day_academic_break",
+			ResourceID:   &id,
+		}); err != nil {
+			return 0, err
+		}
+	}
+	return len(ids), tx.Commit(ctx)
+}
+
 type RecurrenceInput struct {
 	Weekday                                int
 	StartsOn, EndsOn                       time.Time
