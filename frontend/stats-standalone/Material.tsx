@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@carbon/react';
 import { WarningAlt } from '@carbon/icons-react';
-import { ARTICLES, MATERIALS } from './data';
+import { ARTICLES, MATERIALS, TODAY } from './data';
 import { bucketsOf, count, decimal, dimension, euro, lasts, measure, percent, split, stepOf, sum, within } from './compute';
 import { Bars, Columns } from './charts';
 import { Board, Picture, Ranking, type TabProps } from './Board';
@@ -31,7 +31,7 @@ export function Material({ go, figure, pick }: TabProps) {
       : chosen === 'lost' ? { sub: `${percent(item.value ? (item.lost / item.value) * 100 : 0)} of what was used`, value: item.lost, text: euro(item.lost), change: <Change by={lost} now={item.lost} then={item.old && lost.value(item.old)} suffix={false} /> }
         : { sub: `${count(item.used)} ${item.unit}`, value: item.value, text: euro(item.value), change: <Change by={cost} now={item.value} then={item.old && cost.value(item.old)} suffix={false} /> });
   return <Board tab="material" figures={figures} chosen={chosen} onChoose={setChosen} onPick={setPicked}
-    picture={<Picture title={titles[chosen]} go={go} question={chosen === 'used' || chosen === 'lost' ? { measure: chosen === 'used' ? 'cost' : 'lost', by: 'material', over: 'time' } : undefined} note={notes[chosen]} data={{ head: ['Material', 'Unit', 'Used', 'Cost €', 'Lost €', 'In stock', 'Weeks left', 'To buy', 'Costs €'], rows: sorted.map((item) => [item.name, item.unit, item.used, item.value, item.lost, item.stock, item.weeks, item.need, item.need * item.cost]) }} format={decimal}>
+    picture={<Picture title={titles[chosen]} go={go} question={chosen === 'used' || chosen === 'lost' ? { measure: chosen === 'used' ? 'cost' : 'lost', by: 'material', over: 'time' } : undefined} when={chosen === 'stock' || chosen === 'buy' ? `Stock on ${TODAY}` : undefined} note={notes[chosen]} data={{ head: ['Material', 'Unit', 'Used', 'Cost €', 'Lost €', 'In stock', 'Weeks left', 'To buy', 'Costs €'], rows: sorted.map((item) => [item.name, item.unit, item.used, item.value, item.lost, item.stock, item.weeks, item.need, item.need * item.cost]) }} format={decimal}>
       <Ranking selected={row?.id} onSelect={setPicked} rows={sorted.map((item) => ({ id: item.id, name: item.name, ...text(item) }))} /></Picture>}
     panel={!row ? <Panel title={titles[chosen]}><p className="st-quiet">Nothing to show.</p></Panel> : <Panel title={row.name} meta={`${count(row.stock)} ${row.unit} in stock`}>
       <div className="st-big"><strong>{chosen === 'stock' ? lastsText(row.weeks) : chosen === 'buy' ? amount(row.need) : chosen === 'lost' ? euro(row.lost) : euro(row.value)}</strong><span className="st-change">{chosen === 'stock' ? `${amount(row.perWeek)} used per open week` : chosen === 'buy' ? `costs about ${euro(row.need * row.cost)}` : chosen === 'lost' ? `in ${bad.length} jobs` : `${amount(row.used)} in ${count(row.own.length)} jobs`}</span></div>

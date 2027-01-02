@@ -46,7 +46,7 @@ export function Machines({ go, figure, pick }: TabProps) {
     const first = weekStart(range.from); const last = addDays(weekStart(range.to), 6); const runs = runsIn(shown[0], shown[shown.length - 1], now.jobs); const run = runs.find((job) => String(job.no) === picked);
     const opens = shown.flatMap((day) => openOn(day) ?? []); const open = one ? opens[0] : undefined; const during = open ? machinesDuring(open) : [];
     return <Board {...board}
-      picture={<Picture title={one ? long(shown[0]) : `${dayMonthLabel(shown[0])} – ${dayMonthLabel(shown[6])} ${shown[6].slice(0, 4)}`} note={one ? 'Select a run to see it.' : 'Select a run to see it, or a day to look at it alone.'} actions={<>
+      picture={<Picture title={one ? long(shown[0]) : `${dayMonthLabel(shown[0])} – ${dayMonthLabel(shown[6])} ${shown[6].slice(0, 4)}`} when="When the machines ran" hint={one ? 'Select a run to see it.' : 'Select a run to see it, or a day to look at it alone.'} actions={<>
         {one && <Button kind="ghost" size="md" onClick={() => { setPicked(undefined); setDays(weekOf(shown[0])); }}>Whole week</Button>}
         <IconButton kind="ghost" size="md" align="bottom" label="Earlier" disabled={shown[0] <= first} onClick={() => move(-1)}><ChevronLeft /></IconButton><IconButton kind="ghost" size="md" align="bottom" label="Later" disabled={shown[shown.length - 1] >= last} onClick={() => move(1)}><ChevronRight /></IconButton></>}
         legend={<ul className="st-legend"><li><i style={{ background: 'var(--st-solo)' }} />Run</li><li><i style={{ background: 'var(--st-3)' }} />Failed</li><li><i className="st-time__key" />Open day</li><li><i className="st-heat__none" />Out of order</li></ul>}

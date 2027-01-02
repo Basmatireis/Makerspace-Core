@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE: small shared parts and helpers of the pages */
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Dropdown, IconButton, Modal, Popover, PopoverContent, Tag, TextInput } from '@carbon/react';
 import { ArrowDown, ArrowUp, Calendar, Checkmark, ChevronDown, ChevronLeft, ChevronRight } from '@carbon/icons-react';
@@ -7,6 +7,7 @@ import { BatchFilter } from '../src/app/BatchFilter';
 import { addDays, dayMonthLabel, daysBetween } from '../src/features/machinelogbook/statistics/period';
 import { FIRST_DAY, GROUPS, MACHINES, MATERIALS, TODAY, type Job } from './data';
 import { change, COMPARES, DIMENSIONS, dimension, euro, hoursText, PERIODS, SEMESTERS, type Measure } from './compute';
+import { PngButton } from './PngButton';
 import { useStats } from './store';
 
 export function Change({ by, now, then, suffix = true }: { by: Measure; now: number; then: number | null; suffix?: boolean }) {
@@ -69,7 +70,11 @@ export function FilterChips() {
   return <div className="st-chips"><span>Only</span>{chosen.map(({ key, id }) => <Tag key={key + id} type="high-contrast" size="md" filter title="Remove filter" onClose={() => set({ filter: { ...filter, [key]: filter[key].filter((item) => item !== id) } })}>{dimension(key).name(id)}</Tag>)}<button type="button" className="st-link" onClick={() => set({ filter: {} })}>Remove all</button></div>;
 }
 
-export const Panel = ({ title, meta, top, children }: { title?: string; meta?: ReactNode; top?: ReactNode; children: ReactNode }) => <aside className="st-panel" aria-label={title ?? 'Details'}>{top}{title && <header><h2>{title}</h2>{meta && <p>{meta}</p>}</header>}{children}</aside>;
+/** A panel with charts in it can be saved as a picture too. */
+export function Panel({ title, meta, top, children }: { title?: string; meta?: ReactNode; top?: ReactNode; children: ReactNode }) {
+  const panel = useRef<HTMLElement>(null);
+  return <aside ref={panel} className="st-panel" aria-label={title ?? 'Details'}>{top}{title && <header><h2>{title}</h2><PngButton of={panel} title={title} />{meta && <p>{meta}</p>}</header>}{children}</aside>;
+}
 export const Part = ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => <section className="st-part"><div><h3>{title}</h3>{action}</div>{children}</section>;
 
 /** The jobs behind a number. */
