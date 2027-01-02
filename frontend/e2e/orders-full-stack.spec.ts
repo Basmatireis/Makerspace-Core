@@ -134,7 +134,7 @@ test('sells billable jobs and manual items, takes cash and card, runs the wiRef 
   expect(cashDraft.status).toBe('draft');
   expect(cashDraft.totalAmount).toBe('10.00');
   await expect(page.getByRole('heading', { name: cashDraft.reference, level: 1 })).toBeVisible();
-  await expect(page.getByText(job.displayId).first()).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Order items' })).toContainText(job.displayId);
   await accessibility(page);
 
   const flow = page.getByRole('region', { name: 'From price to receipt' });
