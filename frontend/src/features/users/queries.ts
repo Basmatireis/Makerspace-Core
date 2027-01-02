@@ -1,10 +1,10 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query';
-import { apiFetch } from '../../api/http-client';
-import type { ListPeopleParams, Person, PersonalDashboard } from '../../api/generated/models';
+import type { ListPeopleParams, Person } from '../../api/generated/models';
 import {
   getPerson,
   getPersonBalance,
   getPersonMakerspaceStatus,
+  getPersonStatistics,
   listPeople,
   listPeopleRoleOptions,
 } from '../../api/generated/people/people';
@@ -49,11 +49,11 @@ export function personStatusOptions(personId: string) {
   });
 }
 
-/** DRAFT: GET /people/{personId}/statistics does not exist yet. */
+/** What a person did so far. Parts the signed-in person may not read are missing. */
 export function personStatisticsOptions(personId: string) {
   return queryOptions({
     queryKey: [...peopleKeys.detail(personId), 'statistics'],
-    queryFn: ({ signal }) => apiFetch<PersonalDashboard>(`/api/v1/people/${personId}/statistics`, { signal }),
+    queryFn: ({ signal }) => getPersonStatistics(personId, { signal }),
   });
 }
 

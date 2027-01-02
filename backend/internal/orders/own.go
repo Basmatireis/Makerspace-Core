@@ -117,16 +117,25 @@ func (s *Service) UnpaidOrdersOf(
 
 // OwnRecentOrders lists the principal's latest finalized or reversed orders, newest first.
 func (s *Service) OwnRecentOrders(ctx context.Context, p authorization.Principal) ([]OwnOrder, error) {
+	return s.RecentOrdersOf(ctx, p, p.PersonID)
+}
+
+// RecentOrdersOf lists a person's latest finalized or reversed orders, newest first.
+func (s *Service) RecentOrdersOf(
+	ctx context.Context,
+	p authorization.Principal,
+	personID uuid.UUID,
+) ([]OwnOrder, error) {
 	if err := require(p, authorization.OrdersRead); err != nil {
 		return nil, err
 	}
 	q := db.New(s.pool)
 	orderIDs, err := q.ListOwnRecentOrderIDs(
 		ctx,
-		db.ListOwnRecentOrderIDsParams{PersonID: &p.PersonID, PageLimit: OwnRecentOrdersLimit},
+		db.ListOwnRecentOrderIDsParams{PersonID: &personID, PageLimit: OwnRecentOrdersLimit},
 	)
 	if err != nil {
 		return nil, err
 	}
-	return s.ownOrders(ctx, q, p, p.PersonID, orderIDs)
+	return s.ownOrders(ctx, q, p, personID, orderIDs)
 }

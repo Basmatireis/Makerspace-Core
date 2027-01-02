@@ -16,5 +16,6 @@ export function PersonStatistics({ personId }: { personId: string }) {
         onRetry={() => void figures.refetch()}
       />
     );
-  return <StatisticsView figures={figures.data} personId={personId} />;
+  const { recentJobs, recentOrders, ...statistics } = figures.data;
+  return <StatisticsView figures={{ statistics, recentJobs, recentOrders }} personId={personId} />;
 }

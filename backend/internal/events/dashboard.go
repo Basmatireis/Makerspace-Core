@@ -6,6 +6,7 @@ import (
 
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/authorization"
 	eventsdb "github.com/Basmatireis/Makerspace-Core/backend/internal/events/db"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/google/uuid"
 )
 
@@ -104,9 +105,23 @@ func (s *Service) OwnShiftStatistics(
 	principal authorization.Principal,
 	now time.Time,
 ) (OwnShiftStatistics, error) {
+	return s.ShiftStatisticsOf(ctx, principal, principal.PersonID, now)
+}
+
+// ShiftStatisticsOf are the same figures for any person. Those of somebody else need `events.read_assignments` or
+// another permission that shows who is on a shift.
+func (s *Service) ShiftStatisticsOf(
+	ctx context.Context,
+	principal authorization.Principal,
+	personID uuid.UUID,
+	now time.Time,
+) (OwnShiftStatistics, error) {
+	if personID != principal.PersonID && !CanSeeHelperNames(principal) {
+		return OwnShiftStatistics{}, apperror.PermissionDenied
+	}
 	row, err := eventsdb.New(s.pool).GetOwnShiftStatistics(
 		ctx,
-		eventsdb.GetOwnShiftStatisticsParams{PersonID: &principal.PersonID, Now: now},
+		eventsdb.GetOwnShiftStatisticsParams{PersonID: &personID, Now: now},
 	)
 	if err != nil {
 		return OwnShiftStatistics{}, err

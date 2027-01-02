@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import type { PersonalDashboard } from '../../api/generated/models';
+import type { PersonalOrder, PersonalRecentJob } from '../../api/generated/models';
 import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 import { useNow } from '../../app/useNow';
 import { personalDashboardOptions } from '../dashboard/queries';
 import '../dashboard/panel.scss';
 import { RecentJobsPanel, RecentOrdersPanel } from './RecentPanels';
-import { StatisticsSection } from './StatisticsSection';
+import { StatisticsSection, type Figures } from './StatisticsSection';
 import './statistics.scss';
 
 /** Everything the person did so far, with their latest jobs and orders. Only what the API returns to them is shown. */
@@ -32,7 +32,7 @@ export function StatisticsView({
   figures: { statistics, recentJobs, recentOrders },
   personId,
 }: {
-  figures: Pick<PersonalDashboard, 'statistics' | 'recentJobs' | 'recentOrders'>;
+  figures: { statistics?: Figures; recentJobs?: PersonalRecentJob[]; recentOrders?: PersonalOrder[] };
   personId?: string;
 }) {
   const now = useNow();

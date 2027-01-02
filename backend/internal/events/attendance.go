@@ -158,7 +158,7 @@ func (s *Service) ListAttendance(
 	if err != nil {
 		return nil, err
 	}
-	showNames, showEmail := canSeeHelperNames(principal), canViewPII(principal)
+	showNames, showEmail := CanSeeHelperNames(principal), canViewPII(principal)
 	result := make([]Attendance, 0, len(rows))
 	index := map[uuid.UUID]int{}
 	for _, row := range rows {

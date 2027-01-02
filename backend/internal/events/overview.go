@@ -29,8 +29,8 @@ func canViewPII(principal authorization.Principal) bool {
 	return principal.Has(authorization.EventsStaffingManage) || principal.Has(authorization.EventsAssign)
 }
 
-// canSeeHelperNames reports whether the principal may see who fills a place; contact details need canViewPII.
-func canSeeHelperNames(principal authorization.Principal) bool {
+// CanSeeHelperNames reports whether the principal may see who fills a place; contact details need canViewPII.
+func CanSeeHelperNames(principal authorization.Principal) bool {
 	return principal.Has(authorization.EventsReadAssignments) || canViewPII(principal)
 }
 

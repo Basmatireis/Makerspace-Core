@@ -319,6 +319,85 @@ func (s *Service) balance(
 	}, nil
 }
 
+// PersonStatistics are the statistics of a person's page. Parts the principal may not read are nil.
+type PersonStatistics struct {
+	MemberSince time.Time
+	Membership  *Membership
+	OpenDays    *opendays.OwnStatistics
+	Shifts      *events.OwnShiftStatistics
+	// LastStaffedAt is the latest start among the visible parts.
+	LastStaffedAt *time.Time
+	Jobs          *machinelogbook.OwnJobStatistics
+	RecentJobs    []machinelogbook.OwnRecentJob
+	RecentOrders  []orders.OwnOrder
+}
+
+// PersonStatistics sums up what a person the principal may read did so far, each part only with the permission that
+// shows it elsewhere.
+func (s *Service) PersonStatistics(
+	ctx context.Context,
+	principal authorization.Principal,
+	personID uuid.UUID,
+) (PersonStatistics, error) {
+	if !principal.CanReadPerson(personID) {
+		return PersonStatistics{}, apperror.PermissionDenied
+	}
+	now, own := time.Now().UTC(), personID == principal.PersonID
+	person, err := dashboarddb.New(s.pool).GetOwnDashboardPerson(ctx, personID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PersonStatistics{}, apperror.NotFound
+	}
+	if err != nil {
+		return PersonStatistics{}, err
+	}
+	result := PersonStatistics{MemberSince: person.MemberSince.Time}
+	if result.Membership, err = s.membership(ctx, personID); err != nil {
+		return PersonStatistics{}, err
+	}
+	if own || principal.Has(authorization.SupervisorDashboardRead) {
+		days, err := s.opendays.StatisticsOf(ctx, principal, personID, now)
+		if err != nil {
+			return PersonStatistics{}, err
+		}
+		result.OpenDays, result.LastStaffedAt = &days, days.LastStartedAt
+	}
+	if own || events.CanSeeHelperNames(principal) {
+		shifts, err := s.events.ShiftStatisticsOf(ctx, principal, personID, now)
+		if err != nil {
+			return PersonStatistics{}, err
+		}
+		result.Shifts, result.LastStaffedAt = &shifts, later(result.LastStaffedAt, shifts.LastStartedAt)
+	}
+	if principal.Has(authorization.MachineJobsRead) {
+		jobs, err := s.jobs.StatisticsOf(ctx, principal, personID)
+		if err != nil {
+			return PersonStatistics{}, err
+		}
+		result.Jobs = &jobs
+		if result.RecentJobs, err = s.jobs.RecentJobsOf(ctx, principal, personID); err != nil {
+			return PersonStatistics{}, err
+		}
+	}
+	if principal.Has(authorization.OrdersRead) {
+		if result.RecentOrders, err = s.orders.RecentOrdersOf(ctx, principal, personID); err != nil {
+			return PersonStatistics{}, err
+		}
+	}
+	return result, nil
+}
+
+// membership is the person's membership role with the time it was assigned; nil without one.
+func (s *Service) membership(ctx context.Context, personID uuid.UUID) (*Membership, error) {
+	row, err := dashboarddb.New(s.pool).GetOwnMembership(ctx, personID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Membership{Membership: roles.Membership(row.Membership), Since: row.AssignedAt.UTC()}, nil
+}
+
 func (s *Service) staffingSection(
 	ctx context.Context,
 	principal authorization.Principal,
@@ -389,14 +468,11 @@ func (s *Service) statistics(
 		return nil, err
 	}
 	result := &Statistics{
-		OpenDaysStaffed: days.Staffed, OpenDayHours: hours(days.Duration),
-		EventShifts: shifts.Shifts, EventShiftHours: hours(shifts.Duration), MemberSince: memberSince,
+		OpenDaysStaffed: days.Staffed, OpenDayHours: Hours(days.Duration),
+		EventShifts: shifts.Shifts, EventShiftHours: Hours(shifts.Duration), MemberSince: memberSince,
 		LastStaffedAt: later(days.LastStartedAt, shifts.LastStartedAt),
 	}
-	membership, err := dashboarddb.New(s.pool).GetOwnMembership(ctx, principal.PersonID)
-	if err == nil {
-		result.Membership = &Membership{Membership: roles.Membership(membership.Membership), Since: membership.AssignedAt.UTC()}
-	} else if !errors.Is(err, pgx.ErrNoRows) {
+	if result.Membership, err = s.membership(ctx, principal.PersonID); err != nil {
 		return nil, err
 	}
 	if principal.Has(authorization.MachineJobsRead) {
@@ -417,5 +493,5 @@ func later(a, b *time.Time) *time.Time {
 	return a
 }
 
-// hours rounds a duration to tenths of an hour.
-func hours(duration time.Duration) float64 { return math.Round(duration.Hours()*10) / 10 }
+// Hours rounds a duration to tenths of an hour.
+func Hours(duration time.Duration) float64 { return math.Round(duration.Hours()*10) / 10 }

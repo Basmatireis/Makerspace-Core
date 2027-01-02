@@ -15,7 +15,7 @@ import (
 // Helpers groups the event's active assignments by helper and lists what needs attention. It needs permission to
 // see helper names; contact details need canViewPII and person-match suggestions events.assign.
 func (s *Service) Helpers(ctx context.Context, principal authorization.Principal, eventID uuid.UUID) (Helpers, error) {
-	if !canSeeHelperNames(principal) {
+	if !CanSeeHelperNames(principal) {
 		return Helpers{}, apperror.PermissionDenied
 	}
 	q := eventsdb.New(s.pool)

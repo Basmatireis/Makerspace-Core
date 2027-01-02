@@ -30,6 +30,7 @@ import type {
   Person,
   PersonMakerspaceStatus,
   PersonPage,
+  PersonStatistics,
   PersonalBalance,
   ProfileImage,
   PutPersonProfileImageParams,
@@ -434,6 +435,33 @@ export const getGetPersonBalanceUrl = (personId: string,) => {
 export const getPersonBalance = async (personId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PersonalBalance> => {
 
   return apiFetch<PersonalBalance>(getGetPersonBalanceUrl(personId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+export const getGetPersonStatisticsUrl = (personId: string,) => {
+
+
+
+
+  return `/api/v1/people/${personId}/statistics`
+}
+
+/**
+ * Requires the applicable `people.read.self` or `people.read.all` permission. The same figures as the statistics
+ * on the person's own dashboard. For somebody else, the open days need `supervisor_dashboard.read` and the event
+ * shifts `events.read_assignments` or a permission to staff events; `jobs` and `recentJobs` need
+ * `machine_jobs.read`, `recentOrders` needs `orders.read`. Parts the caller may not read are omitted.
+ * @summary Read what one person did so far
+ */
+export const getPersonStatistics = async (personId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PersonStatistics> => {
+
+  return apiFetch<PersonStatistics>(getGetPersonStatisticsUrl(personId),
   {
     ...options,
     method: 'GET'
