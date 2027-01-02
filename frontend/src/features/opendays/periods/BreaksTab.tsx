@@ -18,7 +18,7 @@ import { ErrorState } from '../../../app/PageState';
 import { PanelFrame } from '../../../app/components/PanelFrame';
 import { RecordTable, type RecordColumn } from '../components/RecordTable';
 import { breakDays, breakError, type BreakFields } from '../model/breaks';
-import { dayMonthYear, shortDate } from '../model/dates';
+import { dateOf, dayMonthYear, shortDate } from '../model/dates';
 import { FormPanel } from '../panels/FormPanel';
 import { academicBreaksQueryOptions, openDayKeys, periodsQueryOptions } from '../queries';
 import { scheduleErrorMessage } from '../scheduleErrors';
@@ -128,9 +128,12 @@ export function BreaksTab() {
     { key: 'days', header: 'Days', render: breakDays },
   ];
   const query = search.trim().toLowerCase();
-  const rows = items
+  const today = dateOf(new Date());
+  const found = items
     .filter((item) => !query || [item.name, item.startsOn, item.endsOn].join(' ').toLowerCase().includes(query))
     .sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+  const rows = found.filter((item) => item.endsOn >= today);
+  const past = found.filter((item) => item.endsOn < today).reverse();
   const close = () => {
     setSelectedId(null);
     setMode('view');
@@ -228,6 +231,7 @@ export function BreaksTab() {
         <RecordTable
           label="Breaks"
           rows={rows}
+          section={{ heading: 'Past breaks', note: 'Deleted 6 months after they end', rows: past }}
           columns={columns}
           getId={(item) => item.id}
           selectedId={selectedId}

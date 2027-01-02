@@ -482,6 +482,32 @@ func (q *Queries) DeleteAssignment(ctx context.Context, id uuid.UUID) (OpenDayAs
 	return i, err
 }
 
+const deleteExpiredAcademicBreaks = `-- name: DeleteExpiredAcademicBreaks :many
+DELETE FROM open_day_academic_breaks
+WHERE ends_on + interval '6 months' < $1::date RETURNING id
+`
+
+// Breaks whose last day is more than six months before today.
+func (q *Queries) DeleteExpiredAcademicBreaks(ctx context.Context, today pgtype.Date) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, deleteExpiredAcademicBreaks, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteOpenDay = `-- name: DeleteOpenDay :one
 DELETE FROM open_days WHERE id = $1 AND version = $2 RETURNING id
 `

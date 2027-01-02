@@ -55,6 +55,9 @@
 .od-none {
   color: theme.$text-secondary;
 }
+.od-section-note {
+  margin-inline-start: $spacing-05;
+}
 .od-hint {
   margin: 0;
   color: theme.$text-secondary;

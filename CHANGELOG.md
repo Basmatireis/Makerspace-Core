@@ -50,6 +50,7 @@ Notable changes to Makerspace Core are documented here. Releases follow Semantic
 
 ### Changed
 
+- **Past breaks are set apart and deleted.** Open Days › Breaks lists breaks that are over under the heading Past breaks, the latest first. Breaks are deleted for good six months after their last day; open days stay as they are.
 - **A job is successful once one of its runs is.** A failed print followed by a successful reprint no longer makes the job a partial failure. This also applies to existing jobs, so the failure rate in Statistics drops accordingly; outcomes set by staff and prices stay (migration 00206).
 - **A simpler dashboard.** The pinboard is on the left; on the right are Next up with who else is there, the open days of the semester, and the open balance with what it is made of. Event shifts can be left from here like open days (`assignmentVersion` on event shifts in `GET /me/dashboard`), and a click on a date opens the open day or event. All personal statistics and the recent jobs and orders moved to the new tab Profile › Statistics.
 - **More colour in the semester tile of the dashboard.** Every open day of the semester is a small calendar sheet, green when done, and a green or yellow field says whether the minimum is reached or what is missing. The rows in Next up have two short lines: date and time, title and place, shift or position. `GET /me/dashboard` returns `days` in `staffing` and `placeKind`, `eventTitle`, `shiftName` and `positionName` in `comingUp`.
