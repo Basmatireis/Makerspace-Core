@@ -208,6 +208,14 @@ function serve(
       record('deleteComment', params.commentId);
       return HttpResponse.json({ ticket: tickets[0], followers: [], comments: [] });
     }),
+    http.patch('*/api/v1/working-group-todos/:id', async ({ request, params }) => {
+      record('patchTodo', await request.json());
+      return HttpResponse.json({ todo: todos.find((candidate) => candidate.id === params.id), comments: [] });
+    }),
+    http.post('*/api/v1/working-group-todos/:id/done', ({ params }) => {
+      record('done', params.id);
+      return HttpResponse.json({ todo: todos.find((candidate) => candidate.id === params.id), comments: [] });
+    }),
     http.post('*/api/v1/working-group-todos', async ({ request }) => {
       record('createTodo', await request.json());
       return HttpResponse.json({ todo: todos[0], comments: [] }, { status: 201 });
@@ -245,6 +253,7 @@ const iconButton = (label: string) => buttonOf(screen.getByText(label, { selecto
 const findIconButton = async (label: string) =>
   buttonOf(await screen.findByText(label, { selector: '.cds--tooltip-content' }));
 
+const printTab = `/working-groups/tasks?group=${printId}`;
 const readOnly = [PermissionId.working_groupsread];
 
 beforeEach(() => {
@@ -270,7 +279,7 @@ describe('working group tickets and to-dos', () => {
       ),
     );
     const user = userEvent.setup();
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
 
     await user.click(await screen.findByText('Printer jams'));
     expect(await screen.findByText('It jams at the first layer.')).toBeInTheDocument();
@@ -279,13 +288,14 @@ describe('working group tickets and to-dos', () => {
     }
   });
 
-  it('lists the items of the first own group under their headings with counts', async () => {
+  it('lists the items of a group under their headings with counts', async () => {
     serve(readOnly);
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
 
     expect(await screen.findByRole('heading', { name: 'Tickets & to-dos' })).toBeInTheDocument();
     expect((await screen.findAllByRole('tab')).map((tab) => tab.textContent)).toEqual([
       'All groups',
+      'Makerspace',
       'Printing',
       'Woodworking',
     ]);
@@ -304,7 +314,7 @@ describe('working group tickets and to-dos', () => {
   it('filters by a status column and by the Unassigned tile', async () => {
     const user = userEvent.setup();
     serve(readOnly);
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
     await screen.findByRole('button', { name: /Printer jams/ });
 
     const overdue = screen.getByRole('button', { name: /^1\s*Overdue$/ });
@@ -328,7 +338,7 @@ describe('working group tickets and to-dos', () => {
       tickets: [{ ...inboxTicket, inside: false }],
       todos: [],
     });
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
 
     expect(await screen.findByRole('button', { name: /Printer jams/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'New to-do' })).not.toBeInTheDocument();
@@ -345,7 +355,7 @@ describe('working group tickets and to-dos', () => {
   it('plans a ticket through the dialog and closes another one as declined only with an answer', async () => {
     const user = userEvent.setup();
     const served = serve(readOnly);
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
     await user.click(await screen.findByRole('button', { name: /Printer jams/ }));
 
     await user.click(await screen.findByRole('button', { name: 'Plan it' }));
@@ -382,7 +392,7 @@ describe('working group tickets and to-dos', () => {
       due: { state: 'later', by: 'days', days: 60 },
     });
     serve(readOnly, { plans: [due, later] });
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
 
     await user.click(await screen.findByRole('button', { name: /Grease the screws/ }));
     expect(screen.getByRole('heading', { name: /Overdue/ })).toHaveTextContent('Overdue 2');
@@ -397,7 +407,7 @@ describe('working group tickets and to-dos', () => {
 
   it('leaves out maintenance the caller may not do', async () => {
     serve(readOnly, { plans: [plan({ canChange: false })] });
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
     await screen.findByRole('button', { name: /Printer jams/ });
     expect(screen.queryByText('Grease the screws')).not.toBeInTheDocument();
   });
@@ -405,7 +415,7 @@ describe('working group tickets and to-dos', () => {
   it('sends the expected version with an inline assignee change', async () => {
     const user = userEvent.setup();
     const served = serve(readOnly);
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
     await user.click(await screen.findByRole('button', { name: /Belt squeaks/ }));
 
     await user.click(await screen.findByRole('combobox', { name: 'Who' }));
@@ -416,7 +426,7 @@ describe('working group tickets and to-dos', () => {
   it('saves the reordered columns from the dialog', async () => {
     const user = userEvent.setup();
     const served = serve(readOnly);
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
     await screen.findByRole('button', { name: /Printer jams/ });
 
     await user.click(await findIconButton('Edit columns'));
@@ -439,7 +449,7 @@ describe('working group tickets and to-dos', () => {
   it('offers the board on a group tab only', async () => {
     const user = userEvent.setup();
     serve(readOnly);
-    const { router } = renderRoute(<App />, '/working-groups/tasks');
+    const { router } = renderRoute(<App />, printTab);
     await screen.findByRole('button', { name: /Printer jams/ });
     expect(iconButton('Board view')).toBeInTheDocument();
     await user.click(iconButton('Board view'));
@@ -450,6 +460,99 @@ describe('working group tickets and to-dos', () => {
     expect(await screen.findByRole('button', { name: /Saw is blunt/ })).toBeInTheDocument();
     expect(screen.queryByText('Board view')).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Board' })).not.toBeInTheDocument();
+  });
+});
+
+describe('to-dos of the whole makerspace', () => {
+  const general = (over: Partial<WorkingGroupTodo>) =>
+    todo({
+      groupId: undefined,
+      groupName: undefined,
+      columnId: undefined,
+      dueOn: undefined,
+      createdBy: grace,
+      ...over,
+    });
+  const bin = general({ id: '0192f6f8-743e-7c77-a349-cd07c3e8f011', title: 'Empty the bin' });
+  const plants = general({
+    id: '0192f6f8-743e-7c77-a349-cd07c3e8f012',
+    title: 'Water the plants',
+    dueOn: addDays(todayOn(), 5),
+    repeatEveryDays: 7,
+  });
+  const outside = [{ ...printGroup, isMember: false, isLead: false, canEdit: false }];
+  const page = '/working-groups/tasks';
+
+  it('is the first tab, without tickets, groups or a board, and ticks off a to-do in its row', async () => {
+    const user = userEvent.setup();
+    const served = serve(readOnly, { groups: outside, todos: [bin, plants, nextTodo] });
+    renderRoute(<App />, page);
+
+    expect(await screen.findByRole('button', { name: /Empty the bin.*Grace/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Makerspace' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: /Order nozzles|Printer jams/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Write a ticket' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Board view')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Mark as done: Water the plants' }));
+    expect(await screen.findByText('Water the plants. It comes back every week.')).toBeInTheDocument();
+    expect(served.bodies.done).toEqual([plants.id]);
+  });
+
+  it('lets a member take it, without looking up other people, and says when it is on the screens', async () => {
+    const user = userEvent.setup();
+    const served = serve(readOnly, { groups: outside, todos: [bin, plants] });
+    renderRoute(<App />, page);
+    await user.click(await screen.findByRole('button', { name: /^.*Empty the bin.*Unassigned/ }));
+    expect(await screen.findByText('Yes, until it is done')).toBeInTheDocument();
+    expect(screen.queryByText('Column')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('combobox', { name: 'Who' }));
+    expect(screen.getAllByRole('option')).toHaveLength(1);
+    await user.click(screen.getByRole('option', { name: /Ada Lovelace/ }));
+    await waitFor(() =>
+      expect(served.bodies.patchTodo).toEqual([{ expectedVersion: 1, assigneePersonId: fixturePersonId }]),
+    );
+  });
+
+  it('does not let a member take it away from somebody else', async () => {
+    const user = userEvent.setup();
+    serve(readOnly, { groups: outside, todos: [general({ ...bin, assignee: grace })] });
+    renderRoute(<App />, page);
+    await user.click(await screen.findByRole('button', { name: /^.*Empty the bin.*Grace/ }));
+    expect(await screen.findByRole('combobox', { name: 'Who' })).toBeDisabled();
+  });
+
+  it('lets a group lead give it to anybody on the team', async () => {
+    const user = userEvent.setup();
+    const served = serve(readOnly, { groups: [{ ...printGroup, isLead: true }], todos: [bin] });
+    server.use(
+      http.get('*/api/v1/working-groups/people', () =>
+        HttpResponse.json({ items: [{ id: otherPersonId, displayName: 'Grace Hopper' }] }),
+      ),
+    );
+    renderRoute(<App />, page);
+    await user.click(await screen.findByRole('button', { name: /^.*Empty the bin.*Unassigned/ }));
+    await user.type(await screen.findByRole('combobox', { name: 'Who' }), 'Grace');
+    await user.click(await screen.findByRole('option', { name: /Grace Hopper/ }));
+    await waitFor(() =>
+      expect(served.bodies.patchTodo).toEqual([{ expectedVersion: 1, assigneePersonId: otherPersonId }]),
+    );
+  });
+
+  it('adds one without a date, which only a repeating one needs', async () => {
+    const user = userEvent.setup();
+    const served = serve(readOnly, { groups: outside, todos: [bin] });
+    renderRoute(<App />, page);
+    await user.click(await screen.findByRole('button', { name: 'New to-do' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New to-do' });
+    await user.type(within(dialog).getByLabelText('What needs doing'), 'Sort the scraps');
+    await user.selectOptions(within(dialog).getByLabelText('Repeats'), '7');
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    expect(await within(dialog).findByText('Choose a date.')).toBeInTheDocument();
+    await user.selectOptions(within(dialog).getByLabelText('Repeats'), '');
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(served.bodies.createTodo).toEqual([{ title: 'Sort the scraps' }]));
   });
 });
 
@@ -476,7 +579,7 @@ describe('working group tasks: review fixes', () => {
       createdAt: '2026-01-02T10:00:00Z',
     };
     serve(readOnly, { comments: [comment] });
-    const { unmount } = renderRoute(<App />, '/working-groups/tasks');
+    const { unmount } = renderRoute(<App />, printTab);
     await user.click(await screen.findByRole('button', { name: /Printer jams/ }));
     expect(await screen.findByText('Looking into it.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
@@ -484,7 +587,7 @@ describe('working group tasks: review fixes', () => {
     unmount();
 
     const served = serve(manageToo, { comments: [comment] });
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
     await user.click(await screen.findByRole('button', { name: /Printer jams/ }));
     await user.click(await findIconButton('Delete comment'));
     await waitFor(() => expect(served.bodies.deleteComment).toEqual([comment.id]));
@@ -497,7 +600,7 @@ describe('working group tasks: review fixes', () => {
 
   it('warns when the ticket list is truncated', async () => {
     serve(readOnly, { truncated: true });
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
     expect(await screen.findByText('Older closed tickets are not shown.')).toBeInTheDocument();
   });
 
@@ -509,7 +612,7 @@ describe('working group tasks: review fixes', () => {
         HttpResponse.json({ code: 'working_group_task_state', message: 'Conflict' }, { status: 409 }),
       ),
     );
-    renderRoute(<App />, '/working-groups/tasks');
+    renderRoute(<App />, printTab);
     await user.click(await screen.findByRole('button', { name: /Printer jams/ }));
     await user.click(await screen.findByRole('button', { name: 'Plan it' }));
     const plan = await screen.findByRole('dialog', { name: 'Plan it' });

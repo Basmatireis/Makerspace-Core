@@ -133,7 +133,7 @@ func (s *Service) SetColumns(
 				return err
 			}
 			if err := q.MoveWorkingGroupTodosToColumn(ctx, workinggroupsdb.MoveWorkingGroupTodosToColumnParams{
-				GroupID: groupID, FromColumnID: id, ToColumnID: entries[0].id,
+				GroupID: &groupID, FromColumnID: &id, ToColumnID: &entries[0].id,
 			}); err != nil {
 				return err
 			}

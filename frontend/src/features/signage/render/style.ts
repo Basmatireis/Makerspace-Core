@@ -28,6 +28,7 @@ export const MEDIA_WIDGET_TYPES: readonly WidgetType[] = [
   'camera',
   'timelapse',
   'poster',
+  'workshop',
 ];
 export const isMediaWidget = (type: WidgetType) => MEDIA_WIDGET_TYPES.includes(type);
 

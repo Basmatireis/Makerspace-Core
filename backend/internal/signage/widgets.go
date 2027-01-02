@@ -641,6 +641,15 @@ func ValidateWidget(block string, raw json.RawMessage) (RawWidget, WidgetRefs, e
 			return nil, refs, err
 		}
 		value = &w
+	case WidgetWorkshop:
+		var w workshopW
+		if err := decode(&w); err != nil {
+			return nil, refs, err
+		}
+		if err := w.validate(block, &refs); err != nil {
+			return nil, refs, err
+		}
+		value = &w
 	default:
 		return nil, refs, blockError(block, "unknown widget type")
 	}

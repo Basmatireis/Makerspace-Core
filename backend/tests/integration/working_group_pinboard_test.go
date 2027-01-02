@@ -414,7 +414,7 @@ func TestWorkingGroupSummaryCounts(t *testing.T) {
 	f := newPinFixture(t, "wgp-counts")
 	ctx := testContext(t)
 	f.newTicket(t, f.outsider, "Broken lens")
-	if _, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: f.group.ID, Title: "Clean", DueOn: day(2027, 4, 1)}, nil); err != nil {
+	if _, err := f.service.CreateTodo(ctx, f.member, workinggroups.CreateTodoInput{GroupID: &f.group.ID, Title: "Clean", DueOn: ptr(day(2027, 4, 1))}, nil); err != nil {
 		t.Fatal(err)
 	}
 	find := func(p authorization.Principal) workinggroups.Summary {

@@ -80,6 +80,11 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+/** White or `ink`, whichever reads better on the colour; for small text, where `onSecondary` would be too faint. */
+export const textOnColor = (color: string, ink: string) =>
+  contrast(luminance(color), luminance(ink)) >= contrast(luminance(color), 1) ? ink : '#ffffff';
+
 export type PosterPalette = Record<keyof typeof LIGHT, string> & {
   ink: string;
   primary: string;

@@ -54,7 +54,7 @@ export const POSTER_TEXT_FIELDS: readonly TextField[] = [
 /** Name and colours of the makerspace, which a new poster starts with. */
 export type PosterBrand = { name: string; colors: SignagePosterWidget['colors'] };
 
-const NEUTRAL_BRAND: PosterBrand = {
+export const NEUTRAL_BRAND: PosterBrand = {
   name: 'Makerspace',
   colors: { primary: '#534ea6', secondary: '#e87724', accent: '#ffbf00' },
 };
@@ -68,17 +68,24 @@ const DEFAULT_TEXTS: SignagePosterTexts = {
   calendarTitle: { de: 'Wann ist offen?', en: 'Drop in.' },
 };
 
-export function defaultPoster(brand: PosterBrand = NEUTRAL_BRAND): SignagePosterWidget {
+/** The brand in the form a widget takes: a name that fits and lowercase colours. */
+export function brandOf(brand: PosterBrand): PosterBrand {
   const lower = (color: string) => color.toLowerCase();
   return {
-    type: 'poster',
     name: [...(brand.name.trim() || NEUTRAL_BRAND.name)].slice(0, POSTER_LIMITS.name).join(''),
-    logoMediaId: null,
     colors: {
       primary: lower(brand.colors.primary),
       secondary: lower(brand.colors.secondary),
       accent: lower(brand.colors.accent),
     },
+  };
+}
+
+export function defaultPoster(brand: PosterBrand = NEUTRAL_BRAND): SignagePosterWidget {
+  return {
+    type: 'poster',
+    ...brandOf(brand),
+    logoMediaId: null,
     languages: 'both',
     languageSeconds: 30,
     appearance: 'schedule',
@@ -135,15 +142,27 @@ function addressError(address: string): string | null {
   return url.protocol === 'https:' && url.username === '' && url.password === '' ? null : problem;
 }
 
+export const posterColorsError = (colors: SignagePosterWidget['colors']) =>
+  Object.values(colors).some((color) => !COLOR.test(color)) ? 'Colours must be #rrggbb.' : null;
+
+export function appearanceError(
+  widget: Pick<SignagePosterWidget, 'appearance' | 'darkFrom' | 'darkUntil'>,
+): string | null {
+  if (!CLOCK.test(widget.darkFrom) || !CLOCK.test(widget.darkUntil)) return 'Enter the dark hours as times.';
+  return widget.appearance === 'schedule' && widget.darkFrom === widget.darkUntil
+    ? 'The dark hours must start and end at different times.'
+    : null;
+}
+
 export function posterError(widget: SignagePosterWidget): string | null {
   if (widget.name.trim() === '' || [...widget.name].length > POSTER_LIMITS.name)
     return `The name in the column has 1 to ${POSTER_LIMITS.name} characters.`;
-  if (Object.values(widget.colors).some((color) => !COLOR.test(color))) return 'Poster colours must be #rrggbb.';
+  const colors = posterColorsError(widget.colors);
+  if (colors) return colors;
   if (!within(widget.languageSeconds, POSTER_LIMITS.minLanguageSeconds, POSTER_LIMITS.maxLanguageSeconds))
     return `A language stays ${POSTER_LIMITS.minLanguageSeconds} to ${POSTER_LIMITS.maxLanguageSeconds} seconds.`;
-  if (!CLOCK.test(widget.darkFrom) || !CLOCK.test(widget.darkUntil)) return 'Enter the dark hours as times.';
-  if (widget.appearance === 'schedule' && widget.darkFrom === widget.darkUntil)
-    return 'The dark hours must start and end at different times.';
+  const appearance = appearanceError(widget);
+  if (appearance) return appearance;
   if (widget.machineIds.length > POSTER_LIMITS.machines)
     return `A poster lists at most ${POSTER_LIMITS.machines} machines.`;
   if (

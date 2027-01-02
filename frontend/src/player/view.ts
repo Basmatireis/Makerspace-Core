@@ -60,7 +60,7 @@ export function holdResult(
 /** Live data as the player keeps it between polls. */
 export type LiveSnapshot = Pick<
   SignagePlayerLive,
-  'machines' | 'announcements' | 'openDays' | 'events' | 'calendar' | 'timelapses' | 'streams'
+  'machines' | 'announcements' | 'openDays' | 'events' | 'calendar' | 'timelapses' | 'todos' | 'streams'
 > & { ruleNotices?: SignagePlayerRuleNotice[] } & {
   /** Server clock minus device clock in milliseconds, so announcement windows follow the server. */
   skewMs: number;
@@ -109,6 +109,7 @@ export function resolveView(input: ViewInput): { view: PlayerView; hold: Hold } 
     progressPercent: machine.progressPercent,
     remainingMinutes: machine.remainingMinutes,
     stale: machine.stale,
+    outOfService: machine.outOfService,
   }));
   // Announcements stay until their end, also when live data went stale (the server decides about open-ended ones on the next poll).
   const announcements: RenderAnnouncement[] = (live?.announcements ?? [])
@@ -120,6 +121,8 @@ export function resolveView(input: ViewInput): { view: PlayerView; hold: Hold } 
       // Announcements restored from an older cache came from a template.
       showAs: item.showAs ?? null,
       ...spokenText(item, serverNow),
+      titleEn: item.titleEn,
+      bodyEn: item.bodyEn,
       // Announcements restored from an older cache have no format.
       bodyFormat: item.bodyFormat ?? 'plain',
       bodyCss: item.bodyCss ?? '',
@@ -160,6 +163,7 @@ export function resolveView(input: ViewInput): { view: PlayerView; hold: Hold } 
     events: live?.events ?? [],
     calendar: live?.calendar ?? null,
     timelapses: live?.timelapses ?? null,
+    todos: live?.todos,
     timelapseUrl: input.timelapseUrl ?? ((clip) => clip.url),
     assetUrl: input.assetUrl,
     assetName: input.assetName,
