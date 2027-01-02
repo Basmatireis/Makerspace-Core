@@ -19,10 +19,14 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * `event_registration` is an event the person attends, by their own sign-up or an accepted invitation; `id` is what `cancelEventAttendee` expects. One for the whole event has the times of its next programme item.
+ */
 export type ComingUpItemKind = typeof ComingUpItemKind[keyof typeof ComingUpItemKind];
 
 
 export const ComingUpItemKind = {
   open_day: 'open_day',
   event_shift: 'event_shift',
+  event_registration: 'event_registration',
 } as const;

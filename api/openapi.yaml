@@ -71,7 +71,7 @@ tags:
   - name: Guides
     description: "Which in-app guided tours the signed-in account has completed or dismissed."
   - name: Calendar Feed
-    description: "A person's private calendar subscription: open-day timeslots and event shifts as iCalendar behind a secret link (docs/calendar-feed.md)."
+    description: "A person's private calendar subscription: open-day timeslots, event shifts and events they are registered for as iCalendar behind a secret link (docs/calendar-feed.md)."
   - name: Configuration Transfer
     description: "Export the configuration of this makerspace as a versioned JSON file and import it section by section (docs/configuration-transfer.md)."
   - name: Privacy
@@ -20899,7 +20899,10 @@ components:
       additionalProperties: false
       required: [kind, id, title, startsAt, endsAt]
       properties:
-        kind: {type: string, enum: [open_day, event_shift]}
+        kind:
+          type: string
+          enum: [open_day, event_shift, event_registration]
+          description: "`event_registration` is an event the person attends, by their own sign-up or an accepted invitation; `id` is what `cancelEventAttendee` expects. One for the whole event has the times of its next programme item."
         id: {$ref: "#/components/schemas/UUIDv7"}
         title: {type: string}
         startsAt: {type: string, format: date-time}
@@ -20914,10 +20917,12 @@ components:
           description: Open days only; the kind of place the person holds.
         shortStaffed: {type: boolean, description: "Open days only; true when supervisor places are open in the timeslot."}
         eventId: {$ref: "#/components/schemas/UUIDv7"}
-        eventTitle: {type: string, description: "Event shifts only; `title` joins it with the name of the shift."}
+        eventTitle: {type: string, description: "Event shifts and registrations only; `title` joins it with the name of the shift or programme item."}
         shiftName: {type: string, description: "Event shifts only."}
         positionName: {type: string, description: "Event shifts only; the position the person holds in the shift."}
-        publicId: {type: string, description: "Event shifts of public events only."}
+        registrationName: {type: string, description: "Event registrations only; the programme item or shift it is for, absent for the whole event."}
+        canCancel: {type: boolean, description: "Event registrations only; false once the event is completed."}
+        publicId: {type: string, description: "Event shifts and registrations of public events only."}
         assignmentVersion:
           allOf: [{$ref: "#/components/schemas/Version"}]
           description: |

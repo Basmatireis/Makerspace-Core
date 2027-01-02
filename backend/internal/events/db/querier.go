@@ -155,6 +155,10 @@ type Querier interface {
 	// Of the given people, those with an enabled account that may read events (master reads everything): only they can
 	// open an invitation.
 	ListInvitablePeopleByIDs(ctx context.Context, ids []string) ([]uuid.UUID, error)
+	// Active registrations of the person as an attendee that have not ended, across confirmed and completed events, however
+	// they came about (own sign-up, accepted invitation, entered by staff). A registration for a programme item or shift has
+	// its times; one for the whole event those of the next scheduled programme item. item_name is empty for the whole event.
+	ListOwnComingUpRegistrations(ctx context.Context, arg ListOwnComingUpRegistrationsParams) ([]ListOwnComingUpRegistrationsRow, error)
 	// Active shift assignments of the person on shifts that have not ended, across confirmed and completed events (drafts
 	// are invisible to helpers, cancelled events do not take place). public_id is returned only for public events.
 	ListOwnComingUpShifts(ctx context.Context, arg ListOwnComingUpShiftsParams) ([]ListOwnComingUpShiftsRow, error)

@@ -52,6 +52,44 @@ func (s *Service) OwnComingUpShifts(
 	return items, nil
 }
 
+// ComingUpRegistration is an event the current person is registered for as an attendee.
+type ComingUpRegistration struct {
+	AttendeeID, EventID uuid.UUID
+	// PublicID is empty for events that are not public.
+	PublicID   string
+	EventTitle string
+	// ItemName is the programme item or shift the registration is for; empty for the whole event.
+	ItemName         string
+	StartsAt, EndsAt time.Time
+	// CanCancel is false once the event is completed.
+	CanCancel bool
+}
+
+// OwnComingUpRegistrations lists the current person's active registrations as an attendee that have not ended, each once
+// with its next date. It is scoped to the principal's own person and needs no permission beyond authentication.
+func (s *Service) OwnComingUpRegistrations(
+	ctx context.Context,
+	principal authorization.Principal,
+	now time.Time,
+) ([]ComingUpRegistration, error) {
+	rows, err := eventsdb.New(s.pool).ListOwnComingUpRegistrations(
+		ctx,
+		eventsdb.ListOwnComingUpRegistrationsParams{PersonID: principal.PersonID, Now: now},
+	)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]ComingUpRegistration, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, ComingUpRegistration{
+			AttendeeID: row.AttendeeID, EventID: row.EventID, PublicID: row.PublicID,
+			EventTitle: row.EventTitle, ItemName: row.ItemName, StartsAt: row.StartsAt, EndsAt: row.EndsAt,
+			CanCancel: !EventStatus(row.EventStatus).Closed(),
+		})
+	}
+	return items, nil
+}
+
 // OwnShiftStatistics are the ended shifts the current person worked, all time.
 type OwnShiftStatistics struct {
 	Shifts   int
