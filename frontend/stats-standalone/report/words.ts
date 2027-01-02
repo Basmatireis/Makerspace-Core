@@ -24,6 +24,7 @@ const DE: Record<string, string> = {
 const MONTHS: Record<string, string> = { Jan: 'Jän', Mar: 'Mär', May: 'Mai', Oct: 'Okt', Dec: 'Dez' };
 /** Texts with numbers in them. Longer ones first. */
 const PHRASES: [RegExp, string][] = [
+  [/^Lost$/, 'Verloren'],
   [/^and (\d+) more$/, 'und $1 weitere'], [/^(\d+) others$/, '$1 weitere'], [/^Not used$/, 'Nicht benutzt'], [/^Article$/, 'Artikel'], [/^Minimum$/, 'Minimum'], [/^Used per open week$/, 'Verbrauch pro offener Woche'],
   [/^closed$/, 'geschlossen'],  [/^This semester$/, 'Dieses Semester'], [/^of its (.*)$/, 'von $1'],
   [/\bIncome and expenses\b/g, 'Einnahmen und Ausgaben'], [/\bVisits per\b/g, 'Besuche pro'], [/\bJobs per\b/g, 'Aufträge pro'], [/\bof what was used\b/g, 'vom Verbrauch'], [/\bof all expenses\b/g, 'aller Ausgaben'], [/\bof its\b/g, 'von'], [/\bin stock\b/g, 'auf Lager'], [/\bper hour\b/g, 'pro Stunde'], [/\bper\b/g, 'pro'], [/\bpeople\b/g, 'Personen'], [/\btrained\b/g, 'eingeschult'],

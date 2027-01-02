@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MACHINES, type Job } from './data';
+import { MACHINES, MATERIALS, type Job } from './data';
 import { bucketsOf, count, decimal, dimension, euro, hoursText, measure, percent, split, stepOf, sum, within } from './compute';
 import { Bars, Columns, Legend } from './charts';
 import { Board, Picture, type TabProps } from './Board';
@@ -11,6 +11,8 @@ import { JobsLink } from './JobsLink';
 const median = (values: number[]) => { const sorted = [...values].sort((a, b) => a - b); const middle = Math.floor(sorted.length / 2); return !sorted.length ? 0 : sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2; };
 const LENGTHS = [['< ½', 0, 0.5], ['½–1', 0.5, 1], ['1–2', 1, 2], ['2–4', 2, 4], ['4–8', 4, 8], ['8–16', 8, 16], ['> 16', 16, Infinity]] as const;
 const PRICES = [['< 1', 0, 1], ['1–2', 1, 2], ['2–5', 2, 5], ['5–10', 5, 10], ['10–20', 10, 20], ['> 20', 20, Infinity]] as const;
+/** Grams, sheets and metres each on their own. */
+const lostIn = (jobs: Job[]) => { const units = new Map<string, number>(); for (const job of jobs) { const unit = MATERIALS.find((item) => item.id === job.material)?.unit; if (unit) units.set(unit, (units.get(unit) ?? 0) + job.amount); } return [...units].map(([unit, value]) => `${value < 10 ? decimal(value) : count(value)} ${unit}`).join(', ') || 'None'; };
 export function Jobs({ figure, pick }: TabProps) {
   const { now, then, shift, range, compare, filter, periodName } = useStats();
   const [chosen, setChosen] = useState(figure ?? 'jobs'); const [picked, setPicked] = useState<string | undefined>(pick); const narrow = useNarrow();
@@ -59,7 +61,7 @@ export function Jobs({ figure, pick }: TabProps) {
     panel={!row ? <Panel title={by.label}>{null}</Panel> : <Panel title={row.name} meta={row.process}><div className="st-big"><strong>{by.format(row.value)}</strong><Change by={by} now={row.value} then={row.before} /></div>
       {chosen === 'failure' ? <>
         <Part title="With which material">{failed.length ? <Bars rows={split({ jobs: failed, days: [] }, dimension('material'), jobsBy).map((item) => ({ key: item.key, name: item.name, value: item.value, text: `${item.value} of ${failed.length}` }))} /> : <p className="st-quiet">No job failed.</p>}</Part>
-        <dl className="st-facts"><dt>Time lost</dt><dd>{hoursText(sum(failed.map((job) => job.hours)))}</dd><dt>Material lost</dt><dd>{euro(sum(failed.map((job) => job.cost)))}</dd></dl>
+        <dl className="st-facts"><dt>Time lost</dt><dd>{hoursText(sum(failed.map((job) => job.hours)))}</dd><dt>Material lost</dt><dd>{lostIn(failed)}</dd></dl>
         <JobsLink tab="jobs" count={failed.length} what="failed jobs" machine={row.id} outcome="failed" />
       </> : <>
         <Part title={chosen === 'length' ? 'Jobs by length in hours' : 'Jobs by price in €'}><Columns label={`Jobs by ${chosen}`} labels={bins.map(([name]) => name)} series={[{ name: 'Jobs', values: bins.map(([, from, to]) => amounts.filter((value) => value >= from && value < to).length) }]} format={count} height={140} /></Part>

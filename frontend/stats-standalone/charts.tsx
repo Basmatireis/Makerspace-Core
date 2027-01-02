@@ -135,17 +135,20 @@ export function Bars({ rows, onPick, hint, limit = 6 }: { rows: Bar[]; onPick?: 
 }
 
 export type Cell = { /** Underlined, for hours with an open day. */ mark?: boolean;  key: string; row: number; column: number; value: number; text: string; title: string };
-export function Heat({ rows, columns, cells, selected, onSelect, label, tall }: { tall?: boolean; rows: string[]; columns: string[]; cells: Cell[]; selected?: string; onSelect?: (key: string) => void; label: string }) {
-  const say = useSay(); const top = Math.max(1e-9, ...cells.map((cell) => cell.value));
+export function Heat({ rows: all, notes, ranks, groups, columns, cells, selected, onSelect, label, tall }: { tall?: boolean; rows: string[]; /** Under the name of each row. */ notes?: string[]; /** How important each row is, 0 first: a long table starts with the first eight. */ ranks?: number[]; /** Names over columns that belong together. */ groups?: [name: string, size: number][]; columns: string[]; cells: Cell[]; selected?: string; onSelect?: (key: string) => void; label: string }) {
+  const say = useSay(); const mode = useMode(); const [whole, setWhole] = useState(false); const top = Math.max(1e-9, ...cells.map((cell) => cell.value));
+  const few = tall && !whole && all.length > 10; const rows = all.map((name, row) => ({ name, row })).filter(({ row }) => !few || (ranks?.[row] ?? row) < 8); const more = all.length - rows.length;
   return (
-    <div className={tall ? 'st-heat st-heat--tall' : 'st-heat'} role="group" aria-label={label} style={{ gridTemplateColumns: `auto repeat(${columns.length}, minmax(0, 1fr))` }}>
+    <div className={`st-heat${tall ? ' st-heat--tall' : ''}${groups ? ' has-groups' : ''}`} role="group" aria-label={label} style={{ gridTemplateColumns: `auto repeat(${columns.length}, minmax(0, 1fr))` }}>
+      {groups && <><span />{groups.map(([name, size]) => <span key={name} className="st-heat__group" style={{ gridColumn: `span ${size}` }}>{say(name)}</span>)}</>}
       <span />{columns.map((name) => <span key={name} className="st-heat__column">{say(name.split(':')[0])}<span>{name.includes(':') && ':00'}</span></span>)}
-      {rows.map((name, row) => [<span key={name} className="st-heat__row">{say(name)}</span>, ...columns.map((_, column) => {
+      {rows.map(({ name, row }) => [<span key={name} className="st-heat__row">{say(name)}{notes && <small>{say(notes[row])}</small>}</span>, ...columns.map((_, column) => {
         const cell = cells.find((item) => item.row === row && item.column === column);
         if (!cell) return <span key={`${row}-${column}`} className="st-heat__none" />;
         const share = cell.value / top;
         return <button type="button" key={cell.key} aria-label={cell.title} title={cell.title} aria-pressed={selected === cell.key} className={`${share > 0.8 ? 'is-strong' : ''}${cell.mark ? ' is-marked' : ''}`} style={{ '--share': `${share ? Math.round(8 + share * 92) : tall ? 0 : 8}%` } as React.CSSProperties} onClick={() => onSelect?.(cell.key)}>{say(cell.text)}</button>;
       })])}
+      {more > 0 && (mode ? <p className="st-heat__more">{say(`and ${more} more`)}</p> : <button type="button" className="st-heat__more" onClick={() => setWhole(true)}>Show {more} more</button>)}
     </div>
   );
 }
