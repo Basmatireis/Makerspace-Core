@@ -1,4 +1,4 @@
-// PROTOTYPE: turns a question (what, split by what, over what) into the rows of a chart, for Explore and for the report.
+// PROTOTYPE: turns a question (what, split by what, over what) into the rows of a chart, for the report.
 import { weekdayOf } from './data';
 import { bucketsOf, dimension, fixedOrder, measure, split, stepOf, sum, WEEKDAYS, within, type DateRange, type Slice } from './compute';
 import type { Series } from './charts';

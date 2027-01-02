@@ -11,7 +11,6 @@ const ROWS = [
   ['Jobs', 'Anzahl und Erfolg im Überblick.', 'Durchschnittliche Länge, Durchschnittspreis und Fehlerquote pro Maschine, jeweils mit jedem einzelnen Job als Punkt und mit Vergleich. Von jeder Zahl geht es direkt auf die Jobs-Seite mit den passenden Filtern.', 'jobs'],
   ['Einnahmen und Ausgaben', 'Nur was Jobs gekostet haben, nach Preisgruppe.', 'Einnahmen gegen Einkäufe über die Zeit. Was jeder Artikel, jede Variante, jede Maschine und jede Preisgruppe eingebracht hat, auch pro Maschinenstunde.', 'money'],
   ['Material', 'Verbrauch als Diagramm.', 'Was verbraucht wurde, was in Fehldrucken verloren ging, wie lange der Bestand noch reicht und was nachzukaufen ist.', 'material'],
-  ['Eigene Fragen', '„Explore“ kann 14 feste Kombinationen.', 'Dreizehn Werte, acht Aufteilungen, über Zeit, Wochentag oder Uhrzeit. Speichern, teilen oder in einen Bericht übernehmen.', 'explore'],
   ['Bericht', 'Gibt es nicht.', 'Ein eigener Reiter mit Baukasten wie bei den PDF-Vorlagen, eigenen Vorlagen und Formaten von A4 bis 16:9. Herunterladen als PDF, PNG oder CSV.', 'report'],
 ] as const;
 export function Concept() {
@@ -29,7 +28,7 @@ export function Concept() {
               <li>Wie viele Leute pro Stunde da sind. Heute bleibt nach dem Auschecken nur eine Summe pro Tag. Die Stundenansicht füllt sich also erst ab dem Update.</li>
               <li>Einen Fehlergrund pro Job. Bei den Bambu-Druckern kommen viele Fehler schon vom Drucker, sonst wählt man den Grund beim Abschließen.</li>
               <li>Auf der Jobs-Seite zwei Filter mehr, für Material und Preisgruppe, und „Not paid“ bei Billing. Dann führt jede Zahl genau zu ihren Jobs.</li>
-              <li>Gespeicherte Ansichten und Berichtsvorlagen. Das PDF macht dann der Server wie bei den anderen PDFs, mit auswählbarem Text statt Bildern wie hier im Entwurf.</li>
+              <li>Berichtsvorlagen. Das PDF macht dann der Server wie bei den anderen PDFs, mit auswählbarem Text statt Bildern wie hier im Entwurf.</li>
             </ul>
           </StackCard>
           <StackCard title="Was bewusst fehlt">

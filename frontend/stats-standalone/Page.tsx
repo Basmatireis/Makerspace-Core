@@ -9,11 +9,10 @@ import { Machines } from './Machines';
 import { Jobs } from './Jobs';
 import { Money } from './Money';
 import { Material } from './Material';
-import { Explore } from './Explore';
 import { Report } from './Report';
 
-const TABS = [['visitors', 'Visitors'], ['machines', 'Machines'], ['jobs', 'Jobs'], ['money', 'Money'], ['material', 'Material'], ['explore', 'Explore'], ['report', 'Report']] as const;
-const PAGES = { visitors: Visitors, machines: Machines, jobs: Jobs, money: Money, material: Material, explore: Explore, report: Report };
+const TABS = [['visitors', 'Visitors'], ['machines', 'Machines'], ['jobs', 'Jobs'], ['money', 'Money'], ['material', 'Material'], ['report', 'Report']] as const;
+const PAGES = { visitors: Visitors, machines: Machines, jobs: Jobs, money: Money, material: Material, report: Report };
 export function StatisticsPage() {
   const [params, setParams] = useSearchParams();
   const [target, setTarget] = useState<{ figure?: string; pick?: string; at: number }>(() => ({ at: 0, figure: seen.tab === params.get('tab') ? seen.figure : undefined }));

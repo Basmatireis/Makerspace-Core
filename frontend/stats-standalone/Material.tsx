@@ -10,7 +10,7 @@ import { useStats } from './store';
 import { JobsLink } from './JobsLink';
 
 const lastsText = (weeks: number) => (weeks > 26 ? 'Over half a year' : weeks < 1.5 ? 'About 1 week' : `About ${count(weeks)} weeks`);
-export function Material({ go, figure, pick }: TabProps) {
+export function Material({ figure, pick }: TabProps) {
   const { now, then, range, filter } = useStats();
   const [chosen, setChosen] = useState(figure ?? 'used'); const [picked, setPicked] = useState<string | undefined>(pick);
   const cost = measure('cost'); const lost = measure('lost'); const step = stepOf(range); const buckets = bucketsOf(range, step);
@@ -35,7 +35,7 @@ export function Material({ go, figure, pick }: TabProps) {
       : <Rows selected={row?.id} onSelect={setPicked} axis={chosen === 'stock' ? [0, 4, 8, 12, 16, 20].map((week) => ({ at: week / WEEKS, label: week === 0 ? 'Now' : week === 20 ? '20 weeks' : String(week) })) : []} rows={sorted.map((item) => (chosen === 'stock' ? { id: item.id, name: item.name, sub: `${count(item.stock)} ${item.unit} in stock`, text: item.weeks > WEEKS ? '> 26 weeks' : `${count(item.weeks)} ${Math.round(item.weeks) === 1 ? 'week' : 'weeks'}`, mark: item.weeks < 4.5 ? <WarningAlt size={16} aria-label="Running low" /> : undefined, draw: <Falling weeks={item.weeks} low={(item.stock - item.minimum) / (item.perWeek || 1e-9)} end={WEEKS} /> }
         : { id: item.id, name: item.name, sub: `${count(item.stock)} ${item.unit} in stock`, text: amount(item.need, item.unit), change: <span className="st-change">{euro(item.need * item.cost)}</span>, draw: <Fill there={item.stock} minimum={item.minimum} target={item.stock + item.need} /> }))} />;
   return <Board tab="material" figures={figures} chosen={chosen} onChoose={setChosen} onPick={setPicked}
-    picture={<Picture title={titles[chosen]} go={go} question={chosen === 'used' || chosen === 'lost' ? { measure: chosen === 'used' ? 'cost' : 'lost', by: 'material', over: 'time' } : undefined} when={chosen === 'stock' || chosen === 'buy' ? `Stock on ${TODAY}` : undefined} note={notes[chosen]} legend={legend} data={{ head: ['Material', 'Unit', 'Used', 'Cost €', 'Lost €', 'In stock', 'Weeks left', 'To buy', 'Costs €'], rows: sorted.map((item) => [item.name, item.unit, item.used, item.value, item.lost, item.stock, item.weeks, item.need, item.need * item.cost]) }} format={decimal}>
+    picture={<Picture title={titles[chosen]} when={chosen === 'stock' || chosen === 'buy' ? `Stock on ${TODAY}` : undefined} note={notes[chosen]} legend={legend} data={{ head: ['Material', 'Unit', 'Used', 'Cost €', 'Lost €', 'In stock', 'Weeks left', 'To buy', 'Costs €'], rows: sorted.map((item) => [item.name, item.unit, item.used, item.value, item.lost, item.stock, item.weeks, item.need, item.need * item.cost]) }} format={decimal}>
       {drawn}</Picture>}
     panel={!row ? <Panel title={titles[chosen]}><p className="st-quiet">Nothing to show.</p></Panel> : <Panel title={row.name} meta={`${count(row.stock)} ${row.unit} in stock`}>
       <div className="st-big"><strong>{chosen === 'stock' ? lastsText(row.weeks) : chosen === 'buy' ? amount(row.need) : chosen === 'lost' ? euro(row.lost) : euro(row.value)}</strong><span className="st-change">{chosen === 'stock' ? `${amount(row.perWeek)} used per open week` : chosen === 'buy' ? `costs about ${euro(row.need * row.cost)}` : chosen === 'lost' ? `in ${bad.length} jobs` : `${amount(row.used)} in ${count(row.own.length)} jobs`}</span></div>

@@ -35,9 +35,6 @@ button.st-link.st-link { justify-self: start; padding: 0; border: 0; background:
 .st-picture { display: grid; grid-template-rows: auto; grid-auto-rows: auto; align-content: start; gap: $spacing-04; min-inline-size: 0; min-block-size: 0; padding: $spacing-05; background: theme.$layer-01; display: flex; flex-direction: column; > header { display: flex; align-items: center; justify-content: space-between; gap: $spacing-05; min-block-size: 2.5rem; h2 { @include type-style('heading-03'); } .st-row { margin-inline-end: -$spacing-03; } } &__body { flex: 1 1 0; min-block-size: 0; overflow-y: auto; } &__body:has(> .st-chart--fill) { overflow: visible; } }
 .st-chart.st-chart--fill { block-size: 100%; overflow: visible; svg { position: absolute; inset: 0; } }
 
-// Ranking: the same rows for machines, materials, weekdays and trainings
-.st-rank { button { display: grid; grid-template-columns: minmax(8rem, 14rem) minmax(4rem, 1fr) 8.5rem 7.5rem; align-items: center; gap: $spacing-05; inline-size: 100%; min-block-size: 3rem; padding: $spacing-02 $spacing-04; border: 0; border-inline-start: 3px solid transparent; border-block-end: 1px solid theme.$border-subtle-01; background: none; color: theme.$text-primary; text-align: start; cursor: pointer; &:hover { background: theme.$layer-hover-01; } &[aria-pressed='true'] { border-inline-start-color: theme.$border-interactive; background: theme.$layer-selected-01; } &:focus-visible { outline: 2px solid theme.$focus; outline-offset: -2px; } > i { block-size: 1.5rem; display: flex; border-inline-start: 1px solid theme.$border-strong-01; b { display: block; flex: none; block-size: 100%; border-radius: 0 2px 2px 0; border-inline-end: 3px solid var(--st-solo); background: color-mix(in srgb, var(--st-solo) 28%, theme.$layer-01); } } strong { @include type-style('heading-compact-01'); } } &__value { display: flex; align-items: center; justify-content: flex-end; gap: $spacing-03; font-variant-numeric: tabular-nums; @include type-style('heading-compact-01'); svg { fill: theme.$support-error; flex: none; } } &__change { text-align: end; } }
-
 // Rows with a drawing of their own, all on the scale above them
 .st-rows { --name: clamp(12rem, 28%, 14rem); --figure: 7.5rem; display: grid; grid-template-rows: auto minmax(0, 1fr); block-size: 100%; max-block-size: calc(var(--rows) * 6.5rem + 1.5rem); min-block-size: calc(var(--rows) * 2.875rem + 1.5rem);
   ul { display: grid; grid-auto-rows: minmax(2.875rem, 1fr); grid-row: 2; }
@@ -147,8 +144,6 @@ button.st-link.st-link { justify-self: start; padding: 0; border: 0; background:
   button { position: absolute; inset-block: 22%; min-inline-size: 4px; padding: 0; border: 1px solid theme.$layer-01; border-radius: 2px; background: var(--st-solo); cursor: pointer; &.is-failed { background: var(--st-3); } &::after { position: absolute; inset: -6px -3px; content: ''; } &:hover, &[aria-pressed='true'] { z-index: 1; outline: 2px solid theme.$border-inverse; } &:focus-visible { outline: 2px solid theme.$focus; outline-offset: 1px; } }
   em { position: absolute; inset-block: 2px; overflow: hidden; padding: $spacing-01 $spacing-03; background: repeating-linear-gradient(135deg, theme.$border-subtle-01 0 1px, transparent 1px 7px); color: theme.$text-secondary; font-style: normal; white-space: nowrap; @include type-style('label-01'); } }
 
-// Explore
-.st-ask { padding: $spacing-05; background: theme.$layer-01; .cds--list-box { background-color: theme.$field-02; } display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: $spacing-05; }
 
 // Report builder
 .rp { display: flex; flex-direction: column; block-size: max(36rem, calc(100dvh - var(--app-top) - 2 * #{$spacing-05} - var(--st-chips, 0rem))); background: theme.$layer-01; }
@@ -191,8 +186,7 @@ button.st-link.st-link { justify-self: start; padding: 0; border: 0; background:
 @media (max-width: 41.98rem) {
   .st-step, .st-flow__labels .is-more, .page-header__title > .cds--tag { display: none; }
   .st-period__panel { grid-template-columns: minmax(0, 1fr); inline-size: calc(100vw - 4rem); }
-  .st-figures { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); button:last-child:nth-child(odd) { grid-column: 1 / -1; } } .st-ask { grid-template-columns: minmax(0, 1fr); gap: $spacing-04; }
-  .st-rank button { grid-template-columns: minmax(0, 1fr) auto; gap: $spacing-02 $spacing-04; padding-block: $spacing-03; > i { grid-column: 1 / -1; grid-row: 2; } > .st-rank__change { grid-column: 1 / -1; text-align: start; &:empty { display: none; } } }
+  .st-figures { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); button:last-child:nth-child(odd) { grid-column: 1 / -1; } }
   .st-rows { --name: minmax(0, 1fr); block-size: auto; max-block-size: none; button, &__axis { grid-template-columns: minmax(0, 1fr) auto; gap: 0 $spacing-04; } button { padding-block: $spacing-03; > .st-rows__draw { grid-column: 1 / -1; grid-row: 2; block-size: 3.5rem; } } &__axis > :nth-child(2) { grid-column: 1 / -1; } &__axis > :not(:nth-child(2)) { display: none; } } .st-blocks { block-size: 26rem; } .st-levels { block-size: 26rem; min-inline-size: 36rem; } .st-points { block-size: 24rem; &__zones { block-size: 5.5rem; } }
   .st-tree > * { grid-template-columns: minmax(0, 1fr) 4rem 4rem; gap: $spacing-03; padding-inline: $spacing-02; > :nth-child(2), > :nth-child(4) { display: none; } } .st-time { --name: 7rem; }
   .rp-bar__end { flex-wrap: wrap; margin-inline-start: 0; } .st-picture__body > .st-heat { block-size: auto; }

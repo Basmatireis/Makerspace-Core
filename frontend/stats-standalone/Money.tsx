@@ -16,7 +16,7 @@ import { JobsLink } from './JobsLink';
 
 const AGES = [['Under 2 weeks', 0, 14], ['2 to 8 weeks', 14, 56], ['Over 8 weeks', 56, 9999]] as const;
 const signed = (value: number) => `${value > 0 ? '+' : ''}${euro(value)}`;
-export function Money({ go, figure, pick }: TabProps) {
+export function Money({ figure, pick }: TabProps) {
   const { now, then, shift, range, filter, periodName } = useStats();
   const [chosen, setChosen] = useState(figure ?? 'flow'); const [picked, setPicked] = useState<string | undefined>(pick); const narrow = useNarrow();
   const [opened, setOpened] = useState<string[]>([]);
@@ -67,7 +67,7 @@ export function Money({ go, figure, pick }: TabProps) {
       <JobsLink tab="money" count={row.own.jobs.length} more={[{ key: 'article', ids: [row.id] }]} /></Panel> : <Panel title="Articles">{null}</Panel>;
   } else if (chosen === 'machines') {
     const row = machines.find((item) => item.key === picked) ?? machines[0]; const before = then && split(then, dimension('machine'), charged); const time = (data: typeof now) => sum(data.jobs.map((job) => job.time));
-    picture = <Picture title="Income per machine" go={go} question={{ measure: 'charged', by: 'machine', over: 'time' }} note={charged.hint} legend={<Legend items={['Machine time', 'Material']} />} data={{ head: ['Machine', 'Income €', 'Machine time €', 'Material €', 'Hours', '€ per hour', 'Material cost €', 'Left €'], rows: machines.map((item) => [item.name, item.value, time(item.data), item.value - time(item.data), measure('hours').value(item.data), perHour.value(item.data), cost.value(item.data), item.value - cost.value(item.data)]) }} format={decimal}>
+    picture = <Picture title="Income per machine" note={charged.hint} legend={<Legend items={['Machine time', 'Material']} />} data={{ head: ['Machine', 'Income €', 'Machine time €', 'Material €', 'Hours', '€ per hour', 'Material cost €', 'Left €'], rows: machines.map((item) => [item.name, item.value, time(item.data), item.value - time(item.data), measure('hours').value(item.data), perHour.value(item.data), cost.value(item.data), item.value - cost.value(item.data)]) }} format={decimal}>
       <Blocks label="Income per machine" selected={row?.key} onSelect={setPicked} blocks={machines.map((item) => ({ id: item.key, name: item.name, value: item.value, text: euro(item.value), note: `${euro(perHour.value(item.data))} per hour`, parts: [time(item.data), item.value - time(item.data)], change: <Change by={charged} now={item.value} then={before ? (before.find((entry) => entry.key === item.key)?.value ?? 0) : null} suffix={false} /> }))} /></Picture>;
     panel = row ? <Panel title={row.name} meta={`${percent((row.value / (charged.value(now) || 1)) * 100)} of the income from jobs`}><div className="st-big"><strong>{euro(row.value)}</strong><span className="st-change">{euro(row.value - cost.value(row.data))} left after material</span></div>
       <dl className="st-facts"><dt>Per machine hour</dt><dd>{euro(perHour.value(row.data))}</dd><dt>Per job</dt><dd>{euro(measure('average').value(row.data))}</dd><dt>Running time</dt><dd>{hoursText(measure('hours').value(row.data))}</dd><dt>Material cost</dt><dd>{euro(cost.value(row.data))}</dd></dl>
@@ -75,7 +75,7 @@ export function Money({ go, figure, pick }: TabProps) {
       <JobsLink tab="money" count={row.data.jobs.length} machine={row.key} /></Panel> : <Panel title="Machines">{null}</Panel>;
   } else if (chosen === 'groups') {
     const row = groups.find((item) => item.key === picked) ?? firstGroup; const before = then && split(then, dimension('group'), charged); const list = (data: typeof now) => sum(data.jobs.filter((job) => job.outcome === 'Successful').map((job) => job.list));
-    picture = <Picture title="Income per pricing group" go={go} question={{ measure: 'charged', by: 'group', over: 'time' }} note={charged.hint} data={{ head: ['Pricing group', 'Income €', 'Discounts €', 'Material cost €', 'Left €'], rows: groups.map((item) => [item.name, item.value, list(item.data) - item.value, cost.value(item.data), item.value - cost.value(item.data)]) }} format={euro}>
+    picture = <Picture title="Income per pricing group" note={charged.hint} data={{ head: ['Pricing group', 'Income €', 'Discounts €', 'Material cost €', 'Left €'], rows: groups.map((item) => [item.name, item.value, list(item.data) - item.value, cost.value(item.data), item.value - cost.value(item.data)]) }} format={euro}>
       <Blocks label="Income per pricing group" selected={row?.key} onSelect={setPicked} blocks={groups.map((item) => ({ id: item.key, name: item.name, value: item.value, text: euro(item.value), note: `${percent((item.value / (charged.value(now) || 1)) * 100)}, ${count(item.data.jobs.length)} jobs`, change: <Change by={charged} now={item.value} then={before ? (before.find((entry) => entry.key === item.key)?.value ?? 0) : null} suffix={false} /> }))} /></Picture>;
     panel = row ? <Panel title={row.name} meta={`${percent((row.value / (charged.value(now) || 1)) * 100)} of the income from jobs`}><div className="st-big"><strong>{euro(row.value)}</strong><span className="st-change">{euro(row.value - cost.value(row.data))} left after material</span></div>
       <dl className="st-facts"><dt>Per job</dt><dd>{euro(measure('average').value(row.data))}</dd><dt>Discounts given</dt><dd>{euro(list(row.data) - row.value)}</dd></dl>
