@@ -816,24 +816,6 @@ func (s *Server) ListWorkingGroupIncome(
 	return openapi.ListWorkingGroupIncome200JSONResponse(out), nil
 }
 
-func (s *Server) CreateWorkingGroupIncome(
-	ctx context.Context,
-	r openapi.CreateWorkingGroupIncomeRequestObject,
-) (openapi.CreateWorkingGroupIncomeResponseObject, error) {
-	p, err := requirePrincipal(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if r.Body == nil {
-		return nil, invalidRequest("request body is required")
-	}
-	item, err := s.workingGroups.BookAhead(ctx, p, workinggroups.IncomeInput{Amount: r.Body.Amount, Note: r.Body.Note}, requestIDPointer(ctx))
-	if err != nil {
-		return nil, err
-	}
-	return openapi.CreateWorkingGroupIncome201JSONResponse(incomeDTO(item)), nil
-}
-
 func (s *Server) DeleteWorkingGroupIncome(
 	ctx context.Context,
 	r openapi.DeleteWorkingGroupIncomeRequestObject,

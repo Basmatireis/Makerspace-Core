@@ -12,7 +12,6 @@ import { useCurrentUser } from '../auth/auth';
 import { hasPermission, PermissionId } from '../auth/permissions';
 import { DirectoryTable, useServerTableState, type Column } from '../machinelogbook/shared/DirectoryTable';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
-import { BookAheadModal } from './BookAheadModal';
 import { CashCountModal } from './CashCountModal';
 import { CashMovementModal } from './CashMovementModal';
 import { DeleteCashEntryDialog } from './DeleteCashEntryDialog';
@@ -27,7 +26,7 @@ import {
 import { ExportCashbookModal } from './ExportCashbookModal';
 import { formatCents, toCents } from './money';
 import { FilterTags, usePeriodFilter } from './PeriodFilter';
-import { DifferenceTag, EntryPanel, RegisterPanel, type RegisterAction } from './RegisterPanel';
+import { DifferenceText, EntryPanel, RegisterPanel, type RegisterAction } from './RegisterPanel';
 import { cashJournalQuery } from './queries';
 
 // Newest first; the journal has no other order.
@@ -52,7 +51,6 @@ export function CashRegisterTab() {
   const canRecord = hasPermission(user, PermissionId.cash_movementsrecord);
   const canManage = hasPermission(user, PermissionId.cash_movementsmanage);
   const canBudget = hasPermission(user, PermissionId.working_group_financesmanage);
-  const [aheadId, setAheadId] = useState<string | undefined>();
   const journal = useQuery({
     ...cashJournalQuery({
       ...(period.from ? { from: period.from } : {}),
@@ -86,10 +84,6 @@ export function CashRegisterTab() {
       canCount={canRecord}
       canMove={canRecord}
       canBudget={canBudget}
-      onWithdrawAhead={(id) => {
-        setAheadId(id);
-        setDialog('withdrawal');
-      }}
     />
   );
 
@@ -141,16 +135,8 @@ export function CashRegisterTab() {
       {periodFilter.dialog}
       {dialog === 'count' && <CashCountModal onClose={() => setDialog(null)} />}
       {(dialog === 'withdrawal' || dialog === 'deposit') && (
-        <CashMovementModal
-          kind={dialog}
-          incomeId={dialog === 'withdrawal' ? aheadId : undefined}
-          onClose={() => {
-            setDialog(null);
-            setAheadId(undefined);
-          }}
-        />
+        <CashMovementModal kind={dialog} onClose={() => setDialog(null)} />
       )}
-      {dialog === 'bookahead' && <BookAheadModal onClose={() => setDialog(null)} />}
       {editing?.kind === 'count' && <CashCountModal entry={editing} onClose={() => setEditing(null)} />}
       {(editing?.kind === 'withdrawal' || editing?.kind === 'deposit') && (
         <CashMovementModal kind={editing.kind} entry={editing} onClose={() => setEditing(null)} />
@@ -224,13 +210,15 @@ function JournalTable({
       key: 'in',
       header: 'In',
       className: 'sales-num',
-      render: (entry) => (entry.amountIn ? formatCents(toCents(entry.amountIn)) : ''),
+      render: (entry) =>
+        entry.amountIn ? <span className="sales-num--in">{formatCents(toCents(entry.amountIn))}</span> : '',
     },
     {
       key: 'out',
       header: 'Out',
       className: 'sales-num',
-      render: (entry) => (entry.amountOut ? formatCents(toCents(entry.amountOut)) : ''),
+      render: (entry) =>
+        entry.amountOut ? <span className="sales-num--due">{formatCents(toCents(entry.amountOut))}</span> : '',
     },
     {
       key: 'balance',
@@ -238,11 +226,9 @@ function JournalTable({
       className: 'sales-num',
       render: (entry) =>
         entry.count ? (
-          toCents(entry.count.difference) === 0 ? (
-            <span className="mj-secondary">—</span>
-          ) : (
-            <DifferenceTag difference={toCents(entry.count.difference)} />
-          )
+          <span className={`sales-count-row sales-count-row--${toCents(entry.count.difference) < 0 ? 'short' : 'ok'}`}>
+            <DifferenceText difference={toCents(entry.count.difference)} />
+          </span>
         ) : (
           formatCents(toCents(entry.balanceAfter))
         ),

@@ -34,7 +34,7 @@ const register = {
   to: null,
   lastCount: null,
 };
-const journalFor = (bookedAhead?: string): CashJournal => ({
+const journal: CashJournal = {
   from: null,
   to: null,
   items: [],
@@ -43,7 +43,7 @@ const journalFor = (bookedAhead?: string): CashJournal => ({
   total: 0,
   days: [],
   openingBalance: '0.00',
-  register: { ...register, ...(bookedAhead ? { bookedAhead } : {}) },
+  register,
   facts: {
     cashIn: '0.00',
     cashInEntries: 0,
@@ -57,7 +57,7 @@ const journalFor = (bookedAhead?: string): CashJournal => ({
     net: '0.00',
     counts: 0,
   },
-});
+};
 const ahead: WorkingGroupIncome = {
   id: aheadId,
   periodId,
@@ -84,12 +84,12 @@ const period: WorkingGroupBudgetPeriod = {
   createdAt: '2026-10-01T00:00:00Z',
 };
 
-type Bodies = { movement?: Record<string, unknown>; booking?: Record<string, unknown>; undone?: string };
+type Bodies = { movement?: Record<string, unknown>; undone?: string };
 
 function serve(bodies: Bodies = {}) {
   server.use(
-    http.get('*/api/v1/payments/cash-journal', () => HttpResponse.json(journalFor('120.00'))),
-    http.get('*/api/v1/payments/cash-register', () => HttpResponse.json({ ...register, bookedAhead: '120.00' })),
+    http.get('*/api/v1/payments/cash-journal', () => HttpResponse.json(journal)),
+    http.get('*/api/v1/payments/cash-register', () => HttpResponse.json(register)),
     http.get('*/api/v1/payments', () => HttpResponse.json({ items: [], page: 1, pageSize: 100, total: 0 })),
     http.get('*/api/v1/working-group-income', () => HttpResponse.json({ items: [ahead] })),
     http.get('*/api/v1/working-group-budget-periods', () => HttpResponse.json({ items: [period] })),
@@ -114,10 +114,6 @@ function serve(bodies: Bodies = {}) {
         },
         { status: 201 },
       );
-    }),
-    http.post('*/api/v1/working-group-income', async ({ request }) => {
-      bodies.booking = (await request.json()) as Record<string, unknown>;
-      return HttpResponse.json({ ...ahead, id: 'new', amount: '40.00', note: 'More sales' }, { status: 201 });
     }),
     http.delete('*/api/v1/working-group-income/:id', ({ params }) => {
       bodies.undone = String(params.id);
@@ -147,9 +143,7 @@ afterEach(() => {
 describe('income from the cash register', () => {
   it('shows no budget choice and no booking ahead without working_group_finances.manage', async () => {
     as(everything);
-    server.use(http.get('*/api/v1/payments/cash-journal', () => HttpResponse.json(journalFor())));
     serve();
-    server.use(http.get('*/api/v1/payments/cash-journal', () => HttpResponse.json(journalFor())));
     const user = userEvent.setup();
     renderRoute(<App />, '/payments');
     await user.click(await screen.findByRole('button', { name: 'Withdraw' }));
@@ -157,50 +151,22 @@ describe('income from the cash register', () => {
     expect(within(dialog).getByRole('heading', { name: 'Record cash withdrawal' })).toBeInTheDocument();
     expect(within(dialog).queryByText('Budget')).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByRole('button', { name: 'Book ahead to the budget' })).not.toBeInTheDocument();
     expect(screen.queryByText('Booked ahead to the budget')).not.toBeInTheDocument();
   });
 
-  it('shows the booked-ahead line and lists the bookings for finance managers', async () => {
+  it('no longer books ahead and shows no section without earlier bookings', async () => {
     as(finance);
     serve();
-    renderRoute(<App />, '/payments');
-    expect(await screen.findByRole('button', { name: 'Book ahead to the budget' })).toBeInTheDocument();
-    expect(await screen.findByText('Sales so far')).toBeInTheDocument();
-    expect(screen.getAllByText('Booked ahead to the budget').length).toBeGreaterThanOrEqual(2);
-  });
-
-  it('sends a partial withdrawal of a booking ahead with the budget choice', async () => {
-    as(finance);
-    const bodies = serve();
+    server.use(http.get('*/api/v1/working-group-income', () => HttpResponse.json({ items: [] })));
     const user = userEvent.setup();
     renderRoute(<App />, '/payments');
     await user.click(await screen.findByRole('button', { name: 'Withdraw' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByLabelText('Not for the budget')).toBeChecked();
     expect(await within(dialog).findByLabelText(/Into the budget \(Winter 2026\)/)).toBeInTheDocument();
-    await user.click(await within(dialog).findByLabelText(/Money booked ahead \(€120\.00 is in the budget already\)/));
-    expect(within(dialog).getByText('A smaller amount takes only part of it.')).toBeInTheDocument();
-    await user.selectOptions(within(dialog).getByLabelText('Which booking'), aheadId);
-    await user.type(within(dialog).getByLabelText('Amount (€)'), '30');
-    await user.click(within(dialog).getByRole('button', { name: 'Record' }));
-    await waitFor(() => expect(bodies.movement).toBeDefined());
-    expect(bodies.movement).toMatchObject({
-      kind: 'withdrawal',
-      amount: '30.00',
-      budget: { mode: 'ahead', incomeId: aheadId },
-    });
-  });
-
-  it('presets the withdrawal dialog to the booking whose Withdraw button was used', async () => {
-    as(finance);
-    serve();
-    const user = userEvent.setup();
-    renderRoute(<App />, '/payments');
-    await user.click(await screen.findByRole('button', { name: 'Withdraw Sales so far' }));
-    const dialog = await screen.findByRole('dialog');
-    await waitFor(() => expect(within(dialog).getByLabelText('Which booking')).toHaveValue(aheadId));
-    expect(within(dialog).getByLabelText(/Money booked ahead/)).toBeChecked();
+    expect(within(dialog).queryByLabelText(/booked ahead/)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText(/ahead to the budget/)).not.toBeInTheDocument();
   });
 
   it('sends "into the budget" for a plain withdrawal into the period', async () => {
@@ -215,46 +181,15 @@ describe('income from the cash register', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Record' }));
     await waitFor(() => expect(bodies.movement).toBeDefined());
     expect(bodies.movement).toMatchObject({ budget: { mode: 'new' } });
-    expect(bodies.movement).not.toHaveProperty('budget.incomeId');
   });
 
-  it('books ahead to the budget', async () => {
-    as(finance);
-    const bodies = serve();
-    const user = userEvent.setup();
-    renderRoute(<App />, '/payments');
-    await user.click(await screen.findByRole('button', { name: 'Book ahead to the budget' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('€180.00 in the register is not booked yet.')).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText('Amount (€)'), '40');
-    await user.type(within(dialog).getByLabelText('Reason'), 'More sales');
-    await user.click(within(dialog).getByRole('button', { name: 'Book' }));
-    await waitFor(() => expect(bodies.booking).toEqual({ amount: '40.00', note: 'More sales' }));
-  });
-
-  it('refuses to book more than is free in the register', async () => {
-    as(finance);
-    const bodies = serve();
-    const user = userEvent.setup();
-    renderRoute(<App />, '/payments');
-    await user.click(await screen.findByRole('button', { name: 'Book ahead to the budget' }));
-    const dialog = await screen.findByRole('dialog');
-    await within(dialog).findByText('€180.00 in the register is not booked yet.');
-    await user.type(within(dialog).getByLabelText('Amount (€)'), '181');
-    await user.type(within(dialog).getByLabelText('Reason'), 'Too much');
-    await user.click(within(dialog).getByRole('button', { name: 'Book' }));
-    expect(await within(dialog).findByText('Only €180.00 in the register is not booked yet')).toBeInTheDocument();
-    expect(bodies.booking).toBeUndefined();
-  });
-
-  it('undoes a booking after confirming', async () => {
+  it('undoes an earlier booking ahead after confirming', async () => {
     as(finance);
     const bodies = serve();
     const user = userEvent.setup();
     renderRoute(<App />, '/payments');
     const row = (await screen.findByText('Sales so far')).closest('li')!;
-    // The row has Withdraw and the icon button that undoes the booking.
-    await user.click(within(row).getAllByRole('button')[1]);
+    await user.click(within(row).getByRole('button'));
     const dialog = await screen.findByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: 'Undo booking' }));
     await waitFor(() => expect(bodies.undone).toBe(aheadId));

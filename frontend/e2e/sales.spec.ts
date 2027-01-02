@@ -29,6 +29,26 @@ const dialogTitled = (page: Page, title: string) =>
   page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
 
 test.describe('sales and payments', () => {
+  test('the filter panel stays inside the list and above its sticky head', async ({ page }) => {
+    for (const width of [1727, 1440, 1100, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto('/orders');
+      const trigger = page.getByRole('button', { name: 'Filters', exact: true });
+      await trigger.click();
+      const panel = page.getByRole('group', { name: 'Orders filters' });
+      await expect(panel.getByRole('button', { name: 'Apply filters' })).toBeVisible();
+      // The corners just inside the panel belong to it: neither the side menu, the table head nor the window cuts it off.
+      const covered = () =>
+        panel.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return [box.left + 4, box.right - 4]
+            .flatMap((x) => [box.top + 4, box.top + 30].map((y) => [x, y]))
+            .filter(([x, y]) => !element.contains(document.elementFromPoint(x, y))).length;
+        });
+      await expect.poll(covered).toBe(0);
+    }
+  });
+
   test('Needs attention lists flagged orders and the finished jobs without an order', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto('/sales');
