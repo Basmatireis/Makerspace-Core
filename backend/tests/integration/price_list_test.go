@@ -87,10 +87,16 @@ func TestPriceListPDFNeedsPricesAndInventory(t *testing.T) {
 			permissions[i] = string(permission)
 		}
 		principal, _ := principalWithPermissions(t, env.pool, "price-list-"+name, permissions...)
-		_, err := env.logbook.PriceListPDF(env.ctx, principal, in, machinelogbook.PriceListBrand{Name: "Werkstatt"})
+		file, err := env.logbook.PriceListPDF(env.ctx, principal, in, machinelogbook.PriceListBrand{Name: "Werkstatt"})
 		var denied *apperror.Error
 		if test.allowed && err != nil || !test.allowed && (!errors.As(err, &denied) || denied.HTTPStatus != http.StatusForbidden) {
 			t.Errorf("%s: %v", name, err)
+		}
+		// Machine prices need machines.read, as in the price quote.
+		if err == nil {
+			if text := strings.ReplaceAll(pdfText(t, file.Data), " ", ""); !strings.Contains(text, "PricePLA") || strings.Contains(text, "Priceprinting") {
+				t.Errorf("%s: %q", name, text)
+			}
 		}
 	}
 }

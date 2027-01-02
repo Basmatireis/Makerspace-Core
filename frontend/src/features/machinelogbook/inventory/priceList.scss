@@ -24,15 +24,18 @@
   }
 
   &__preview {
-    padding: $spacing-05;
+    // A fixed height, so the number of pages never changes the window.
+    block-size: 24rem;
+    padding: $spacing-03;
+    overflow-y: auto;
+    // The pages keep their width when a longer list needs the scrollbar.
+    scrollbar-gutter: stable;
     background: $layer-accent;
-    min-block-size: 24rem;
 
     @include breakpoint('lg') {
-      block-size: 64vh;
-      overflow-y: auto;
-      // The pages keep their width when a longer list needs the scrollbar.
-      scrollbar-gutter: stable;
+      // What Carbon leaves of the window after its heading and buttons.
+      block-size: calc(84vh - 13rem);
+      padding: $spacing-05;
     }
   }
 }

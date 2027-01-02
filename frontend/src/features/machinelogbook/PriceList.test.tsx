@@ -105,7 +105,12 @@ it('previews and downloads the chosen price list', async () => {
   await waitFor(() => expect(asked(shown.at(-1)!)).toEqual(full));
 
   await user.click(dialog.getByRole('button', { name: 'Download PDF' }));
-  await waitFor(() => expect(saveBlob).toHaveBeenCalledWith(expect.anything(), 'price-list.pdf'));
+  await waitFor(() =>
+    expect(saveBlob).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringMatching(/^price-list-\d{4}-\d\d-\d\d\.pdf$/),
+    ),
+  );
   expect(asked(downloads[0])).toEqual(full);
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });

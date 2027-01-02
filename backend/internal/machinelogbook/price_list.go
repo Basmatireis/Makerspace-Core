@@ -71,7 +71,7 @@ func (s *Service) PriceListPDF(
 	if len(in.GroupIDs) > most {
 		return PriceListFile{}, apperror.Invalid(fmt.Sprintf("this layout has room for %d price groups", most))
 	}
-	list, err := s.priceList(ctx, in)
+	list, err := s.priceList(ctx, p, in)
 	if err != nil {
 		return PriceListFile{}, err
 	}
@@ -87,7 +87,7 @@ func (s *Service) PriceListPDF(
 	return PriceListFile{Filename: fmt.Sprintf(name, list.Date.Format("2006-01-02")), Data: data}, nil
 }
 
-func (s *Service) priceList(ctx context.Context, in PriceListInput) (pricelist.List, error) {
+func (s *Service) priceList(ctx context.Context, p authorization.Principal, in PriceListInput) (pricelist.List, error) {
 	q := machinelogbookdb.New(s.pool)
 	location, err := time.LoadLocation(s.timeZone)
 	if err != nil {
@@ -136,7 +136,10 @@ func (s *Service) priceList(ctx context.Context, in PriceListInput) (pricelist.L
 			Number: row.DisplayID, Name: words.article, Variant: words.variant, Hex: deref(row.ColorHex), Unit: unit, Rates: rates,
 		})
 	}
-	err = addMachinePrices(ctx, q, &list, rules)
+	// The names of the processes need the same permission as everywhere else.
+	if p.Has(authorization.MachinesRead) {
+		err = addMachinePrices(ctx, q, &list, rules)
+	}
 	return list, err
 }
 

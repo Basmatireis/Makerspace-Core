@@ -39,7 +39,8 @@ export function PriceListModal({ unpriced, onClose }: { unpriced: readonly strin
   const download = useMutation({
     mutationFn: () => getPriceListPdf(params),
     onSuccess: (blob) => {
-      saveBlob(blob, layout === 'notice' ? 'price-list-notice.pdf' : 'price-list.pdf');
+      const today = new Date().toLocaleDateString('sv');
+      saveBlob(blob, layout === 'notice' ? `price-list-notice-${today}.pdf` : `price-list-${today}.pdf`);
       onClose();
     },
   });
@@ -73,7 +74,10 @@ export function PriceListModal({ unpriced, onClose }: { unpriced: readonly strin
             legend="Layout"
             name="price-list-layout"
             valueSelected={layout}
-            onChange={(value) => setLayout(value as PriceListLayout)}
+            onChange={(value) => {
+              download.reset();
+              setLayout(value as PriceListLayout);
+            }}
           >
             {LAYOUTS.map((item) => (
               <RadioTile key={item.value} id={`price-list-${item.value}`} value={item.value}>
@@ -121,7 +125,7 @@ export function PriceListModal({ unpriced, onClose }: { unpriced: readonly strin
                   ? '1 article has no normal price.'
                   : `${unpriced.length} articles have no normal price.`
               }
-              subtitle={`Without any price it is left out: ${unpriced.slice(0, NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`}
+              subtitle={`Articles without a price in the chosen groups are left out. No normal price: ${unpriced.slice(0, NAMED).join(', ')}${more > 0 ? ` and ${more} more` : ''}`}
             />
           )}
           {(download.isError || pricing.isError) && (
@@ -137,7 +141,6 @@ export function PriceListModal({ unpriced, onClose }: { unpriced: readonly strin
           )}
         </Stack>
         {/* The pages scroll by themselves, so the choices stay in sight. */}
-        {}
         <div className="price-list__preview" role="region" aria-label="Preview" tabIndex={0}>
           {chosen.length > 0 && <PdfPages url={getGetPriceListPdfUrl(params)} name="preview" />}
         </div>

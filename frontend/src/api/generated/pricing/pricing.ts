@@ -123,7 +123,8 @@ export const getGetPriceListPdfUrl = (params: GetPriceListPdfParams,) => {
 /**
  * Requires pricing.read and inventory.read. `notice` is a sheet for the wall with one line per material type, `full`
  * lists every article with its number. Both are A4 and continue on further pages when they are long. Articles without
- * a price in the chosen groups are left out. No stock levels, costs or people.
+ * a price in the chosen groups are left out, and so are machine prices without machines.read. No stock levels, costs
+ * or people.
  * @summary Download the price list as PDF
  */
 export const getPriceListPdf = async (params: GetPriceListPdfParams, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
