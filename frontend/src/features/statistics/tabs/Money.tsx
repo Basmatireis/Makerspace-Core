@@ -16,6 +16,7 @@ import {
   split,
   stepOf,
   sum,
+  jobsText,
 } from '../compute';
 import { Bars, Columns, Legend } from '../charts';
 import { Board, Picture, type TabProps } from '../Board';
@@ -104,7 +105,7 @@ export function Money({ figure, pick }: TabProps) {
       group: 'Overall',
       label: 'Not paid yet',
       value: euro(total(openAll)),
-      change: <span className="st-change">{count(openAll.length)} jobs</span>,
+      change: <span className="st-change">{jobsText(openAll.length)}</span>,
     },
     {
       id: 'articles',
@@ -517,7 +518,7 @@ export function Money({ figure, pick }: TabProps) {
             name: item.name,
             value: item.value,
             text: euro(item.value),
-            note: `${percent((item.value / (charged.value(now) || 1)) * 100)}, ${count(item.data.jobs.length)} jobs`,
+            note: `${percent((item.value / (charged.value(now) || 1)) * 100)}, ${jobsText(item.data.jobs.length)}`,
             change: (
               <Change
                 by={charged}
@@ -657,7 +658,7 @@ export function Money({ figure, pick }: TabProps) {
       <Panel title="Not paid yet">
         <div className="st-big">
           <strong>{euro(total(openAll))}</strong>
-          <span className="st-change">{count(openAll.length)} jobs</span>
+          <span className="st-change">{jobsText(openAll.length)}</span>
         </div>
         {open.map(
           ([name, rows], index) =>

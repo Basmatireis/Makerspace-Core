@@ -26,12 +26,12 @@ import {
   Draggable,
   Heading,
   Image,
-  Idea,
-  ListNumbered,
-  PageBreak,
+  Report as ReportIcon,
+  List,
+  ArrowsHorizontal,
   Redo,
   Subtract,
-  TextAlignLeft,
+  TextFont,
   TrashCan,
   Undo,
   WarningAlt,
@@ -77,12 +77,12 @@ import { turned } from './words';
 const ICONS: Record<BlockType, typeof Heading> = {
   title: Image,
   heading: Heading,
-  text: TextAlignLeft,
-  summary: Idea,
-  figures: ListNumbered,
+  text: TextFont,
+  summary: ReportIcon,
+  figures: List,
   chart: ChartColumn,
   divider: Subtract,
-  break: PageBreak,
+  break: ArrowsHorizontal,
 };
 const WIDTHS = [
   { id: 'full', label: 'Full width' },
@@ -590,7 +590,14 @@ export function Report() {
           </ul>
         </aside>
         <div className="rp-stage">
-          <div className="rp-stage__scroll" onClick={() => setChosen(null)}>
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- a click beside the blocks deselects; the list at the left does the same by keyboard */}
+          <div
+            className="rp-stage__scroll"
+            role="region"
+            aria-label="Pages"
+            tabIndex={0}
+            onClick={() => setChosen(null)}
+          >
             <div ref={stage}>
               {pages.map((items, index) => (
                 <div

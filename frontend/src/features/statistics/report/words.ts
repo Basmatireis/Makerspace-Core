@@ -67,6 +67,7 @@ const DE: Record<string, string> = {
   New: 'neu',
   Event: 'Event',
   'Nothing in this period.': 'Nichts in diesem Zeitraum.',
+  'Nobody has a training for a machine yet.': 'Noch hat niemand eine Einschulung für ein Gerät.',
   Visitors: 'Besuche',
   Machines: 'Maschinen',
   Money: 'Geld',

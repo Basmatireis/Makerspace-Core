@@ -6,6 +6,8 @@ export function saveFile(filename: string, data: Blob) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
+/** Text that a spreadsheet would run as a formula stays text. */
+const plain = (cell: string) => (/^[=+\-@\t\r]/.test(cell) ? `'${cell}` : cell);
 /** Semicolons and a byte order mark, so that Excel in German opens it in columns with the right umlauts. */
 export const csvOf = (rows: (string | number)[][]) =>
   new Blob(
@@ -15,7 +17,8 @@ export const csvOf = (rows: (string | number)[][]) =>
           .map((row) =>
             row
               .map((cell) => {
-                const text = typeof cell === 'number' ? String(Math.round(cell * 100) / 100).replace('.', ',') : cell;
+                const text =
+                  typeof cell === 'number' ? String(Math.round(cell * 100) / 100).replace('.', ',') : plain(cell);
                 return /[";\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
               })
               .join(';'),

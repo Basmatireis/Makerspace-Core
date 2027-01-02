@@ -134,6 +134,7 @@ export const amountText = (value: number, unit: string) =>
 /** "14 – 19 h", for narrow columns. */
 export const openShort = ({ from, to }: OpenDay) =>
   Number.isInteger(from) && Number.isInteger(to) ? `${from} – ${to % 24 || 24} h` : `${clock(from)}–${clock(to)}`;
+export const jobsText = (value: number) => `${count(value)} ${value === 1 ? 'job' : 'jobs'}`;
 export const machinesText = (value: number) => `${value} ${value === 1 ? 'machine' : 'machines'}`;
 /** Nothing was recorded of the jobs then, so there is nothing to compare with. */
 export const comparable = (by: Measure, then: Slice | null) =>
@@ -622,7 +623,7 @@ export function findings(data: Dataset, range: DateRange, filter: Filter, compar
           tone: 'good',
           weight: 12,
           text: `${machine.name} is used much more`,
-          why: `${count(a)} jobs, ${count(b)} ${against}.`,
+          why: `${jobsText(a)}, ${count(b)} ${against}.`,
           go: 'machines',
           figure: 'hours',
           pick: machine.id,
@@ -637,7 +638,7 @@ export function findings(data: Dataset, range: DateRange, filter: Filter, compar
       tone: 'bad',
       weight: 14,
       text: `${euro(amount)} from finished jobs is not on any order`,
-      why: `${count(open.length)} jobs, all older than two weeks.`,
+      why: `${jobsText(open.length)}, all older than two weeks.`,
       go: 'money',
       figure: 'open',
     });

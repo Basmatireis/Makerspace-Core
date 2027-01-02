@@ -17,6 +17,7 @@ import {
   stepOf,
   sum,
   within,
+  jobsText,
 } from '../compute';
 import { Bars, Columns, Legend } from '../charts';
 import { Board, Picture, type TabProps } from '../Board';
@@ -127,7 +128,7 @@ export function Jobs({ figure, pick }: TabProps) {
         panel={
           <Panel title={bucket ? bucket.title : periodName}>
             <div className="st-big">
-              <strong>{count(part.jobs.length)} jobs</strong>
+              <strong>{jobsText(part.jobs.length)}</strong>
               <Change
                 by={jobsBy}
                 now={part.jobs.length}
@@ -199,7 +200,7 @@ export function Jobs({ figure, pick }: TabProps) {
                   id: item.key,
                   name: item.name,
                   sub: `${count(people.value(item.data))} people`,
-                  text: `${count(item.value)} jobs`,
+                  text: `${jobsText(item.value)}`,
                   change: (
                     <Change
                       by={jobsBy}
@@ -346,7 +347,7 @@ export function Jobs({ figure, pick }: TabProps) {
             rows={rows.map((item) => ({
               id: item.id,
               name: item.name,
-              sub: `${count(item.counted.length)} jobs`,
+              sub: `${jobsText(item.counted.length)}`,
               text: by.format(item.value),
               change: <Change by={by} now={item.value} then={item.before} suffix={false} />,
               draw: scale ? (

@@ -2,7 +2,9 @@
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { IconButton } from '@carbon/react';
-import { ChartColumn, Checkmark, Csv, DataTable, DocumentAdd, Information, WarningAlt } from '@carbon/icons-react';
+import { ChartColumn, Checkmark, DataTable, Add, Information, WarningAlt } from '@carbon/icons-react';
+// By its own path: an icon from the package's index would land in the first load of the app.
+import Csv from '@carbon/icons-react/es/Csv.js';
 import { useNotify } from '../../app/toasts';
 import { findings } from './compute';
 import { csvOf, saveFile, slug } from './files';
@@ -88,7 +90,11 @@ export function Picture({
   });
   const notify = useNotify();
   const download = () =>
-    data && saveFile(`${slug(title)}-${range.from}-${range.to}.csv`, csvOf([data.head, ...data.rows]));
+    data &&
+    saveFile(
+      `${when ? slug(`${when} ${title}`) : `${slug(title)}-${range.from}-${range.to}`}.csv`,
+      csvOf([data.head, ...data.rows]),
+    );
   if (mode) {
     const cell = (value: string | number, column: number) =>
       mode.say(typeof value === 'number' ? (Number.isNaN(value) ? '–' : format(value, column)) : value);
@@ -138,7 +144,7 @@ export function Picture({
                 notify({ kind: 'success', title: `Added to the report “${name}”`, subtitle: 'It stands at the end.' });
               }}
             >
-              <DocumentAdd />
+              <Add />
             </IconButton>
           )}
           {data && <PngButton of={section} title={title} when={when} />}

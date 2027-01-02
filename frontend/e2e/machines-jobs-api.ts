@@ -6,7 +6,6 @@ import type {
   Machine,
   MachineActivity,
   MachineJob,
-  MachineLogbookStatistics,
   MachineRun,
   MachineRunDetail,
   Material,
@@ -14,6 +13,7 @@ import type {
   PrinterProfile,
   WorkItem,
 } from '../src/api/generated/models';
+import { statisticsActivity } from '../src/test/statisticsActivity';
 import { defaultPublicBrandingConfiguration } from './branding-fixtures';
 import { careMock, emptyCare } from './machine-care-mock';
 import { welcomeTourSeen } from './guide-progress';
@@ -96,6 +96,8 @@ export const staffPermissions = [
   'pricing.read',
   'pricing.manage',
   'statistics.read',
+  'statistics.reports.manage',
+  'attendance.statistics.read',
 ];
 /** Can look at everything in Machines & Jobs, but change nothing. */
 export const readerPermissions = ['machines.read', 'machine_jobs.read', 'inventory.read', 'statistics.read'];
@@ -652,118 +654,6 @@ export function createWorld(permissions: string[] = staffPermissions) {
   };
 
   const statisticsRequests: URLSearchParams[] = [];
-  const totals = (jobs: number, runtimeHours: string, charges: string, materialCost: string, failureRate: string) => ({
-    jobs,
-    runtimeHours,
-    charges,
-    materialCost,
-    failureRate,
-    notBilled: '0.00',
-    discounts: '0.00',
-    utilization: '12.5',
-    openDayUtilization: '40.0',
-  });
-  const statMachine = (machineId: string, name: string, typeName: string, runtimeHours: string, count: number) => ({
-    machineId,
-    name,
-    processName: typeName,
-    jobs: count,
-    runtimeHours,
-    failureRate: '5.0',
-    charges: '100.00',
-    runtimeShare: '10.0',
-    utilization: '12.5',
-    openDayUtilization: '40.0',
-  });
-  const statistics: MachineLogbookStatistics = {
-    totals: totals(120, '300.0', '1500.00', '400.00', '7.5'),
-    previousTotals: totals(100, '250.0', '1250.00', '200.00', '5.0'),
-    months: [
-      { month: '2026-09', charges: '900.00', materialCost: '200.00', losses: '12.00' },
-      { month: '2026-10', charges: '600.00', materialCost: '200.00', losses: '0.00' },
-    ],
-    runtimeGranularity: 'month',
-    runtime: [
-      { bucketStart: '2026-09-01', machineId: ids.bambu, hours: '10.0' },
-      { bucketStart: '2026-09-01', machineId: ids.laser, hours: '6.0' },
-    ],
-    materialCostByType: [
-      { key: id(130), label: 'PLA', value: '300.00' },
-      { key: id(131), label: 'Plywood', value: '100.00' },
-    ],
-    machines: [
-      statMachine(ids.bambu, 'Bambu H2D #1', '3D printer', '50.0', 10),
-      statMachine(ids.laser, 'Laser cutter', 'Laser cutter', '120.0', 40),
-      statMachine(ids.prusa, 'Prusa MK4', '3D printer', '90.0', 30),
-      statMachine(ids.mill, 'CNC mill', 'Laser cutter', '10.0', 5),
-    ],
-    materialUsageByType: [],
-    machineRuntimeHours: [],
-    machineJobCounts: [],
-    acquisitionCost: [],
-    customerCharges: [],
-    adjustmentLoss: [],
-    machineFailureRates: [],
-    usageByWeekdayHour: [
-      { weekday: 1, hour: 15, runs: 3, minutes: '120' },
-      { weekday: 1, hour: 16, runs: 5, minutes: '240' },
-      { weekday: 3, hour: 17, runs: 4, minutes: '180' },
-      { weekday: 5, hour: 11, runs: 2, minutes: '90' },
-    ],
-    jobsByOutcome: [
-      { outcome: 'successful', jobs: 100 },
-      { outcome: 'failed', jobs: 8 },
-      { outcome: 'cancelled', jobs: 4 },
-      { outcome: 'unknown', jobs: 8 },
-    ],
-    jobsByWeek: [
-      { weekStart: '2026-09-07', jobs: 12 },
-      { weekStart: '2026-09-14', jobs: 9 },
-      { weekStart: '2026-09-21', jobs: 15 },
-    ],
-    materialByMonth: [
-      {
-        month: '2026-09',
-        materialTypeId: id(130),
-        materialTypeName: 'PLA',
-        unit: 'g',
-        quantity: '6000',
-        cost: '150.00',
-      },
-      {
-        month: '2026-10',
-        materialTypeId: id(130),
-        materialTypeName: 'PLA',
-        unit: 'g',
-        quantity: '6000',
-        cost: '150.00',
-      },
-      {
-        month: '2026-09',
-        materialTypeId: id(131),
-        materialTypeName: 'Plywood',
-        unit: 'sheet',
-        quantity: '4',
-        cost: '100.00',
-      },
-    ],
-    materialLossByType: [{ key: id(130), label: 'PLA', value: '12.00' }],
-    materialChargesByType: [
-      { key: id(130), label: 'PLA', value: '420.00' },
-      { key: id(131), label: 'Plywood', value: '90.00' },
-    ],
-    pricingGroups: [
-      { pricingGroupName: 'Members', jobs: 90, charges: '900.00', discounts: '20.00' },
-      { pricingGroupName: 'External', jobs: 30, charges: '600.00', discounts: '0.00' },
-    ],
-    pricingGroupMonths: [
-      { month: '2026-09', pricingGroupName: 'Members', charges: '500.00' },
-      { month: '2026-09', pricingGroupName: 'External', charges: '400.00' },
-      { month: '2026-10', pricingGroupName: 'Members', charges: '400.00' },
-      { month: '2026-10', pricingGroupName: 'External', charges: '200.00' },
-    ],
-  };
-
   const requests: RecordedRequest[] = [];
   const unhandled: string[] = [];
   const world = {
@@ -782,7 +672,6 @@ export function createWorld(permissions: string[] = staffPermissions) {
     printerProfile,
     /** Hours, history, maintenance and the working group of the machines; see machine-care-mock.ts. */
     care: emptyCare(),
-    statistics,
     statisticsRequests,
     requests,
     unhandled,
@@ -1221,10 +1110,13 @@ export async function installMachinesJobsApi(page: Page, world: World = createWo
     if (path === '/api/v1/machine-logbook/overview') return ok(route, overview(world));
     if (path === '/api/v1/machine-logbook/machine-activity') return ok(route, { items: world.activity });
     if (path === '/api/v1/machine-logbook/work-items') return ok(route, filterWorkItems(world, params));
-    if (path === '/api/v1/machine-logbook/statistics') {
+    if (path === '/api/v1/statistics/activity') {
       world.statisticsRequests.push(params);
-      return ok(route, world.statistics);
+      return ok(route, statisticsActivity());
     }
+    if (path === '/api/v1/statistics/trainings')
+      return ok(route, { items: [{ id: id(140), name: '3D printing', trained: 12, added: 3, used: 7, recent: 4 }] });
+    if (path === '/api/v1/statistics/report-templates') return ok(route, { items: [] });
 
     // Lookups
     if (path === '/api/v1/billing-parties') return ok(route, { items: [customer] });

@@ -684,6 +684,7 @@ export function Blocks({
       )}
       <div className="st-blocks__field" ref={ref} role="group" aria-label={label}>
         {size.width > 0 &&
+          size.height > 0 &&
           place(real, size.width, size.height).map(({ block, x, y, width, height }) => {
             const roomy = width > (paper ? 62 : 92) && height > (paper ? 50 : 68);
             const all = block.parts?.reduce((sum, part) => sum + part, 0) || 1;
@@ -692,7 +693,7 @@ export function Blocks({
                 type="button"
                 key={block.id}
                 title={`${block.name}, ${block.text}`}
-                aria-label={`${block.name}, ${block.text}`}
+                aria-label={roomy ? undefined : `${block.name}, ${block.text}`}
                 aria-pressed={block.id === selected}
                 className={width > 170 && height > 130 ? 'is-large' : undefined}
                 style={
@@ -713,7 +714,7 @@ export function Blocks({
                     {height > 96 && width > 92 && block.note && <small>{say(block.note)}</small>}
                     {height > 118 && width > 92 && block.change}
                   </>
-                ) : width > (paper ? 44 : 76) && height > 24 ? (
+                ) : width > (paper ? 44 : 76) && height > (block.parts ? 34 : 28) ? (
                   <span>{say(block.name)}</span>
                 ) : null}
                 {block.parts && (
