@@ -28,7 +28,7 @@ export const PICTURES: Picture[] = [
   ...of('visitors', 'Visitors', [['visits', 'Visits over time'], ['each', 'Each open day'], ['day', 'Visits by weekday', 'rows'], ['hour', 'People by weekday and hour', 'plain'], ['shift', 'Visitors per person on shift', 'plain'], ['trained', 'Trained people who used it']]),
   ...of('machines', 'Machines', [['hours', 'Running time', 'rows'], ['open', 'An average open day', 'rows'], ['clock', 'Running by weekday and hour', 'plain'], ['timeline', 'Timeline of the last week', 'plain'], ['out', 'Days out of order', 'rows'], ['free', 'No printer free', 'plain']]),
   ...of('jobs', 'Jobs', [['jobs', 'Jobs over time'], ['people', 'People and pricing groups', 'rows'], ['length', 'Average length', 'rows'], ['price', 'Average price', 'rows'], ['failure', 'Failed jobs', 'rows']]),
-  ...of('money', 'Money', [['flow', 'Income and expenses'], ['spent', 'What it was spent on'], ['articles', 'Income per article'], ['machines', 'Income per machine'], ['groups', 'Income per pricing group'], ['open', 'Not paid yet']]),
+  ...of('money', 'Money', [['flow', 'Income and expenses'], ['spent', 'What it was spent on'], ['articles', 'Income per article', 'rows'], ['machines', 'Income per machine'], ['groups', 'Income per pricing group'], ['open', 'Not paid yet']]),
   ...of('material', 'Material', [['used', 'Material used'], ['lost', 'Lost in failed jobs'], ['stock', 'How long the stock lasts', 'rows'], ['buy', 'What to buy', 'rows']]),
 ];
 export const pictureOfId = (id: string) => PICTURES.find((item) => item.id === id);
@@ -57,7 +57,7 @@ export const BUILTIN: Template[] = [
     heading('Maschinen'), picture('machines/hours'), picture('machines/open'), next(),
     heading('Aufträge'), picture('jobs/price'), picture('jobs/failure'), next(),
     heading('Geld'), picture('money/flow', { size: 'l' }), picture('money/machines'), picture('money/spent', { size: 'fill' }), next(),
-    heading('Lager'), picture('material/used', { size: 'l' }), picture('material/stock'),
+    heading('Lager'), picture('material/used', { size: 'm' }), picture('material/stock', { limit: 10 }),
   ] } },
   { id: 't-page', name: 'One page', note: 'The most important on one A4 page', builtin: true, doc: { format: 'a4', lang: 'de', dark: false, footer: false, blocks: [
     title('Unser Semester auf einen Blick'), figures(['visitors', 'jobs', 'hours']), picture('visitors/visits', { size: 's' }), picture('machines/hours', { limit: 5, size: 's' }), picture('money/flow', { width: 0.5, size: 'fill' }), picture('material/used', { width: 0.5, size: 'fill' }),

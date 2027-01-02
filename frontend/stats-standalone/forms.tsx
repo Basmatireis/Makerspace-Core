@@ -2,7 +2,8 @@
 // PROTOTYPE: one picture per kind of question instead of the same bar everywhere. All of them stand in the same rows or blocks.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { addDays, dayMonthLabel, daysBetween, type DateRange } from '../src/features/machinelogbook/statistics/period';
-import type { Bucket } from './compute';
+import { ArrowLeft } from '@carbon/icons-react';
+import { euro, sum, type Bucket } from './compute';
 import { useMode, useSay } from './report/mode';
 
 type Size = { width: number; height: number };
@@ -22,7 +23,9 @@ export type Tick = { at: number; label: string };
 export type Row = { id: string; name: string; sub?: string; text: string; change?: ReactNode; mark?: ReactNode; draw: ReactNode };
 /** The same rows everywhere: who, a drawing on the scale of the head, the figure. */
 export function Rows({ rows: all, axis = [], selected, onSelect }: { rows: Row[]; axis?: Tick[]; selected?: string; onSelect: (id: string) => void }) {
-  const say = useSay(); const rows = all.slice(0, useMode()?.limit);
+  const say = useSay(); const mode = useMode(); const [whole, setWhole] = useState(false);
+  // A long list starts with its first eight; the rest is one click away, on paper a line says how many are missing.
+  const rows = all.slice(0, mode ? mode.limit : whole || all.length <= 12 || all.findIndex((row) => row.id === selected) > 7 ? undefined : 8); const more = all.length - rows.length;
   if (!rows.length) return <p className="st-quiet">{say('Nothing in this period.')}</p>;
   // Labels that would touch are left out, their lines stay.
   const named = axis.reduce<Tick[]>((kept, tick) => (kept.length && tick.at - kept[kept.length - 1].at < (tick.at > 0.94 ? 0.2 : 0.1) ? kept : [...kept, tick]), []);
@@ -31,7 +34,8 @@ export function Rows({ rows: all, axis = [], selected, onSelect }: { rows: Row[]
     <ul>{rows.map((row) => <li key={row.id}><button type="button" aria-pressed={row.id === selected} onClick={() => onSelect(row.id)}>
       <span className="st-lines"><strong>{say(row.name)}</strong>{row.sub && <small>{say(row.sub)}</small>}</span>
       <span className="st-rows__draw">{axis.map((tick) => <i key={tick.at} style={{ insetInlineStart: `${tick.at * 100}%` }} />)}{row.draw}</span>
-      <span className="st-rows__value"><strong>{row.mark}{say(row.text)}</strong>{row.change}</span></button></li>)}</ul></div>;
+      <span className="st-rows__value"><strong>{row.mark}{say(row.text)}</strong>{row.change}</span></button></li>)}</ul>
+    {more > 0 && (mode ? <p className="st-rows__more">{say(`and ${more} more`)}</p> : <button type="button" className="st-rows__more" onClick={() => setWhole(true)}>Show {more} more</button>)}</div>;
 }
 
 // Scales
@@ -133,15 +137,18 @@ function place(blocks: Block[], width: number, height: number): Placed[] {
   return result;
 }
 /** Shares of a whole as areas. */
+const OTHERS = 'others';
 export function Blocks({ blocks, selected, onSelect, label }: { blocks: Block[]; selected?: string; onSelect: (id: string) => void; label: string }) {
-  const say = useSay(); const paper = useMode() !== null; const ref = useRef<HTMLDivElement>(null); const [size, setSize] = useState<Size>({ width: 0, height: 0 });
+  const say = useSay(); const paper = useMode() !== null; const ref = useRef<HTMLDivElement>(null); const [size, setSize] = useState<Size>({ width: 0, height: 0 }); const [round, setRound] = useState(0);
   useEffect(() => { const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height })); if (ref.current) observer.observe(ref.current); return () => observer.disconnect(); }, []);
-  const real = blocks.filter((block) => block.value > 0).sort((a, b) => b.value - a.value); if (!real.length) return <p className="st-quiet">{say('Nothing in this period.')}</p>;
-  return <div className="st-blocks" ref={ref} role="group" aria-label={label}>{size.width > 0 && place(real, size.width, size.height).map(({ block, x, y, width, height }) => {
-    const roomy = width > (paper ? 62 : 92) && height > (paper ? 50 : 58); const all = block.parts?.reduce((sum, part) => sum + part, 0) || 1;
-    return <button type="button" key={block.id} title={`${block.name}, ${block.text}`} aria-label={`${block.name}, ${block.text}`} aria-pressed={block.id === selected} className={width > 170 && height > 130 ? 'is-large' : undefined} style={{ insetInlineStart: x, insetBlockStart: y, inlineSize: width - 3, blockSize: height - 3, '--own': block.color ?? 'var(--st-solo)' } as React.CSSProperties} onClick={() => onSelect(block.id)}>
+  const full = blocks.filter((block) => block.value > 0).sort((a, b) => b.value - a.value); const most = paper && size.width < 400 ? 7 : 12;
+  // Too many areas are too small to read: the small ones become one area, which opens into its own picture.
+  const left = full.slice(round * most); const folds = left.length > most + 2; const rest = folds ? left.slice(most) : []; const real = folds ? [...left.slice(0, most), { id: OTHERS, name: `${rest.length} others`, value: sum(rest.map((block) => block.value)), text: euro(sum(rest.map((block) => block.value))), color: 'var(--st-other)' }] : left; if (!real.length) return <p className="st-quiet">{say('Nothing in this period.')}</p>;
+  return <div className={round ? 'st-blocks has-back' : 'st-blocks'}>{round > 0 && <button type="button" className="st-blocks__back" onClick={() => setRound(round - 1)}><ArrowLeft />Back to the larger ones</button>}<div className="st-blocks__field" ref={ref} role="group" aria-label={label}>{size.width > 0 && place(real, size.width, size.height).map(({ block, x, y, width, height }) => {
+    const roomy = width > (paper ? 62 : 92) && height > (paper ? 50 : 68); const all = block.parts?.reduce((sum, part) => sum + part, 0) || 1;
+    return <button type="button" key={block.id} title={`${block.name}, ${block.text}`} aria-label={`${block.name}, ${block.text}`} aria-pressed={block.id === selected} className={width > 170 && height > 130 ? 'is-large' : undefined} style={{ insetInlineStart: x, insetBlockStart: y, inlineSize: width - 3, blockSize: height - 3, '--own': block.color ?? 'var(--st-solo)' } as React.CSSProperties} onClick={() => (block.id === OTHERS ? setRound(round + 1) : onSelect(block.id))}>
       {roomy ? <><span>{say(block.name)}</span><strong>{say(block.text)}</strong>{height > 96 && width > 92 && block.note && <small>{say(block.note)}</small>}{height > 118 && width > 92 && block.change}</> : width > (paper ? 44 : 76) && height > 24 ? <span>{say(block.name)}</span> : null}
-      {block.parts && <i>{block.parts.map((part, index) => <b key={index} style={{ inlineSize: `${(part / all) * 100}%`, background: `var(--st-${index + 1})` }} />)}</i>}</button>; })}</div>;
+      {block.parts && <i>{block.parts.map((part, index) => <b key={index} style={{ inlineSize: `${(part / all) * 100}%`, background: `var(--st-${index + 1})` }} />)}</i>}</button>; })}</div></div>;
 }
 
 export type Point = { id: string; at: number; value: number; color: string; title: string; lines: [text: string, name: string][] };

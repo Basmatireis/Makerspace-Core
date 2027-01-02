@@ -12,7 +12,7 @@ import { Flow } from './Flow';
 import { articleTree, between, filtered, incomeOf, ledgerOf, sourcesOf, spentOf, spentOn, type Node } from './ledger';
 import { Change, Panel, Part, useNarrow } from './parts';
 import { useStats } from './store';
-import { useSay } from './report/mode';
+import { useMode, useSay } from './report/mode';
 import { JobsLink } from './JobsLink';
 
 const AGES = [['Under 2 weeks', 0, 14], ['2 to 8 weeks', 14, 56], ['Over 8 weeks', 56, 9999]] as const;
@@ -20,7 +20,7 @@ const signed = (value: number) => `${value > 0 ? '+' : ''}${euro(value)}`;
 export function Money({ figure, pick }: TabProps) {
   const { now, then, shift, range, filter, periodName } = useStats();
   const [chosen, setChosen] = useState(figure ?? 'flow'); const [picked, setPicked] = useState<string | undefined>(pick); const narrow = useNarrow();
-  const say = useSay(); const [opened, setOpened] = useState<string[]>([]);
+  const say = useSay(); const mode = useMode(); const [opened, setOpened] = useState<string[]>([]);
   const ledger = useMemo(() => ledgerOf(range, now.jobs, filter), [range, now, filter]);
   const old = useMemo(() => (then && addDays(range.from, -shift) >= FIRST_DAY ? ledgerOf({ from: addDays(range.from, -shift), to: addDays(range.to, -shift) }, then.jobs, filter) : null), [then, range, shift, filter]);
   const tree = useMemo(() => articleTree(ledger), [ledger]);
@@ -61,7 +61,7 @@ export function Money({ figure, pick }: TabProps) {
     const press = (item: Node) => { const on = item.id === row?.id; setPicked(item.id); if (item.children.length && (on || !opened.includes(item.id))) setOpened(opened.includes(item.id) ? opened.filter((id) => id !== item.id) : [...opened, item.id]); };
     const buys = row ? [...row.own.purchases].reverse() : []; const sold = row ? sum(row.own.sales.map((sale) => sale.charged)) : 0;
     picture = <Picture title="Income per article and variant" legend={<Keys items={[['box', 'Left after the cost'], ['idle', 'Cost of the material', 'var(--st-other)']]} />} note={`The material in jobs and what was sold directly, without machine time. Cost is the purchase price of what was used.${scope}`} data={{ head: ['Article', 'In', 'Income €', 'Cost €', 'Left €', 'Bought €'], rows: all.map((item) => [item.name, item.level ? item.path : '', item.income, item.cost, item.income - item.cost, item.bought]) }} format={euro}>
-      <div className="st-tree"><div className="st-tree__head"><span>{say('Article')}</span><span /><span>{say('Income')}</span><span>{say('Cost')}</span><span>{say('Left')}</span></div>{shown.map((item) => <button type="button" key={item.id} className={`is-${item.level}`} aria-pressed={item.id === row?.id} aria-expanded={item.children.length ? opened.includes(item.id) : undefined} onClick={() => press(item)}><span>{item.children.length ? opened.includes(item.id) ? <ChevronDown /> : <ChevronRight /> : <svg width={16} height={16} aria-hidden="true" />}{say(item.name)}</span><i><b style={{ inlineSize: `${(Math.max(0, item.income - item.cost) / top) * 100}%` }} /><b className="is-cost" style={{ inlineSize: `${(Math.min(item.income, item.cost) / top) * 100}%` }} /></i><span>{say(euro(item.income))}</span><span>{say(euro(item.cost))}</span><span>{say(euro(item.income - item.cost))}</span></button>)}</div></Picture>;
+      <div className="st-tree"><div className="st-tree__head"><span>{say('Article')}</span><span /><span>{say('Income')}</span><span>{say('Cost')}</span><span>{say('Left')}</span></div>{shown.slice(0, mode?.limit).map((item) => <button type="button" key={item.id} className={`is-${item.level}`} aria-pressed={item.id === row?.id} aria-expanded={item.children.length ? opened.includes(item.id) : undefined} onClick={() => press(item)}><span>{item.children.length ? opened.includes(item.id) ? <ChevronDown /> : <ChevronRight /> : <svg width={16} height={16} aria-hidden="true" />}{say(item.name)}</span><i><b style={{ inlineSize: `${(Math.max(0, item.income - item.cost) / top) * 100}%` }} /><b className="is-cost" style={{ inlineSize: `${(Math.min(item.income, item.cost) / top) * 100}%` }} /></i><span>{say(euro(item.income))}</span><span>{say(euro(item.cost))}</span><span>{say(euro(item.income - item.cost))}</span></button>)}</div></Picture>;
     panel = row ? <Panel title={row.name} meta={row.path}><div className="st-big"><strong>{euro(row.income)}</strong><span className="st-change">{euro(row.income - row.cost)} left after its cost</span></div>
       <Part title={`Income per ${step}`}><Columns label={`Income from ${row.name}`} labels={buckets.map((item) => item.label)} titles={buckets.map((item) => item.title)} series={[{ name: 'Income', values: buckets.map((item) => { const own = between(row.own, item.from, item.to); return sum(own.jobs.map((job) => job.charged - job.time)) + sum(own.sales.map((sale) => sale.charged)); }) }]} format={euro} closed={buckets.map((item) => item.closed)} height={140} /></Part>
       <dl className="st-facts"><dt>In jobs</dt><dd>{euro(row.income - sold)}</dd><dt>Sold directly</dt><dd>{euro(sold)}</dd><dt>Used and sold</dt><dd>{row.amount < 10 ? decimal(row.amount) : count(row.amount)} {row.unit}</dd><dt>Bought in this period</dt><dd>{euro(row.bought)}</dd>{buys[0] && <><dt>Last purchase</dt><dd>{dayMonthLabel(buys[0].day)}, {euro(buys[0].amount)}</dd></>}</dl>

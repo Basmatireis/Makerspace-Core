@@ -40,17 +40,31 @@ export const MACHINES: Machine[] = [
   { id: 'mill', name: 'Minimill', process: 'Metalwork', demand: 2, hours: 1.6, fail: 0.05 },
 ];
 
-export type Material = { id: string; name: string; unit: string; cost: number; price: number; stock: number; minimum: number };
+export type Material = { id: string; name: string; unit: string; cost: number; price: number };
 export const MATERIALS: Material[] = [
-  { id: 'pla', name: 'PLA', unit: 'g', cost: 0.021, price: 0.035, stock: 4200, minimum: 3000 },
-  { id: 'petg', name: 'PETG', unit: 'g', cost: 0.022, price: 0.038, stock: 9800, minimum: 2000 },
-  { id: 'abs', name: 'ABS', unit: 'g', cost: 0.026, price: 0.042, stock: 5100, minimum: 1000 },
-  { id: 'tpu', name: 'TPU', unit: 'g', cost: 0.034, price: 0.055, stock: 1450, minimum: 500 },
-  { id: 'plywood', name: 'Plywood 3 mm', unit: 'sheets', cost: 2.4, price: 3.5, stock: 21, minimum: 10 },
-  { id: 'acrylic', name: 'Acrylic 3 mm', unit: 'sheets', cost: 6.1, price: 6.5, stock: 6, minimum: 5 },
-  { id: 'vinyl', name: 'Vinyl foil', unit: 'm', cost: 1.9, price: 3.5, stock: 24, minimum: 5 },
-  { id: 'yarn', name: 'Yarn', unit: 'm', cost: 0.004, price: 0.008, stock: 21000, minimum: 4000 },
+  { id: 'pla', name: 'PLA', unit: 'g', cost: 0.021, price: 0.035 },
+  { id: 'petg', name: 'PETG', unit: 'g', cost: 0.022, price: 0.038 },
+  { id: 'abs', name: 'ABS', unit: 'g', cost: 0.026, price: 0.042 },
+  { id: 'tpu', name: 'TPU', unit: 'g', cost: 0.034, price: 0.055 },
+  { id: 'plywood', name: 'Plywood 3 mm', unit: 'sheets', cost: 2.4, price: 3.5 },
+  { id: 'acrylic', name: 'Acrylic 3 mm', unit: 'sheets', cost: 6.1, price: 6.5 },
+  { id: 'vinyl', name: 'Vinyl foil', unit: 'm', cost: 1.9, price: 3.5 },
+  { id: 'yarn', name: 'Yarn', unit: 'm', cost: 0.004, price: 0.008 },
 ];
+/** The draft can also be looked at with an inventory many times as large ("Was sich ändert"). */
+export const MANY_KEY = 'statistics-prototype-many';
+export const MANY = (() => { try { return localStorage.getItem(MANY_KEY) === '1'; } catch { return false; } })();
+type Extra = [process: string, names: string, unit: string, cost: number, price: number, share: number, variants: string, articles: string];
+const COLOURS = 'Black|White|Grey|Red|Blue|Green|Yellow|Orange|Purple|Pink|Brown|Turquoise'; const SIZES = '600 × 300|800 × 600|A3|A4';
+const EXTRA: Extra[] = MANY ? [
+  ['3D printing', 'PLA-CF|PLA Wood|PLA Marble|PLA Glow|PLA Galaxy|PLA Tough|PETG-CF|PETG Recycled|ASA|PC|PA6-CF|PA12|PVA Support|TPU 85A|HIPS', 'g', 0.029, 0.048, 2.2, 'Basic|Refill', COLOURS],
+  ['Laser cutting', 'Plywood 4 mm|Plywood 6 mm|Plywood 8 mm|MDF 3 mm|MDF 6 mm|Acrylic 2 mm|Acrylic 5 mm|Acrylic 8 mm|Cardboard|Leather|Felt|Cork', 'sheets', 3.4, 5, 7, 'Standard|Offcut', SIZES],
+  ['Vinyl cutting', 'Textile foil|Transfer foil|Reflective foil|Window foil|Magnetic foil', 'm', 2.3, 4, 0.3, 'Matte|Glossy', COLOURS],
+  ['Embroidery', 'Metallic yarn|Cotton yarn|Glow yarn', 'm', 0.006, 0.011, 0.3, 'No. 40', COLOURS],
+  ['Metalwork', 'Aluminium 2 mm|Aluminium 5 mm|Brass 2 mm|Steel 1 mm', 'sheets', 7.5, 11, 1, 'Plate', SIZES],
+] : [];
+const idOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+for (const [, names, unit, cost, price] of EXTRA) for (const [index, name] of names.split('|').entries()) MATERIALS.push({ id: idOf(name), name, unit, cost: cost * (1 + index * 0.06), price: price * (1 + index * 0.06) });
 export const GROUPS = ['Students', 'HTU groups', 'University staff', 'External'] as const;
 export const OUTCOMES = ['Successful', 'Failed', 'Cancelled'] as const;
 
@@ -97,7 +111,9 @@ const MATERIAL_OF: Record<string, [string, number][]> = {
   'Vinyl cutting': [['vinyl', 1]],
   Embroidery: [['yarn', 1]],
 };
+for (const [process, names, , , , share] of EXTRA) MATERIAL_OF[process] = [...(MATERIAL_OF[process] ?? []), ...names.split('|').map((name, index): [string, number] => [idOf(name), share / (1 + index * 0.15)])];
 
+const isYarn = (material: string) => MATERIALS.find((item) => item.id === material)?.name.toLowerCase().endsWith('yarn');
 /** How busy the lab is: fuller at the start of a semester and before Christmas, more every year. */
 const season = (day: string) => {
   const month = Number(day.slice(5, 7));
@@ -141,7 +157,7 @@ for (let day = FIRST_DAY; day < TODAY; day = addDays(day, 1)) {
     const planned = Math.max(0.1, used.hours * Math.exp(normal() * 0.75 - 0.25));
     const hours = Math.round((failed ? planned * (0.2 + random() * 0.6) : planned) * 100) / 100;
     freeAt[used.id] = absolute(day, start) + hours;
-    const amount = !material ? 0 : used.printer ? Math.max(3, hours * 19 * Math.exp(normal() * 0.35)) : material === 'yarn' ? 180 * hours * 2 : Math.max(0.2, Math.round((0.5 + random() * 1.8) * 10) / 10);
+    const amount = !material ? 0 : used.printer ? Math.max(3, hours * 19 * Math.exp(normal() * 0.35)) : isYarn(material) ? 180 * hours * 2 : Math.max(0.2, Math.round((0.5 + random() * 1.8) * 10) / 10);
     const info = MATERIALS.find((item) => item.id === material);
     const group = pick([['Students', 64], ['HTU groups', 17], ['University staff', 11], ['External', 8]] as const);
     const factor = { Students: 1, 'HTU groups': 1, 'University staff': 1.25, External: 1.8 }[group];
@@ -171,6 +187,7 @@ export const ARTICLES: Article[] = ([
   ['vinyl', 'Adhesive', 'Black', 40], ['vinyl', 'Adhesive', 'White', 25], ['vinyl', 'Textile', 'Black', 35], ['yarn', 'Polyester', 'Mixed colours', 1],
   ['tube', '28 inch', 'Road valve', 5, 5, 3.1], ['tube', '28 inch', 'Car valve', 4, 5, 3.0], ['tube', '26 inch', 'Car valve', 2, 4, 2.6], ['small', 'Heat-set insert', 'M3', 7, 0.15, 0.07], ['small', 'Magnet', '10 × 2 mm', 5, 0.5, 0.21], ['blank', 'T-shirt', 'White', 2, 7, 4.2],
 ] as [string, string, string, number, number?, number?][]).map(([type, variant, name, share, price, cost]) => ({ id: `${type}/${variant}/${name}`, type, variant, name, share, price, cost }));
+for (const [, names, , , , , variants, articles] of EXTRA) for (const type of names.split('|').map(idOf)) for (const [at, variant] of variants.split('|').entries()) for (const [index, name] of articles.split('|').entries()) ARTICLES.push({ id: `${type}/${variant}/${name}`, type, variant, name, share: 10 / (1 + index) / (1 + at * 2) });
 const ofType = (type: string) => ARTICLES.filter((item) => item.type === type).map((item) => [item, item.share] as const);
 
 // Some of the team also work on days without an open day, mostly long prints.
@@ -182,14 +199,14 @@ for (let day = FIRST_DAY; day < TODAY; day = addDays(day, 1)) {
     const from = absolute(day, start);
     if (JOBS.some((job) => job.machine === machine.id && job.day >= addDays(day, -2) && job.day <= addDays(day, 2) && absolute(job.day, job.start) < from + hours && absolute(job.day, job.start) + job.hours > from)) continue;
     const material = pick(MATERIAL_OF[machine.process] ?? [['', 1]] as [string, number][], again); const info = MATERIALS.find((item) => item.id === material);
-    const amount = !material ? 0 : machine.printer ? hours * 19 : material === 'yarn' ? 360 * hours : 1; const failed = again() < machine.fail;
+    const amount = !material ? 0 : machine.printer ? hours * 19 : isYarn(material) ? 360 * hours : 1; const failed = again() < machine.fail;
     const list = amount * (info?.price ?? 0) + hours * (machine.printer ? 0.25 : 2.2);
     JOBS.push({ no: 0, day, start: Math.floor(start * 60) / 60, hours: failed ? hours / 2 : hours, machine: machine.id, process: machine.process, material, amount: failed ? amount / 2 : amount, cost: (failed ? amount / 2 : amount) * (info?.cost ?? 0), list, charged: failed ? 0 : list * 0.5, group: 'HTU groups', outcome: failed ? 'Failed' : 'Successful', reason: failed ? pick(REASONS[machine.process] ?? [['Other', 1]] as [string, number][], again) : '', person: 900 + Math.floor(again() * 14), billed: true, paid: true, article: '', time: 0 });
   }
 }
 JOBS.sort((a, b) => a.day.localeCompare(b.day) || a.start - b.start);
 JOBS.forEach((job, index) => {
-  job.no = index + 1;
+  job.no = index + 1; job.reason = ''; // Core keeps no reason, so none is shown.
   if (job.material) job.article = pick(ofType(job.material), again).id;
   const time = job.hours * (MACHINES.find((item) => item.id === job.machine)!.printer ? 0.25 : 2.2); const material = job.amount * (MATERIALS.find((item) => item.id === job.material)?.price ?? 0);
   job.time = job.charged * (time / (time + material || 1));
@@ -198,6 +215,14 @@ JOBS.forEach((job, index) => {
 /** Articles sold without a job, from the orders. */
 export type Sale = { day: string; article: string; amount: number; charged: number; cost: number };
 export const SALES: Sale[] = OPEN_DAYS.flatMap(({ day, visitors }) => Array.from({ length: poisson(visitors / 22, again) }, () => { const item = pick(ARTICLES.filter((entry) => entry.price).map((entry) => [entry, entry.share] as const), again); const amount = item.type === 'small' ? 4 + Math.floor(again() * 16) : 1; return { day, article: item.id, amount, charged: amount * item.price!, cost: amount * item.cost! }; }));
+
+/** What is there of every article and its minimum, both as Core keeps them: per article, not per material. */
+export const STOCK = new Map(ARTICLES.map((item, index) => {
+  const since = '2026-10-26'; const unit = MATERIALS.find((entry) => entry.id === item.type)?.unit ?? 'pcs'; const step = unit === 'g' ? 50 : isYarn(item.type) ? 500 : 1;
+  const used = JOBS.reduce((total, job) => total + (job.article === item.id && job.day >= since ? job.amount : 0), 0) + SALES.reduce((total, sale) => total + (sale.article === item.id && sale.day >= since ? sale.amount : 0), 0);
+  const perWeek = used / 8; const weeks = [9, 3.2, 17, 34, 6.5, 13, 22, 2.1, 12, 40, 7.5, 28, 15, 5, 48, 19][(index * 7) % 16]; const round = (value: number) => Math.max(step, Math.round(value / step) * step);
+  return [item.id, { stock: round(perWeek ? perWeek * weeks : step * 6), minimum: round(perWeek * 2), perWeek, unit }] as const;
+}));
 
 /** What was bought: articles for the stock, and the purchases of the working groups. */
 export type Purchase = { day: string; kind: 'Stock' | 'Working groups'; article?: string; what: string; from: string; amount: number };

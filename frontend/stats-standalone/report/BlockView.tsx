@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE: the block and the data in it belong together */
 import { memo, useMemo } from 'react';
-import { change, dimension, measure, percent, printersAtOnce, split } from '../compute';
+import { change, dimension, measure, percent, printersAtOnce, split, stocked } from '../compute';
 import type { Data } from '../Board';
 import { Jobs } from '../Jobs';
 import { incomeOf, ledgerOf, spentOf } from '../ledger';
@@ -42,6 +42,8 @@ export function summaryOf(lang: Lang, stats: State): [name: string, text: string
   }
   const ledger = ledgerOf(range, now.jobs, filter); const income = incomeOf(ledger); const spent = spentOf(ledger); const euros = (value: number) => say(measure('charged').format(Math.abs(value)));
   if (income || spent) result.push([de ? 'Geld' : 'Money', de ? `${euros(income)} eingenommen und ${euros(spent)} ausgegeben. Das sind ${euros(income - spent)} ${income >= spent ? 'Überschuss' : 'Minus'}.` : `${euros(income)} came in and ${euros(spent)} went out, ${euros(income - spent)} ${income >= spent ? 'more than we spent' : 'less than we spent'}.`]);
+  const low = stocked(filter).filter((item) => item.weeks < 4.5);
+  if (low.length) result.push([de ? 'Lager' : 'Stock', de ? `${low.length} ${low.length === 1 ? 'Artikel reicht' : 'Artikel reichen'} noch höchstens etwa 4 Wochen. Am knappsten ist ${say(low[0].name)}.` : `${low.length} ${low.length === 1 ? 'article lasts' : 'articles last'} about 4 weeks or less. The shortest is ${low[0].name}.`]);
   return result;
 }
 type Rows = { title: string; head: string[]; rows: (string | number)[][] };

@@ -2,6 +2,7 @@ import { Button } from '@carbon/react';
 import { ArrowRight } from '@carbon/icons-react';
 import { Link } from 'react-router-dom';
 import { PageShell } from '../src/app/PageShell';
+import { ARTICLES, MANY, MANY_KEY, MATERIALS } from './data';
 import { StackCard } from '../src/app/components/CardList';
 
 const ROWS = [
@@ -26,10 +27,13 @@ export function Concept() {
           <StackCard title="Was Core dafür neu speichern muss">
             <ul className="st-bullets">
               <li>Wie viele Leute pro Stunde da sind. Heute bleibt nach dem Auschecken nur eine Summe pro Tag. Die Stundenansicht füllt sich also erst ab dem Update.</li>
-              <li>Einen Fehlergrund pro Job. Bei den Bambu-Druckern kommen viele Fehler schon vom Drucker, sonst wählt man den Grund beim Abschließen.</li>
               <li>Auf der Jobs-Seite zwei Filter mehr, für Material und Preisgruppe, und „Not paid“ bei Billing. Dann führt jede Zahl genau zu ihren Jobs.</li>
               <li>Berichtsvorlagen. Das PDF macht dann der Server wie bei den anderen PDFs, mit auswählbarem Text statt Bildern wie hier im Entwurf.</li>
             </ul>
+          </StackCard>
+          <StackCard title="Entwurf mit viel mehr Artikeln">
+            <p>{MANY ? `Du siehst gerade ${ARTICLES.length} Artikel in ${MATERIALS.length} Materialien.` : 'Zum Ausprobieren, wie alles mit einem viel größeren Inventar aussieht.'}</p>
+            <Button kind="tertiary" size="md" onClick={() => { try { localStorage.setItem(MANY_KEY, MANY ? '0' : '1'); } catch { return; } window.location.reload(); }}>{MANY ? 'Zurück zum kleinen Inventar' : 'Mit großem Inventar ansehen'}</Button>
           </StackCard>
           <StackCard title="Was bewusst fehlt">
             <ul className="st-bullets">

@@ -1,6 +1,6 @@
 // PROTOTYPE: everything the pages show is calculated here from the rows in data.ts.
 import { addDays, addMonths, dayMonthLabel, daysBetween, monthLabel, weekStart, type DateRange } from '../src/features/machinelogbook/statistics/period';
-import { BREAKS, EVENTS, FIRST_DAY, GROUPS, isOut, JOBS, MACHINES, MATERIALS, OPEN_DAYS, OUTCOMES, TODAY, weekdayOf, type Job, type OpenDay } from './data';
+import { ARTICLES, BREAKS, EVENTS, FIRST_DAY, GROUPS, isOut, JOBS, MACHINES, MATERIALS, OPEN_DAYS, OUTCOMES, PART_TYPES, STOCK, TODAY, weekdayOf, type Job, type OpenDay } from './data';
 
 export type { DateRange };
 export type Filter = Record<string, string[]>;
@@ -90,12 +90,11 @@ export const DIMENSIONS: Dimension[] = [
   { id: 'material', label: 'Material', source: 'jobs', of: (job) => job.material, name: materialName, filter: true },
   { id: 'group', label: 'Pricing group', source: 'jobs', of: (job) => job.group, name: same, order: [...GROUPS], filter: true },
   { id: 'outcome', label: 'Outcome', source: 'jobs', of: (job) => job.outcome, name: same, order: [...OUTCOMES] },
-  { id: 'reason', label: 'Failure reason', source: 'jobs', of: (job) => job.reason, name: (key) => key || 'Did not fail' },
   { id: 'weekday', label: 'Weekday', source: 'both', of: (job) => String(weekdayOf(job.day)), name: (key) => WEEKDAYS[Number(key)], order: ['0', '1', '2', '3', '4', '5', '6'] },
   { id: 'hour', label: 'Hour started', source: 'jobs', of: (job) => String(Math.floor(job.start)), name: (key) => `${key}:00`, order: HOURS },
 ];
 export const dimension = (id: string) => DIMENSIONS.find((item) => item.id === id) ?? DIMENSIONS[0];
-export const dimensionsOf = (item: Measure) => DIMENSIONS.filter((dim) => (item.source === 'jobs' ? !(item.id === 'failure' && ['outcome', 'reason'].includes(dim.id)) : dim.source === 'both'));
+export const dimensionsOf = (item: Measure) => DIMENSIONS.filter((dim) => (item.source === 'jobs' ? !(item.id === 'failure' && dim.id === 'outcome') : dim.source === 'both'));
 
 /** The parts of a slice by one dimension, largest first unless the dimension has an order of its own. */
 export function split(data: Slice, dim: Dimension, by: Measure) {
@@ -103,7 +102,6 @@ export function split(data: Slice, dim: Dimension, by: Measure) {
   const part = (key: string) => { if (!parts.has(key)) parts.set(key, { jobs: [], days: [] }); return parts.get(key)!; };
   if (by.source === 'jobs') for (const job of data.jobs) part(dim.of(job)).jobs.push(job);
   else for (const day of data.days) part(String(day.weekday)).days.push(day);
-  if (dim.id === 'reason') parts.delete('');
   const rows = [...parts].map(([key, rest]) => ({ key, name: dim.name(key), data: rest, value: by.value(rest) }));
   return dim.order ? rows.sort((a, b) => dim.order!.indexOf(a.key) - dim.order!.indexOf(b.key)) : rows.sort((a, b) => b.value - a.value);
 }
@@ -194,11 +192,13 @@ export function occupancy(days: OpenDay[]) {
   return [...cells.values()].map((cell) => ({ ...cell, average: sum(cell.people) / cell.people.length, most: Math.max(...cell.people), perStaff: sum(cell.people) / sum(cell.staff) }));
 }
 
-/** How long the stock lasts at the pace of the last eight open weeks. */
-export function lasts(material: string) {
-  const info = MATERIALS.find((item) => item.id === material)!;
-  const used = sum(JOBS.filter((job) => job.material === material && job.day >= '2026-10-26').map((job) => job.amount)) / 8;
-  return { perWeek: used, weeks: used ? info.stock / used : Infinity };
+export type Stocked = { id: string; type: string; name: string; unit: string; stock: number; minimum: number; perWeek: number; weeks: number; need: number; costs: number };
+/** How long every article lasts at the pace of the last eight open weeks, and what is missing for the next ten. The shortest first. */
+export function stocked(filter: Filter): Stocked[] {
+  return ARTICLES.filter((item) => !filter.material?.length || filter.material.includes(item.type)).map((item) => {
+    const { stock, minimum, perWeek, unit } = STOCK.get(item.id)!; const info = MATERIALS.find((entry) => entry.id === item.type); const need = perWeek ? Math.max(0, Math.ceil(perWeek * 10 + minimum - stock)) : 0;
+    return { id: item.id, type: item.type, name: `${info?.name ?? PART_TYPES.find((entry) => entry.id === item.type)?.name ?? item.type} ${item.variant}, ${item.name}`, unit, stock, minimum, perWeek, weeks: perWeek ? stock / perWeek : Infinity, need, costs: need * (item.cost ?? info?.cost ?? 0) };
+  }).sort((a, b) => a.weeks - b.weeks);
 }
 
 export type Finding = { id: string; tone: 'bad' | 'good' | 'info'; text: string; why: string; go: string; figure: string; pick?: string };
@@ -215,9 +215,7 @@ export function findings(range: DateRange, filter: Filter, compare: Compare): Fi
     const usual = JOBS.filter((job) => job.machine === machine.id && job.day < addDays(range.to, -60));
     const rate = failed.value({ jobs: recent, days: [] }); const before = failed.value({ jobs: usual, days: [] });
     if (recent.length >= 25 && rate > before * 1.7 && rate > 12) {
-      const reasons = split({ jobs: recent.filter((job) => job.reason), days: [] }, dimension('reason'), measure('jobs'));
-      const total = sum(reasons.map((row) => row.value));
-      list.push({ id: `fail-${machine.id}`, tone: 'bad', weight: rate, text: `${machine.name} fails ${decimal(rate / before)} times as often as usual`, why: `${count(rate)} % of its jobs in the last 60 days, usually ${count(before)} %. ${reasons[0].name}: ${reasons[0].value} of ${total}.`, go: 'jobs', figure: 'failure', pick: machine.id });
+      list.push({ id: `fail-${machine.id}`, tone: 'bad', weight: rate, text: `${machine.name} fails ${decimal(rate / before)} times as often as usual`, why: `${count(rate)} % of its jobs in the last 60 days, usually ${count(before)} %.`, go: 'jobs', figure: 'failure', pick: machine.id });
     }
   }
   if (!filter.process?.length && !filter.machine?.length) {
@@ -228,10 +226,8 @@ export function findings(range: DateRange, filter: Filter, compare: Compare): Fi
     if (printers.noneFree > 8) list.push({ id: 'printers', tone: 'info', weight: 20, text: `No printer was free ${count(printers.noneFree)} % of the time the lab was open`, why: `That is ${count(printers.hours)} hours.${earlier ? ` ${against[0].toUpperCase()}${against.slice(1)} it was ${count(earlier.noneFree)} %.` : ''}`, go: 'machines', figure: 'free' });
   }
   // What is in stock today says nothing about a period that is over.
-  if (current) for (const material of MATERIALS) {
-    const { weeks, perWeek } = lasts(material.id);
-    if (weeks < 3 && (!filter.material?.length || filter.material.includes(material.id))) list.push({ id: `stock-${material.id}`, tone: 'bad', weight: 24 - weeks * 3, text: `${material.name} lasts ${weeks < 1.5 ? 'about one more week' : `about ${count(weeks)} more weeks`}`, why: `${count(material.stock)} ${material.unit} in stock, about ${count(perWeek)} ${material.unit} used per open week.`, go: 'material', figure: 'stock', pick: material.id });
-  }
+  const short = current ? stocked(filter).filter((item) => item.weeks < 3) : [];
+  if (short.length) list.push({ id: 'stock', tone: 'bad', weight: 20, text: short.length === 1 ? `${short[0].name} lasts ${short[0].weeks < 1.5 ? 'about one more week' : `about ${count(short[0].weeks)} more weeks`}` : `${short.length} articles last less than 3 weeks`, why: short.length === 1 ? `${count(short[0].stock)} ${short[0].unit} in stock.` : `The shortest: ${short.slice(0, 3).map((item) => item.name).join('; ')}.`, go: 'material', figure: 'stock', pick: short[0].id });
   if (then) {
     for (const machine of MACHINES) {
       const a = now.jobs.filter((job) => job.machine === machine.id).length; const b = then.jobs.filter((job) => job.machine === machine.id).length;
