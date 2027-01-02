@@ -17,20 +17,22 @@ function EmptyRow({ children }: { children: string }) {
 }
 
 /** The last five jobs: the person's own and the ones they ran for someone else. */
-export function RecentJobsPanel({ jobs }: { jobs: PersonalRecentJob[] }) {
+export function RecentJobsPanel({ jobs, personId }: { jobs: PersonalRecentJob[]; personId?: string }) {
   return (
     <ContainedList
       label="Recent jobs"
       kind="on-page"
       className="db-panel"
       action={
-        <Button as={Link} to={machineLogbookPaths.jobs()} kind="ghost" size="sm" renderIcon={ArrowRight}>
+        <Button as={Link} to={machineLogbookPaths.jobs({ customer: personId })} kind="ghost" size="sm" renderIcon={ArrowRight}>
           All jobs
         </Button>
       }
     >
       {jobs.length === 0 ? (
-        <EmptyRow>No jobs yet. Your own jobs and the ones you run for others show up here.</EmptyRow>
+        <EmptyRow>
+          {personId ? 'No jobs yet.' : 'No jobs yet. Your own jobs and the ones you run for others show up here.'}
+        </EmptyRow>
       ) : (
         jobs.map((job) => {
           const facts = [
@@ -104,14 +106,14 @@ function OrderTag({ order }: { order: PersonalOrder }) {
 }
 
 /** The last five orders. An unpaid one is paid from the open balance on the dashboard. */
-export function RecentOrdersPanel({ orders }: { orders: PersonalOrder[] }) {
+export function RecentOrdersPanel({ orders, personId }: { orders: PersonalOrder[]; personId?: string }) {
   return (
     <ContainedList
       label="Recent orders"
       kind="on-page"
       className="db-panel"
       action={
-        <Button as={Link} to="/orders" kind="ghost" size="sm" renderIcon={ArrowRight}>
+        <Button as={Link} to={personId ? `/orders?customer=${personId}` : '/orders'} kind="ghost" size="sm" renderIcon={ArrowRight}>
           All orders
         </Button>
       }

@@ -83,7 +83,7 @@ function Row({ label, value }: { label: string; value: ReactNode }) {
 }
 
 /** The jobs as a small tile of the statistics row. */
-function JobsStat({ jobs }: { jobs: PersonalJobStatistics }) {
+function JobsStat({ jobs, own }: { jobs: PersonalJobStatistics; own: boolean }) {
   const thisMonth = jobs.jobsPerMonth.at(-1)?.jobs ?? 0;
   return (
     <Stat
@@ -107,13 +107,13 @@ function JobsStat({ jobs }: { jobs: PersonalJobStatistics }) {
     >
       <span className="ps-stat__value">{jobs.jobs}</span>
       <span className="ps-stat__label">Jobs</span>
-      {jobs.jobs === 0 && <span className="ps-stat__detail">Your first job is waiting</span>}
+      {jobs.jobs === 0 && <span className="ps-stat__detail">{own ? 'Your first job is waiting' : 'No jobs yet'}</span>}
     </Stat>
   );
 }
 
 /** Which materials the person's jobs used, most used first, and how much of each. */
-function MaterialStat({ jobs }: { jobs: PersonalJobStatistics }) {
+function MaterialStat({ jobs, own }: { jobs: PersonalJobStatistics; own: boolean }) {
   const topJobs = Math.max(1, ...jobs.materials.map((material) => material.jobs));
   const area = jobs.materials
     .filter((material) => material.dimension === 'area')
@@ -136,7 +136,7 @@ function MaterialStat({ jobs }: { jobs: PersonalJobStatistics }) {
           ))}
         </ol>
       ) : (
-        <span className="ps-stat__detail">No material recorded on your jobs yet.</span>
+        <span className="ps-stat__detail">No material recorded {own ? 'on your jobs ' : ''}yet.</span>
       )}
       <span className="ps-stat__detail">{materialFun(jobs.materialGrams, area)}</span>
     </Stat>
@@ -147,13 +147,21 @@ function MaterialStat({ jobs }: { jobs: PersonalJobStatistics }) {
  * All-time figures. Time spent in the space is not tracked, so nothing here relies on it. Four small tiles (open days
  * and event shifts, member, jobs, machine time) and the material used on the right.
  */
-export function StatisticsSection({ statistics, now }: { statistics: PersonalStatistics; now: number }) {
+export function StatisticsSection({
+  statistics,
+  now,
+  own,
+}: {
+  statistics: PersonalStatistics;
+  now: number;
+  own: boolean;
+}) {
   const jobs = statistics.jobs;
   const membership = statistics.membership;
   const staffedHours = statistics.openDayHours + statistics.eventShiftHours;
 
   return (
-    <section aria-label="Your makerspace so far">
+    <section aria-label={own ? 'Your makerspace so far' : 'Their makerspace so far'}>
       <div className={`ps-statrow${jobs ? '' : ' ps-statrow--short'}`}>
         <div className="ps-stats">
           <Stat
@@ -198,7 +206,7 @@ export function StatisticsSection({ statistics, now }: { statistics: PersonalSta
             <span className="ps-stat__value">{memberFor(statistics.memberSince, now)}</span>
             <span className="ps-stat__label">Member</span>
           </Stat>
-          {jobs && <JobsStat jobs={jobs} />}
+          {jobs && <JobsStat jobs={jobs} own={own} />}
           {jobs && (
             <Stat
               icon={Chip}
@@ -215,7 +223,7 @@ export function StatisticsSection({ statistics, now }: { statistics: PersonalSta
             </Stat>
           )}
         </div>
-        {jobs && <MaterialStat jobs={jobs} />}
+        {jobs && <MaterialStat jobs={jobs} own={own} />}
       </div>
     </section>
   );
