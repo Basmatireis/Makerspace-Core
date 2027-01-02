@@ -24,6 +24,7 @@ import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
 
 export interface ComingUpItem {
+  /** `event_registration` is an event the person attends, by their own sign-up or an accepted invitation; `id` is what `cancelEventAttendee` expects. One for the whole event has the times of its next programme item. */
   kind: ComingUpItemKind;
   id: UUIDv7;
   title: string;
@@ -38,13 +39,17 @@ export interface ComingUpItem {
   /** Open days only; true when supervisor places are open in the timeslot. */
   shortStaffed?: boolean;
   eventId?: UUIDv7;
-  /** Event shifts only; `title` joins it with the name of the shift. */
+  /** Event shifts and registrations only; `title` joins it with the name of the shift or programme item. */
   eventTitle?: string;
   /** Event shifts only. */
   shiftName?: string;
   /** Event shifts only; the position the person holds in the shift. */
   positionName?: string;
-  /** Event shifts of public events only. */
+  /** Event registrations only; the programme item or shift it is for, absent for the whole event. */
+  registrationName?: string;
+  /** Event registrations only; false once the event is completed. */
+  canCancel?: boolean;
+  /** Event shifts and registrations of public events only. */
   publicId?: string;
   /**
      * Event shifts the person can still leave only; the version `leaveEventPosition` expects. Absent when the

@@ -591,6 +591,31 @@ JOIN events e ON e.id = a.event_id AND e.status IN ('confirmed', 'completed')
 WHERE a.person_id = sqlc.arg(person_id) AND a.status = 'active' AND s.ends_at > sqlc.arg(now)
 ORDER BY s.starts_at, a.id;
 
+-- name: ListOwnComingUpRegistrations :many
+-- Active registrations of the person as an attendee that have not ended, across confirmed and completed events, however
+-- they came about (own sign-up, accepted invitation, entered by staff). A registration for a programme item or shift has
+-- its times; one for the whole event those of the next scheduled programme item. item_name is empty for the whole event.
+SELECT ea.id AS attendee_id, e.id AS event_id, e.status AS event_status,
+       COALESCE(CASE WHEN e.is_public THEN e.public_id END, '')::text AS public_id,
+       COALESCE(e.public_title, e.name)::text AS event_title,
+       CASE WHEN at.session_id IS NULL AND at.shift_id IS NULL THEN '' ELSE COALESCE(item.name, '') END::text AS item_name,
+       item.starts_at::timestamptz AS starts_at, item.ends_at::timestamptz AS ends_at
+FROM event_attendees ea
+JOIN event_attendance at ON at.id = ea.attendance_id
+JOIN events e ON e.id = ea.event_id AND e.status IN ('confirmed', 'completed')
+JOIN LATERAL (
+    SELECT es.name, es.starts_at, es.ends_at FROM event_sessions es
+    WHERE es.event_id = e.id AND es.status <> 'cancelled' AND at.shift_id IS NULL
+      AND (at.session_id IS NULL OR es.id = at.session_id) AND es.ends_at > sqlc.arg(now)::timestamptz
+    UNION ALL
+    SELECT s.name, s.starts_at, s.ends_at FROM event_shifts s
+    WHERE s.id = at.shift_id AND s.status <> 'cancelled' AND s.ends_at > sqlc.arg(now)::timestamptz
+    ORDER BY starts_at
+    LIMIT 1
+) item ON true
+WHERE ea.person_id = sqlc.arg(person_id)::uuid AND ea.status = 'active'
+ORDER BY item.starts_at, ea.id;
+
 -- name: ListOwnEventSignups :many
 -- What the person signed up for, as an attendee or helper, latest first; one of them with signup_id. Drafts count only
 -- while their public page is on. The times are those of the shift or programme item, else of the public programme, else

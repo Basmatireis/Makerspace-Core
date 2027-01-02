@@ -15,6 +15,9 @@ import { Row } from './Row';
 /** How many commitments the "After that" list shows below the next one. */
 const AFTER_LIMIT = 3;
 
+/** Detail of a registration for a whole event, in the rows only: the large entry needs no second line for it. */
+const ATTENDING = 'Attending';
+
 const datePart = (options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(APP_LOCALE, { ...options, timeZone: APP_TIME_ZONE });
 const monthFormat = datePart({ month: 'long' });
@@ -22,7 +25,7 @@ const dayFormat = datePart({ day: 'numeric' });
 const weekdayFormat = datePart({ weekday: 'long' });
 
 type Props = {
-  /** Upcoming open-day duties and event shifts, chronological. */
+  /** Upcoming open-day duties, event shifts and registrations, chronological. */
   items: ComingUpItem[];
   staffing: PersonalDashboardStaffing;
   now: number;
@@ -126,14 +129,15 @@ function detailsPath(item: ComingUpItem, canFindOpenDays: boolean, canOpenEvents
 
 const nameOf = (item: ComingUpItem) => (item.kind === 'open_day' ? 'Open day' : (item.eventTitle ?? item.title));
 
-/** What the person does there: their place on an open day, their shift and position in an event. */
+/** What the person does there: their place on an open day, their shift and position in an event, or what they attend. */
 function detailOf(item: ComingUpItem): string | undefined {
   if (item.kind === 'open_day') return item.placeKind && (item.placeKind === 'supervisor' ? 'Supervisor' : 'Trainee');
+  if (item.kind === 'event_registration') return item.registrationName ?? ATTENDING;
   return item.shiftName && shiftLabel(item.shiftName, item.positionName);
 }
 
 /**
- * Open days and shifts of people who staff them: the next commitment with who else is there, what follows and where
+ * Open days, shifts and events of people who staff open days: the next commitment with who else is there, what follows and where
  * help is needed.
  */
 export function NextUpTile(props: Props) {
@@ -164,7 +168,7 @@ export function NextUpTile(props: Props) {
             </p>
             <p className="db-next__time">
               <Hours of={next} />
-              {next.kind === 'event_shift' && detailOf(next) && ` · ${detailOf(next)}`}
+              {next.kind !== 'open_day' && detailOf(next) && detailOf(next) !== ATTENDING && ` · ${detailOf(next)}`}
             </p>
             <Mates key={next.id} item={next} />
           </div>

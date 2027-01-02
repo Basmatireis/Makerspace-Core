@@ -95,7 +95,7 @@ export function OpenDaysCard({
       )}
       {!staffing && upcoming.length === 0 && (
         <p className="person-quiet">
-          You are not signed up for an open day. The calendar also shows your event shifts.
+          You are not signed up for an open day. The calendar also shows your event shifts and the events you attend.
         </p>
       )}
       {upcoming.length > SHOWN_DAYS && (

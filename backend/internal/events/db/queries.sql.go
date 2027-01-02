@@ -4058,6 +4058,77 @@ func (q *Queries) ListInvitablePeopleByIDs(ctx context.Context, ids []string) ([
 	return items, nil
 }
 
+const listOwnComingUpRegistrations = `-- name: ListOwnComingUpRegistrations :many
+SELECT ea.id AS attendee_id, e.id AS event_id, e.status AS event_status,
+       COALESCE(CASE WHEN e.is_public THEN e.public_id END, '')::text AS public_id,
+       COALESCE(e.public_title, e.name)::text AS event_title,
+       CASE WHEN at.session_id IS NULL AND at.shift_id IS NULL THEN '' ELSE COALESCE(item.name, '') END::text AS item_name,
+       item.starts_at::timestamptz AS starts_at, item.ends_at::timestamptz AS ends_at
+FROM event_attendees ea
+JOIN event_attendance at ON at.id = ea.attendance_id
+JOIN events e ON e.id = ea.event_id AND e.status IN ('confirmed', 'completed')
+JOIN LATERAL (
+    SELECT es.name, es.starts_at, es.ends_at FROM event_sessions es
+    WHERE es.event_id = e.id AND es.status <> 'cancelled' AND at.shift_id IS NULL
+      AND (at.session_id IS NULL OR es.id = at.session_id) AND es.ends_at > $1::timestamptz
+    UNION ALL
+    SELECT s.name, s.starts_at, s.ends_at FROM event_shifts s
+    WHERE s.id = at.shift_id AND s.status <> 'cancelled' AND s.ends_at > $1::timestamptz
+    ORDER BY starts_at
+    LIMIT 1
+) item ON true
+WHERE ea.person_id = $2::uuid AND ea.status = 'active'
+ORDER BY item.starts_at, ea.id
+`
+
+type ListOwnComingUpRegistrationsParams struct {
+	Now      time.Time
+	PersonID uuid.UUID
+}
+
+type ListOwnComingUpRegistrationsRow struct {
+	AttendeeID  uuid.UUID
+	EventID     uuid.UUID
+	EventStatus string
+	PublicID    string
+	EventTitle  string
+	ItemName    string
+	StartsAt    time.Time
+	EndsAt      time.Time
+}
+
+// Active registrations of the person as an attendee that have not ended, across confirmed and completed events, however
+// they came about (own sign-up, accepted invitation, entered by staff). A registration for a programme item or shift has
+// its times; one for the whole event those of the next scheduled programme item. item_name is empty for the whole event.
+func (q *Queries) ListOwnComingUpRegistrations(ctx context.Context, arg ListOwnComingUpRegistrationsParams) ([]ListOwnComingUpRegistrationsRow, error) {
+	rows, err := q.db.Query(ctx, listOwnComingUpRegistrations, arg.Now, arg.PersonID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOwnComingUpRegistrationsRow{}
+	for rows.Next() {
+		var i ListOwnComingUpRegistrationsRow
+		if err := rows.Scan(
+			&i.AttendeeID,
+			&i.EventID,
+			&i.EventStatus,
+			&i.PublicID,
+			&i.EventTitle,
+			&i.ItemName,
+			&i.StartsAt,
+			&i.EndsAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOwnComingUpShifts = `-- name: ListOwnComingUpShifts :many
 SELECT a.id AS assignment_id, a.version, e.id AS event_id, e.status AS event_status,
        COALESCE(CASE WHEN e.is_public THEN e.public_id END, '')::text AS public_id,

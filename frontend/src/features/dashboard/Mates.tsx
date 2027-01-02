@@ -61,6 +61,7 @@ export function Mates({ item }: { item: ComingUpItem }) {
     return item.openDayId && hasPermission(user, PermissionId.open_daysread_assignments) ? (
       <OpenDayMates openDayId={item.openDayId} timeslotId={item.timeslotId} />
     ) : null;
+  if (item.kind === 'event_registration') return null;
   const seesNames =
     hasPermission(user, 'events.read') &&
     hasAnyPermission(user, ['events.read_assignments', 'events.staffing.manage', 'events.assign']);
