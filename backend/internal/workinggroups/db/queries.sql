@@ -279,7 +279,7 @@ DELETE FROM working_group_comments WHERE id = sqlc.arg(id) AND todo_id = sqlc.ar
 -- Whether an open to-do with the same group, title, machine and interval exists besides the one just done.
 SELECT EXISTS (
     SELECT 1 FROM working_group_todos
-    WHERE group_id = sqlc.arg(group_id) AND title = sqlc.arg(title)
+    WHERE group_id IS NOT DISTINCT FROM sqlc.narg(group_id)::uuid AND title = sqlc.arg(title)
       AND repeat_every_days IS NOT DISTINCT FROM sqlc.narg(repeat_every_days)::integer
       AND machine_id IS NOT DISTINCT FROM sqlc.narg(machine_id)::uuid
       AND done_at IS NULL AND id <> sqlc.arg(id)
@@ -340,19 +340,34 @@ SELECT id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_
        purchase_id, project_id, machine_id
 FROM working_group_todos WHERE id = sqlc.arg(id);
 
+-- name: LockMakerspaceTodos :exec
+-- Serializes changes of the to-dos without a group, which have no group row to lock.
+SELECT pg_advisory_xact_lock(hashtextextended('makerspace_todos', 0));
+
+-- name: ListMakerspaceTodosForSignage :many
+-- What the workshop screen shows: open to-dos of the whole makerspace, a repeating one only when it is due by
+-- repeating_due_until, and the ones ticked off since done_since. Whether somebody took one, never who.
+SELECT id, title, due_on, done_at, (assignee_person_id IS NOT NULL)::boolean AS taken
+FROM working_group_todos
+WHERE group_id IS NULL
+  AND ((done_at IS NULL AND (repeat_every_days IS NULL OR due_on <= sqlc.arg(repeating_due_until)::date))
+       OR done_at >= sqlc.arg(done_since)::timestamptz)
+ORDER BY due_on NULLS LAST, created_at, id
+LIMIT sqlc.arg(row_limit);
+
 -- name: CreateWorkingGroupTodo :exec
 INSERT INTO working_group_todos (id, group_id, title, assignee_person_id, due_on, column_id, repeat_every_days, created_by_person_id,
                                  machine_id)
-VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.arg(title), sqlc.narg(assignee_person_id), sqlc.arg(due_on)::date,
-        sqlc.arg(column_id), sqlc.narg(repeat_every_days)::integer, sqlc.narg(created_by_person_id),
+VALUES (sqlc.arg(id), sqlc.narg(group_id), sqlc.arg(title), sqlc.narg(assignee_person_id), sqlc.narg(due_on)::date,
+        sqlc.narg(column_id), sqlc.narg(repeat_every_days)::integer, sqlc.narg(created_by_person_id),
         sqlc.narg(machine_id)::uuid);
 
 -- name: UpdateWorkingGroupTodo :execrows
 UPDATE working_group_todos
 SET title = sqlc.arg(title),
     assignee_person_id = sqlc.narg(assignee_person_id),
-    due_on = sqlc.arg(due_on)::date,
-    column_id = sqlc.arg(column_id),
+    due_on = sqlc.narg(due_on)::date,
+    column_id = sqlc.narg(column_id),
     repeat_every_days = sqlc.narg(repeat_every_days)::integer,
     machine_id = sqlc.narg(machine_id)::uuid,
     version = version + 1,
@@ -368,8 +383,9 @@ WHERE id = sqlc.arg(id);
 DELETE FROM working_group_todos WHERE id = sqlc.arg(id);
 
 -- name: ListWorkingGroupTodos :many
--- To-dos exist only for people inside the group (a member or working_groups.manage); everybody else gets no rows.
-SELECT t.id, t.group_id, g.name AS group_name, t.title,
+-- To-dos of a group exist only for people inside it (a member or working_groups.manage); everybody else gets no rows.
+-- To-dos without a group are for everybody who may read working groups.
+SELECT t.id, t.group_id, COALESCE(g.name, '')::text AS group_name, t.title,
        t.assignee_person_id, COALESCE(btrim(assignee.first_name || ' ' || assignee.last_name), '')::text AS assignee_name,
        t.created_by_person_id, COALESCE(btrim(creator.first_name || ' ' || creator.last_name), '')::text AS creator_name,
        t.due_on, t.column_id, t.repeat_every_days, t.done_at,
@@ -382,7 +398,7 @@ SELECT t.id, t.group_id, g.name AS group_name, t.title,
        (CASE WHEN lv.ok THEN COALESCE(lpu.item, lpr.title, '') ELSE '' END)::text AS link_title,
        (CASE WHEN lv.ok THEN COALESCE(lpu.status, lpr.status, '') ELSE '' END)::text AS link_status
 FROM working_group_todos t
-JOIN working_groups g ON g.id = t.group_id
+LEFT JOIN working_groups g ON g.id = t.group_id
 CROSS JOIN LATERAL (SELECT (sqlc.arg(caller_finance)::boolean OR EXISTS (
     SELECT 1 FROM working_group_members me WHERE me.group_id = t.group_id AND me.person_id = sqlc.arg(caller_person_id)
 )) AS ok) lv
@@ -391,12 +407,12 @@ LEFT JOIN working_group_projects lpr ON lpr.id = t.project_id
 LEFT JOIN people assignee ON assignee.id = t.assignee_person_id
 LEFT JOIN people creator ON creator.id = t.created_by_person_id
 LEFT JOIN machines m ON m.id = t.machine_id
-WHERE (sqlc.arg(caller_manage)::boolean OR EXISTS (
+WHERE (sqlc.arg(caller_manage)::boolean OR t.group_id IS NULL OR EXISTS (
           SELECT 1 FROM working_group_members me WHERE me.group_id = t.group_id AND me.person_id = sqlc.arg(caller_person_id)
       ))
   AND (sqlc.narg(id)::uuid IS NULL OR t.id = sqlc.narg(id)::uuid)
   AND (sqlc.narg(group_id)::uuid IS NULL OR t.group_id = sqlc.narg(group_id)::uuid)
-ORDER BY (t.done_at IS NOT NULL), t.due_on, t.created_at, t.id
+ORDER BY (t.done_at IS NOT NULL), t.due_on NULLS LAST, t.created_at, t.id
 LIMIT sqlc.arg(row_limit);
 
 -- name: ListWorkingGroupNotes :many

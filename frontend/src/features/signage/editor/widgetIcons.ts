@@ -12,6 +12,7 @@ import {
   ListBulleted,
   QrCode,
   Report,
+  Workspace,
   Select_01,
   TextFont,
   Time,
@@ -37,6 +38,7 @@ export const WIDGET_ICONS: Record<WidgetType, CarbonIconType> = {
   calendar: Calendar,
   announcement: Bullhorn,
   poster: Report,
+  workshop: Workspace,
 };
 
 /** What an empty block offers to show right on the canvas. */

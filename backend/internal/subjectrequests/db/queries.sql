@@ -332,7 +332,7 @@ SELECT jsonb_build_object(
             'group', g.name, 'title', d.title, 'dueOn', d.due_on, 'doneAt', d.done_at,
             'assigned', d.assignee_person_id = sqlc.arg(subject_person)::uuid,
             'created', d.created_by_person_id = sqlc.arg(subject_person)::uuid, 'createdAt', d.created_at) ORDER BY d.created_at), '[]'::jsonb)
-        FROM working_group_todos d JOIN working_groups g ON g.id = d.group_id
+        FROM working_group_todos d LEFT JOIN working_groups g ON g.id = d.group_id
         WHERE d.assignee_person_id = sqlc.arg(subject_person)::uuid OR d.created_by_person_id = sqlc.arg(subject_person)::uuid),
     'comments', (SELECT COALESCE(jsonb_agg(jsonb_build_object(
             'group', g.name, 'text', c.text, 'internal', c.internal, 'on', CASE WHEN c.ticket_id IS NOT NULL THEN 'ticket' ELSE 'todo' END,

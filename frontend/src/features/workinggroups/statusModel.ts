@@ -1,4 +1,4 @@
-import { dateParts, type Task } from './taskModel';
+import { dateParts, isMakerspaceTodo, MAKERSPACE, type Task } from './taskModel';
 
 export const STATUS_WINDOW_DAYS = 90;
 
@@ -11,4 +11,4 @@ export function backAround(until: string | undefined): string | null {
 
 /** The tasks page with one entry selected. */
 export const taskLink = (task: Task) =>
-  `/working-groups/tasks?group=${task.groupId ?? 'all'}&item=${encodeURIComponent(task.key)}`;
+  `/working-groups/tasks?group=${isMakerspaceTodo(task) ? MAKERSPACE : (task.groupId ?? 'all')}&item=${encodeURIComponent(task.key)}`;

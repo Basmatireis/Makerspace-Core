@@ -28,9 +28,13 @@ export interface UpdateWorkingGroupTodoRequest {
      * @maxLength 160
      */
   title?: string;
-  /** `null` clears the assignee. */
+  /** `null` clears the assignee. In a to-do of the whole makerspace, changing somebody else's assignment needs `working_groups.manage` or the lead of a group. */
   assigneePersonId?: UUIDv7 | null;
-  dueOn?: string;
+  /**
+     * `null` removes the date, only without a group and without a repetition.
+     * @nullable
+     */
+  dueOn?: string | null;
   columnId?: UUIDv7;
   /**
      * `null` stops the repetition.

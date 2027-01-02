@@ -17,6 +17,7 @@ import { Add, ArrowDown, ArrowUp, TrashCan } from '@carbon/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   WorkingGroup,
+  WorkingGroupPerson,
   WorkingGroupSummary,
   WorkingGroupTicketKind,
   WorkingGroupTicketUse,
@@ -33,9 +34,10 @@ import { DateInput } from '../../app/DateInput';
 import { useNotify } from '../../app/toasts';
 import { useCurrentUser } from '../auth/auth';
 import { machineLogbookKeys } from '../machinelogbook/queries';
+import { MakerspaceAssigneePicker } from './MakerspaceAssigneePicker';
 import { MemberPicker } from './MemberPicker';
 import { workingGroupOptions } from './queries';
-import { REPEAT_CHOICES, addDays, firstName, todayOn, type Task } from './taskModel';
+import { MAKERSPACE, REPEAT_CHOICES, addDays, firstName, todayOn, type Task } from './taskModel';
 import { taskErrorText, useWgMutation } from './useWgMutation';
 
 function DialogShell({
@@ -274,40 +276,43 @@ export function WriteTicketDialog({
 // ---------------------------------------------------------------------------------------------------------------
 
 interface TodoValues {
-  groupId: string;
+  scope: string;
   title: string;
-  assigneePersonId: string;
+  assignee: WorkingGroupPerson | null;
   dueOn: string;
   repeat: string;
 }
 
+/** A new to-do for the whole makerspace or for one of the groups; `initialScope` is a group id or `MAKERSPACE`. */
 export function NewTodoDialog({
   groups,
-  initialGroupId,
+  initialScope,
   onClose,
 }: {
   groups: readonly WorkingGroupSummary[];
-  initialGroupId: string;
+  initialScope: string;
   onClose: () => void;
 }) {
   const notify = useNotify();
   const { control, handleSubmit, register, setValue, watch } = useForm<TodoValues>({
     defaultValues: {
-      groupId: initialGroupId || groups[0]?.id || '',
+      scope: initialScope,
       title: '',
-      assigneePersonId: '',
-      dueOn: addDays(todayOn(), 7),
+      assignee: null,
+      dueOn: initialScope === MAKERSPACE ? '' : addDays(todayOn(), 7),
       repeat: '',
     },
   });
-  const groupId = watch('groupId');
-  const detail = useQuery({ ...workingGroupOptions(groupId), enabled: groupId !== '' });
+  const scope = watch('scope');
+  const general = scope === MAKERSPACE;
+  const detail = useQuery({ ...workingGroupOptions(scope), enabled: !general });
+  const members = detail.data?.members ?? [];
   const create = useWgMutation((values: TodoValues) =>
     createWorkingGroupTodo({
-      groupId: values.groupId,
+      groupId: values.scope === MAKERSPACE ? undefined : values.scope,
       title: values.title.trim(),
-      assigneePersonId: values.assigneePersonId || undefined,
-      dueOn: values.dueOn,
+      assigneePersonId: values.assignee?.personId,
+      dueOn: values.dueOn || undefined,
       repeatEveryDays: values.repeat ? Number(values.repeat) : undefined,
     }),
   );
@@ -322,7 +327,6 @@ export function NewTodoDialog({
   return (
     <DialogShell
       heading="New to-do"
-      label={groups.length === 1 ? groups[0].name : undefined}
       size="md"
       primary="Add"
       pending={create.isPending}
@@ -331,14 +335,18 @@ export function NewTodoDialog({
       onClose={onClose}
       onSubmit={() => void submit()}
     >
-      {groups.length > 1 && (
+      {groups.length > 0 && (
         <Select
           id="wg-todo-group"
-          labelText="Working group"
-          {...register('groupId', {
-            onChange: () => setValue('assigneePersonId', ''),
+          labelText="For"
+          {...register('scope', {
+            onChange: (event) => {
+              setValue('assignee', null);
+              setValue('dueOn', event.target.value === MAKERSPACE ? '' : addDays(todayOn(), 7));
+            },
           })}
         >
+          <SelectItem value={MAKERSPACE} text="Makerspace (the whole team)" />
           {groups.map((group) => (
             <SelectItem key={group.id} value={group.id} text={group.name} />
           ))}
@@ -363,25 +371,34 @@ export function NewTodoDialog({
       <div className="wg-grid2">
         <Controller
           control={control}
-          name="assigneePersonId"
-          render={({ field }) => (
-            <MemberPicker
-              id="wg-todo-who"
-              titleText="Who"
-              members={detail.data?.members ?? []}
-              value={field.value}
-              onChange={field.onChange}
-            />
-          )}
+          name="assignee"
+          render={({ field }) =>
+            general ? (
+              <MakerspaceAssigneePicker
+                id="wg-todo-who"
+                titleText="Who"
+                value={field.value}
+                onChange={field.onChange}
+              />
+            ) : (
+              <MemberPicker
+                id="wg-todo-who"
+                titleText="Who"
+                members={members}
+                value={field.value?.personId ?? ''}
+                onChange={(id) => field.onChange(members.find((member) => member.personId === id) ?? null)}
+              />
+            )
+          }
         />
         <Controller
           control={control}
           name="dueOn"
-          rules={{ validate: (value) => value !== '' || 'Choose a date.' }}
+          rules={{ validate: (value) => value !== '' || (general && !watch('repeat')) || 'Choose a date.' }}
           render={({ field, fieldState }) => (
             <DateInput
               id="wg-todo-due"
-              labelText="Due"
+              labelText={general && !watch('repeat') ? 'Due (optional)' : 'Due'}
               value={field.value}
               onChange={field.onChange}
               invalid={Boolean(fieldState.error)}
@@ -396,6 +413,12 @@ export function NewTodoDialog({
           <SelectItem key={choice.days} value={String(choice.days)} text={choice.label} />
         ))}
       </Select>
+      {general && (
+        <p className="wg-muted">
+          The whole team sees it here, and visitors on the PC screens, so leave out names. A repeating one comes back
+          two days before it is due.
+        </p>
+      )}
     </DialogShell>
   );
 }

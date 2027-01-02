@@ -208,6 +208,8 @@ type LiveMachine struct {
 	RemainingMinutes *int
 	ObservedAt       *time.Time
 	Stale            bool
+	// OutOfService: staff marked the machine as in maintenance or out of order, so nobody can use it.
+	OutOfService bool
 }
 
 // Printing says whether the printer is busy with a print: preparing, printing or paused.
@@ -265,6 +267,8 @@ type LiveData struct {
 	Streams  []Stream
 	// Timelapses is non-nil only while the display's publication has a timelapse widget.
 	Timelapses []LiveTimelapse
+	// Todos is non-nil only while the display's publication has a workshop screen.
+	Todos []LiveTodo
 }
 
 var knownLiveStates = map[LiveState]struct{}{
@@ -348,6 +352,9 @@ func (s *Service) playerLive(ctx context.Context, display PlayerDisplay, withStr
 		if live.Timelapses, err = s.displayTimelapses(ctx, q, display, manifest, now); err != nil {
 			return LiveData{}, err
 		}
+		if live.Todos, err = s.buildTodos(ctx, manifest, now); err != nil {
+			return LiveData{}, err
+		}
 		revision := manifest.Revision
 		live.Revision = &revision
 		machineIDs := ManifestMachineIDs(manifest)
@@ -390,10 +397,9 @@ func (s *Service) playerLive(ctx context.Context, display PlayerDisplay, withStr
 				byMachine[statuses[index].MachineID] = &statuses[index]
 			}
 			for _, machine := range names {
-				live.Machines = append(
-					live.Machines,
-					liveMachineFrom(machine.ID, machine.Name, byMachine[machine.ID], now),
-				)
+				entry := liveMachineFrom(machine.ID, machine.Name, byMachine[machine.ID], now)
+				entry.OutOfService = machine.OutOfService
+				live.Machines = append(live.Machines, entry)
 			}
 		}
 	}
