@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Material, OrderItem } from '../../api/generated/models';
@@ -104,21 +104,11 @@ function serve(articles: Material[] = [article()], current = order()) {
   );
 }
 
-/** Carbon modals are named by their label; the heading identifies them. */
-async function dialogTitled(title: string) {
-  const heading = await screen.findByRole('heading', { name: title });
-  return heading.closest<HTMLElement>('[role="dialog"]')!;
-}
-
-/** Opens "Add from inventory": a new item starts in the article picker; picking the insert shows the form. */
-async function openDialog(user: ReturnType<typeof userEvent.setup>) {
+/** Finds the insert in the search of "Add item" and adds it. */
+async function addInsert(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: 'Add item' }));
-  const choice = await dialogTitled('Add to order');
-  await user.click(within(choice).getByText('Something from inventory'));
-  await user.click(within(choice).getByRole('button', { name: 'Continue' }));
-  const picker = await dialogTitled('Select article');
-  await user.click(await within(picker).findByText('M3 heat-set insert'));
-  return dialogTitled('Add from inventory');
+  await user.type(screen.getByRole('searchbox', { name: 'Search what to add' }), 'insert');
+  await user.click(await screen.findByRole('button', { name: 'Add M3 heat-set insert' }));
 }
 
 function captureAdd() {
@@ -126,7 +116,7 @@ function captureAdd() {
   server.use(
     http.post(`*/api/v1/orders/${ids.order}/items`, async ({ request }) => {
       captured.body = (await request.json()) as Record<string, unknown>;
-      return HttpResponse.json(order({ version: 3 }), { status: 201 });
+      return HttpResponse.json(order({ version: 3, items: [...order().items, stockItem] }), { status: 201 });
     }),
   );
   return captured;
@@ -147,99 +137,89 @@ describe('order items from inventory', () => {
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
     await user.click(await screen.findByRole('button', { name: 'Add item' }));
-    const choice = await dialogTitled('Add to order');
-    expect(within(choice).getByText('A custom line')).toBeInTheDocument();
-    expect(within(choice).queryByText('Something from inventory')).not.toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Search what to add' }), 'insert');
+    expect(await screen.findByText('Custom line with your own price')).toBeInTheDocument();
+    expect(screen.queryByText('M3 heat-set insert')).not.toBeInTheDocument();
   });
 
-  it('prefills the price of the customer’s pricing group', async () => {
+  it('shows stock and the customer’s price, and leaves the price to the server', async () => {
     as(withInventory);
-    serve();
+    serve([article()], order({ automaticPricingGroupName: 'Partners' }));
     const captured = captureAdd();
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    const dialog = await openDialog(user);
-    await waitFor(() => expect(within(dialog).getByLabelText(/^Unit price/)).toHaveValue('0.25'));
-    await user.clear(within(dialog).getByLabelText(/^Quantity/));
-    await user.type(within(dialog).getByLabelText(/^Quantity/), '4');
-    expect(within(dialog).getByText('€1.00')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Add item' }));
+    await addInsert(user);
     await waitFor(() =>
-      expect(captured.body).toMatchObject({
-        kind: 'inventory_item',
-        materialId,
-        quantity: '4',
-        unitPrice: '0.25',
-        expectedVersion: 2,
-      }),
+      expect(captured.body).toEqual({ kind: 'inventory_item', materialId, quantity: '1', expectedVersion: 2 }),
     );
   });
 
-  it('sends an overridden unit price', async () => {
+  it('asks for a price when the customer’s group has none', async () => {
     as(withInventory);
-    serve();
-    const captured = captureAdd();
-    const user = userEvent.setup();
-    renderRoute(<App />, `/orders/${ids.order}`);
-    const dialog = await openDialog(user);
-    await user.clear(within(dialog).getByLabelText(/^Unit price/));
-    await user.type(within(dialog).getByLabelText(/^Unit price/), '0,4');
-    await user.click(within(dialog).getByRole('button', { name: 'Add item' }));
-    await waitFor(() =>
-      expect(captured.body).toMatchObject({ kind: 'inventory_item', materialId, quantity: '1', unitPrice: '0.4' }),
-    );
-  });
-
-  it('leaves the price to the server without one and explains a missing group price', async () => {
-    as([...withInventory, PermissionId.pricingread]);
     serve([article({ prices: [] })]);
-    const captured: { body?: Record<string, unknown> } = {};
+    const bodies: Record<string, unknown>[] = [];
     server.use(
       http.post(`*/api/v1/orders/${ids.order}/items`, async ({ request }) => {
-        captured.body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(
-          { code: 'article_price_missing', message: 'No price.', details: { pricingGroup: 'Partners' } },
-          { status: 422 },
-        );
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        return body.unitPrice
+          ? HttpResponse.json(order({ version: 3 }), { status: 201 })
+          : HttpResponse.json(
+              { code: 'article_price_missing', message: 'No price.', details: { pricingGroup: 'Partners' } },
+              { status: 422 },
+            );
       }),
     );
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    const dialog = await openDialog(user);
-    expect(within(dialog).getByText(/This article has no price in any group/)).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Add item' }));
-    expect(await within(dialog).findByText('No price for this customer')).toBeInTheDocument();
-    expect(within(dialog).getByText(/has no price in the Partners price group/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Inventory' })).toHaveAttribute(
+    await addInsert(user);
+    expect(await screen.findByText('No price for this customer')).toBeInTheDocument();
+    expect(screen.getByText(/has no price in the Partners price group/)).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Inventory' }).at(-1)).toHaveAttribute(
       'href',
       `/workshop/inventory?tab=articles&selected=${materialId}`,
     );
-    expect(captured.body).toMatchObject({ kind: 'inventory_item', materialId, quantity: '1' });
-    expect(captured.body).not.toHaveProperty('unitPrice');
+    await user.type(screen.getByLabelText('Unit price (€)'), '0,4');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[0]).not.toHaveProperty('unitPrice');
+    expect(bodies[1]).toMatchObject({ kind: 'inventory_item', materialId, quantity: '1', unitPrice: '0.4' });
   });
 
-  it('warns, without blocking, when the quantity exceeds the loose stock', async () => {
+  it('changes quantity and price of a stock line and warns, without blocking, above the loose stock', async () => {
     as(withInventory);
-    serve();
-    const captured = captureAdd();
+    serve([article()], order({ items: [stockItem] }));
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.get(`*/api/v1/materials/${materialId}`, () => HttpResponse.json(article())),
+      http.patch(`*/api/v1/orders/${ids.order}/items/${stockItem.id}`, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(order({ version: 3, items: [stockItem] }));
+      }),
+    );
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    const dialog = await openDialog(user);
-    expect(within(dialog).queryByText(/in loose stock/)).not.toBeInTheDocument();
-    await user.clear(within(dialog).getByLabelText(/^Quantity/));
-    await user.type(within(dialog).getByLabelText(/^Quantity/), '20');
-    expect(
-      await within(dialog).findByText('Only 12 pcs in loose stock — finalizing will fail until stock is received.'),
-    ).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Add item' }));
-    await waitFor(() => expect(captured.body).toMatchObject({ quantity: '20' }));
+    await user.click(await screen.findByLabelText('Edit M3 heat-set insert'));
+    expect(await screen.findByRole('link', { name: 'Open article' })).toHaveAttribute(
+      'href',
+      `/workshop/inventory/materials/${materialId}`,
+    );
+    expect(screen.queryByText('Low stock')).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText(/^Quantity/));
+    await user.type(screen.getByLabelText(/^Quantity/), '20');
+    expect(await screen.findByText(/Only 12 pcs in loose stock/)).toBeInTheDocument();
+    expect(screen.getByText('€5.00')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() =>
+      expect(body).toMatchObject({ kind: 'inventory_item', materialId, quantity: '20', unitPrice: '0.25' }),
+    );
   });
 
   it('shows stock lines with a link to the article', async () => {
-    as(withInventory);
+    as([PermissionId.ordersread, PermissionId.inventoryread]);
     serve([article()], order({ items: [...order().items, stockItem] }));
     renderRoute(<App />, `/orders/${ids.order}`);
-    const link = await screen.findByRole('link', { name: 'M3 heat-set insert' });
+    const link = await screen.findByRole('link', { name: 'From inventory' });
     expect(link).toHaveAttribute('href', `/workshop/inventory/materials/${materialId}`);
     expect(screen.getByText('Stock')).toBeInTheDocument();
   });
@@ -249,7 +229,7 @@ describe('order items from inventory', () => {
     serve([article()], order({ items: [stockItem] }));
     renderRoute(<App />, `/orders/${ids.order}`);
     expect(await screen.findByText('M3 heat-set insert')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'M3 heat-set insert' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'From inventory' })).not.toBeInTheDocument();
   });
 
   it('explains a finalization refused for missing stock and links to the article', async () => {
@@ -265,9 +245,7 @@ describe('order items from inventory', () => {
     );
     const user = userEvent.setup();
     renderRoute(<App />, `/orders/${ids.order}`);
-    await user.click(await screen.findByRole('button', { name: 'Finalize' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Finalize' }));
+    for (let step = 0; step < 3; step += 1) await user.click(await screen.findByRole('button', { name: 'Next' }));
     const messages = await screen.findAllByText(/Not enough loose stock for M3 heat-set insert: 2 pcs available\./);
     expect(messages.length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'Open the article' })[0]).toHaveAttribute(

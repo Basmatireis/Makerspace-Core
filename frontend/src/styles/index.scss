@@ -1119,15 +1119,49 @@ body.panel-sheet-open .app-main > * {
   margin: 0;
 }
 
-.people-table-container .cds--data-table th.people-table__status-column,
-.people-table-container .cds--data-table td.people-table__status-column {
-  text-align: center;
+.people-table__row {
+  cursor: pointer;
 }
 
-.people-table-container .cds--data-table th.people-table__status-column .cds--table-header-label {
-  display: block;
-  inline-size: 100%;
-  text-align: center;
+// Two lines about the same thing: name and account status, phone number and e-mail address.
+.people-table__lines {
+  display: grid;
+  gap: $spacing-01;
+  justify-items: start;
+
+  > * {
+    white-space: nowrap;
+  }
+
+  > small {
+    @include type-style('helper-text-01');
+    color: theme.$text-secondary;
+  }
+
+  // Carbon has no green for text: its support colour, darkened or lightened towards the text until it is readable.
+  > .people-table__status--active {
+    color: color-mix(in srgb, #{theme.$support-success} 60%, #{theme.$text-primary});
+  }
+
+  > .people-table__status--inactive {
+    color: color-mix(in srgb, #{theme.$text-error} 80%, #{theme.$text-primary});
+  }
+}
+
+// The roles stand at the right edge of the table.
+.people-table-container .people-table__roles-column {
+  text-align: end;
+
+  .people-table__roles {
+    justify-content: flex-end;
+  }
+
+  // The sort arrow comes before the label, so the label ends where the roles end.
+  .cds--table-sort__flex {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    padding-inline-end: $spacing-05;
+  }
 }
 
 .people-table-container {

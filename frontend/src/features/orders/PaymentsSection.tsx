@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, Tag } from '@carbon/react';
 import type { Order } from '../../api/generated/models';
 import { LinkifiedText, RefLink } from '../../app/RefLink';
@@ -15,14 +14,11 @@ export function PaymentsSection({
   order,
   rows,
   notice,
-  action,
 }: {
   order: Order;
   rows: PaymentRow[];
   /** Why recording is not possible right now, shown as a notice above the list. */
   notice: string | null;
-  /** The "Record" button, when recording is possible. */
-  action?: ReactNode;
 }) {
   const empty =
     order.status === 'draft'
@@ -31,7 +27,7 @@ export function PaymentsSection({
         ? 'Settled through the invoice once wiRef issues it.'
         : 'No payments yet.';
   return (
-    <TableCard title="Payments" count={rows.length} action={action}>
+    <TableCard title="Payments" count={rows.length}>
       {notice && (
         <RichNotification kind="info" title="Payments paused" className="sales-card-notice">
           <LinkifiedText text={notice} targets={{}} />

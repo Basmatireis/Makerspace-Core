@@ -841,41 +841,38 @@ test('shows the People navigation and exposes self-service profile access', asyn
   await expectNoSeriousAccessibilityViolations(page);
 });
 
-test('shows Lab Rules between roles and a centered Status column', async ({ page }) => {
+test('lists people with status and e-mail address as second lines and the roles at the right edge', async ({
+  page,
+}) => {
   // The tag marks the Supervisor membership role by its system key, whatever the role is called.
   const role = { ...customRole(), name: 'Supervisor', systemKey: 'supervisor' };
-  const person = managedPerson(role);
   await installApi(page, {
     authenticated: true,
-    people: [person],
-    makerspaceStatus: personMakerspaceStatus(),
+    people: [{ ...managedPerson(role), phone: '+43 660 1234567' }],
     role,
     user: currentUser(['people.read.all', 'accounts.read', 'roles.read', 'laborordnung.confirmations.read']),
   });
 
   await page.goto('/people');
-  const rolesHeader = page.getByRole('columnheader', { name: 'Roles' });
-  const labRulesHeader = page.getByRole('columnheader', { name: 'Lab Rules' });
-  const statusHeader = page.getByRole('columnheader', { name: 'Status' });
-  const personRow = page.getByRole('row', { name: /Grace Hopper/ });
-  const statusTag = personRow.getByText('Active', { exact: true });
-  const statusCell = statusTag.locator('xpath=ancestor::td[1]');
-  await expect(personRow.getByText('Acknowledgement outdated')).toBeVisible();
-  const [rolesBounds, labRulesBounds, headerBounds, cellBounds, tagBounds] = await Promise.all([
-    rolesHeader.boundingBox(),
-    labRulesHeader.boundingBox(),
-    statusHeader.boundingBox(),
-    statusCell.boundingBox(),
-    statusTag.boundingBox(),
-  ]);
-  if (!rolesBounds || !labRulesBounds || !headerBounds || !cellBounds || !tagBounds) {
-    throw new Error('Could not measure the Directory table column alignment.');
-  }
-  expect(rolesBounds.x).toBeLessThan(labRulesBounds.x);
-  expect(labRulesBounds.x).toBeLessThan(headerBounds.x);
-  expect(await statusHeader.evaluate((element) => getComputedStyle(element).textAlign)).toBe('center');
-  expect(Math.abs(cellBounds.x + cellBounds.width / 2 - (tagBounds.x + tagBounds.width / 2))).toBeLessThanOrEqual(1);
-  await expect(personRow.getByLabel(`${role.name}, supervisor role`)).toHaveClass(/cds--tag--blue/);
+  const row = page.getByRole('row', { name: /Grace Hopper/ });
+  const box = async (target: Locator) => (await target.boundingBox())!;
+  const name = await box(row.getByRole('link', { name: 'Grace Hopper' }));
+  const status = await box(row.getByText('Active', { exact: true }));
+  const phone = await box(row.getByText('+43 660 1234567'));
+  const email = await box(row.getByText('grace@example.test'));
+  const tag = row.getByLabel('Supervisor, supervisor role');
+  const [tagBounds, rowBounds] = [await box(tag), await box(row)];
+  expect(status.x).toBeCloseTo(name.x, 0);
+  expect(status.y).toBeGreaterThanOrEqual(name.y + name.height);
+  expect(email.x).toBeCloseTo(phone.x, 0);
+  expect(email.y).toBeGreaterThanOrEqual(phone.y + phone.height);
+  expect(rowBounds.x + rowBounds.width - tagBounds.x - tagBounds.width).toBeLessThanOrEqual(16);
+  await expect(tag).toHaveClass(/cds--tag--blue/);
+  await expect(page.getByRole('columnheader', { name: 'Lab Rules' })).toHaveCount(0);
+  await expectNoSeriousAccessibilityViolations(page);
+
+  await row.getByText('grace@example.test').click();
+  await expect(page).toHaveURL(new RegExp(`/people/${managedPersonId}$`));
 });
 
 test('opens responsive Directory filters for roles, Lab Rules, and account status', async ({ page }) => {

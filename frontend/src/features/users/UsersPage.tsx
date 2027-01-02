@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import {
   Accordion,
   AccordionItem,
@@ -23,10 +23,9 @@ import {
 import { ListPagination } from '../../app/components/ListPagination';
 import { StickyHeadTable } from '../../app/components/StickyHeadTable';
 import { Add, UserRole } from '@carbon/icons-react';
-import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ListPeopleSort, type Person } from '../../api/generated/models';
-import { getPersonMakerspaceStatus } from '../../api/generated/people/people';
 import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { FilterTags } from '../../app/components/FilterTags';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
@@ -41,12 +40,19 @@ import { PeopleCell } from './people/PeopleCell';
 import {
   ACCOUNT_STATUS_OPTIONS,
   EMPTY_PEOPLE,
-  formatLabRulesStatus,
+  fullName,
   LAB_RULES_STATUS_OPTIONS,
   positiveInteger,
 } from './people/peopleList';
 import { useBatchPeopleActions } from './people/useBatchPeopleActions';
 import { peopleKeys, peopleListOptions, peopleRoleOptions } from './queries';
+
+const COLUMN_CLASSES: Record<string, string> = {
+  avatar: 'people-table__avatar-cell',
+  name: 'list-name',
+  roles: 'people-table__roles-column',
+};
+const columnClassName = (column: string): string | undefined => COLUMN_CLASSES[column];
 
 type Sort = { key: ListPeopleSort; direction: 'ASC' | 'DESC' };
 
@@ -78,9 +84,7 @@ export function UsersPage() {
   const mayFilterRoles = hasPermission(currentUser, PermissionId.peoplereadall);
   const mayReadLabRules = hasPermission(currentUser, PermissionId.laborordnungconfirmationsread);
   const mayViewSupervisorStaffing = hasPermission(currentUser, PermissionId.supervisor_dashboardread);
-  const sortableKeys: string[] = Object.values(ListPeopleSort).filter(
-    (key) => key !== ListPeopleSort.labRules || mayReadLabRules,
-  );
+  const sortableKeys: string[] = [ListPeopleSort.name, ListPeopleSort.contact, ListPeopleSort.roles];
   const sort: Sort = sortableKeys.includes(sortParam)
     ? { key: sortParam as ListPeopleSort, direction: sortDirectionParam === 'DESC' ? 'DESC' : 'ASC' }
     : { key: ListPeopleSort.name, direction: 'ASC' };
@@ -140,50 +144,19 @@ export function UsersPage() {
   const { batchResult, setBatchResult } = batch;
 
   const people = peopleQuery.data?.items ?? EMPTY_PEOPLE;
-  const makerspaceStatusQueries = useQueries({
-    queries: mayReadLabRules
-      ? people.map((person) => ({
-          queryKey: [...peopleKeys.detail(person.id), 'makerspace-status'],
-          queryFn: ({ signal }: { signal: AbortSignal }) => getPersonMakerspaceStatus(person.id, { signal }),
-          staleTime: 30_000,
-        }))
-      : [],
-  });
-  const makerspaceStatusByPersonId = new Map(
-    people.map((person, index) => [person.id, makerspaceStatusQueries[index]]),
-  );
   const peopleById = new Map(people.map((person) => [person.id, person]));
   const headers = [
     { key: 'avatar', header: 'Profile' },
     { key: 'name', header: 'Name' },
     { key: 'contact', header: 'Contact' },
     { key: 'roles', header: 'Roles' },
-    ...(mayReadLabRules ? [{ key: 'labRules', header: 'Lab Rules' }] : []),
-    ...(showAccounts ? [{ key: 'status', header: 'Status' }] : []),
   ];
   const rows = people.map((person) => ({
     id: person.id,
     avatar: person.id,
-    name: `${person.firstName} ${person.lastName}`,
-    contact: person.email ?? person.phone ?? 'Not provided',
-    ...(mayReadLabRules
-      ? {
-          labRules: formatLabRulesStatus(makerspaceStatusByPersonId.get(person.id)?.data?.laborordnungStatus).label,
-        }
-      : {}),
-    roles: person.roles.length === 0 ? '—' : person.roles.map((role) => role.name).join(', '),
-    ...(showAccounts
-      ? {
-          status:
-            person.account === undefined
-              ? 'Restricted'
-              : person.account === null
-                ? 'No account'
-                : person.account.status === 'enabled'
-                  ? 'Active'
-                  : 'Inactive',
-        }
-      : {}),
+    name: fullName(person),
+    contact: person.phone || person.email || 'Not provided',
+    roles: person.roles.map((role) => role.name).join(', '),
   }));
 
   const canFilter = mayReadAttendance || showAccounts || mayFilterRoles || mayReadLabRules;
@@ -259,6 +232,16 @@ export function UsersPage() {
     next.delete('status');
     next.delete('labRules');
     setSearchParams(next, { replace: true });
+  };
+
+  const openPerson = (personId: string) => void navigate(`/people/${personId}`);
+  // The name is the link for the keyboard; the rest of the row does the same for the pointer. Selecting a row, or text
+  // in it to copy an address, does not open the person.
+  const openRow = (event: MouseEvent<HTMLElement>, personId: string) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('a, button, input, label, .cds--table-column-checkbox')) return;
+    if (window.getSelection()?.toString()) return;
+    openPerson(personId);
   };
 
   return (
@@ -380,50 +363,34 @@ export function UsersPage() {
                             isSortable
                             isSortHeader={sort.key === header.key}
                             sortDirection={sort.key === header.key ? sort.direction : 'NONE'}
+                            className={columnClassName(header.key)}
                             onClick={() => sortBy(header.key)}
                           >
                             {header.header}
                           </TableHeader>
                         ) : (
-                          <TableHeader
-                            key={header.key}
-                            className={header.key === 'status' ? 'people-table__status-column' : undefined}
-                          >
-                            {header.header}
-                          </TableHeader>
+                          <TableHeader key={header.key}>{header.header}</TableHeader>
                         ),
                       )}
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {tableRows.map((row) => (
-                      <TableRow {...getRowProps({ row })} key={row.id}>
+                      <TableRow
+                        {...getRowProps({ row })}
+                        key={row.id}
+                        className="people-table__row"
+                        onClick={(event: MouseEvent<HTMLElement>) => openRow(event, row.id)}
+                      >
                         {canBatchManage && <TableSelectRow {...getSelectionProps({ row })} />}
                         {row.cells.map((cell) => (
-                          <TableCell
-                            key={cell.id}
-                            className={
-                              cell.info.header === 'avatar'
-                                ? 'people-table__avatar-cell'
-                                : cell.info.header === 'status'
-                                  ? 'people-table__status-column'
-                                  : cell.info.header === 'name'
-                                    ? 'list-name'
-                                    : undefined
-                            }
-                          >
+                          <TableCell key={cell.id} className={columnClassName(cell.info.header)}>
                             <PeopleCell
                               column={cell.info.header}
-                              value={cell.value}
-                              rowId={row.id}
                               person={peopleById.get(row.id)}
+                              showStatus={showAccounts}
                               supervisorRoleIds={supervisorRoleIds}
-                              labRules={{
-                                status: makerspaceStatusByPersonId.get(row.id)?.data?.laborordnungStatus,
-                                pending: makerspaceStatusByPersonId.get(row.id)?.isPending ?? false,
-                                failed: makerspaceStatusByPersonId.get(row.id)?.isError ?? false,
-                              }}
-                              onOpenPerson={(personId) => void navigate(`/people/${personId}`)}
+                              onOpenPerson={openPerson}
                             />
                           </TableCell>
                         ))}

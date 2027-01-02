@@ -134,15 +134,18 @@ test('sells billable jobs and manual items, takes cash and card, runs the wiRef 
   expect(cashDraft.status).toBe('draft');
   expect(cashDraft.totalAmount).toBe('10.00');
   await expect(page.getByRole('heading', { name: cashDraft.reference, level: 1 })).toBeVisible();
-  await expect(page.getByText(job.displayId).first()).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Order items' })).toContainText(job.displayId);
   await accessibility(page);
 
-  await page.getByRole('button', { name: 'Finalize and take payment' }).click();
-  let payment = dialogTitled(page, 'Finalize and take payment');
-  await expect(payment.getByLabel('Amount (€)')).toHaveValue('10,00');
+  const flow = page.getByRole('region', { name: 'From price to receipt' });
+  const next = flow.getByRole('button', { name: 'Next' });
+  await next.click();
+  await expect(flow.getByRole('radio', { name: /^Cash/ })).toBeChecked();
   await accessibility(page);
-  await payment.getByRole('button', { name: 'Finalize and record payment' }).click();
-  await expect(payment).toHaveCount(0);
+  await next.click();
+  await expect(flow.getByText('Next records €10.00 in cash and finalizes the order.')).toBeVisible();
+  await accessibility(page);
+  await next.click();
   await expect.poll(async () => (await orderOf(cashOrderId)).settlementState).toBe('paid');
   const cashPaid = await orderOf(cashOrderId);
   expect(cashPaid.settledAmount).toBe('10.00');
@@ -171,23 +174,23 @@ test('sells billable jobs and manual items, takes cash and card, runs the wiRef 
   await createDialog.getByRole('button', { name: 'Create draft' }).click();
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+$/);
   const cardOrderId = page.url().split('/').at(-1)!;
-  await page.getByRole('button', { name: 'Add item' }).click();
-  const choice = dialogTitled(page, 'Add to order');
-  await choice.getByText('A custom line').click();
-  await choice.getByRole('button', { name: 'Continue' }).click();
-  const item = dialogTitled(page, 'Add custom item');
-  await item.getByLabel('Description').fill('Special material service');
-  await item.getByLabel('Unit price (€)').fill('12,50');
-  await item.getByRole('button', { name: 'Add item' }).click();
-  await expect(page.getByText('Special material service', { exact: true })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search what to add' }).fill('Special material service');
+  await page.getByRole('button', { name: 'Add “Special material service”' }).click();
+  const line = page.getByRole('group', { name: 'Custom line' });
+  await line.getByLabel('Unit price (€)').fill('12,50');
   await accessibility(page);
-  await page.getByRole('button', { name: 'Finalize and take payment' }).click();
-  payment = dialogTitled(page, 'Finalize and take payment');
-  await payment.getByRole('radio', { name: 'Card' }).check({ force: true });
-  await payment.getByLabel('Terminal or provider').fill('E2E terminal');
-  await payment.getByLabel('Terminal transaction reference').fill('E2E-card-' + randomUUID());
+  await line.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(
+    page.getByRole('table', { name: 'Order items' }).getByText('Special material service', { exact: true }),
+  ).toBeVisible();
   await accessibility(page);
-  await payment.getByRole('button', { name: 'Finalize and record payment' }).click();
+  await next.click();
+  await flow.getByRole('radio', { name: /^Card/ }).check({ force: true });
+  await next.click();
+  await flow.getByLabel('Terminal or provider').fill('E2E terminal');
+  await flow.getByLabel('Reference from the slip').fill('E2E-card-' + randomUUID());
+  await accessibility(page);
+  await next.click();
   await expect.poll(async () => (await orderOf(cardOrderId)).settlementState).toBe('paid');
   const cardPaid = await orderOf(cardOrderId);
   expect(cardPaid.settledAmount).toBe('12.50');
@@ -226,10 +229,9 @@ test('sells billable jobs and manual items, takes cash and card, runs the wiRef 
     }),
   );
   await page.goto(`/orders/${invoiceOrder.id}`);
-  await page.getByRole('button', { name: 'Record payment' }).click();
-  payment = dialogTitled(page, 'Record payment');
-  await payment.getByRole('radio', { name: 'Invoice' }).check({ force: true });
-  await payment.getByRole('button', { name: 'Request invoice' }).click();
+  await flow.getByRole('radio', { name: /^Invoice/ }).check({ force: true });
+  await next.click();
+  await next.click();
   const request = dialogTitled(page, 'Request invoice');
   await request.getByLabel('Street and number').fill('Workshop Street 1');
   await request.getByLabel('Postal code').fill('8010');

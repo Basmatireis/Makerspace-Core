@@ -3,7 +3,7 @@
 @use '@carbon/styles/scss/theme' as theme;
 
 // Styles of the shared payment form (PaymentEntry.tsx) and the dialogs around it. PaymentEntry imports this file
-// itself, so the dashboard's pay dialog looks like "Record payment" without the order screens having been loaded.
+// itself, so the dashboard's pay dialog looks right without the order screens having been loaded.
 
 .mj-secondary {
   color: theme.$text-secondary;
