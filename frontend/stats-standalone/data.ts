@@ -2,7 +2,7 @@
 // periods, filters, comparisons and own questions really work. Seeded, so everybody sees the same numbers.
 import { addDays } from '../src/features/machinelogbook/statistics/period';
 
-export const TODAY = '2026-12-25';
+export const TODAY = '2027-01-02';
 export const FIRST_DAY = '2024-10-01';
 
 let seed = 20261225;
@@ -64,7 +64,7 @@ export type OpenDay = { day: string; weekday: number; from: number; to: number; 
 export const BREAKS = [
   ['2024-12-20', '2025-01-06', 'Christmas break'], ['2025-02-01', '2025-02-28', 'Semester break'], ['2025-04-14', '2025-04-26', 'Easter break'], ['2025-07-19', '2025-09-14', 'Summer break'],
   ['2025-12-20', '2026-01-06', 'Christmas break'], ['2026-02-01', '2026-02-28', 'Semester break'], ['2026-03-30', '2026-04-11', 'Easter break'], ['2026-07-18', '2026-09-13', 'Summer break'],
-  ['2026-12-21', '2027-01-06', 'Christmas break'],
+  ['2026-12-19', '2027-01-06', 'Christmas break'],
 ] as const;
 export const EVENTS = [
   ['2025-10-09', 'Freshers’ day'], ['2025-11-27', 'Laser workshop'], ['2026-03-12', 'Open house'], ['2026-05-21', '3D printing basics'],

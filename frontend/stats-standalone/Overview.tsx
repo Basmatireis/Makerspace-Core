@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, ContentSwitcher, Switch } from '@carbon/react';
+import { Button } from '@carbon/react';
 import { ArrowRight, Checkmark, Information, WarningAlt } from '@carbon/icons-react';
 import { bucketsOf, count, dimensionsOf, findings, measure, split, stepOf, within } from './compute';
 import { Bars, Columns, Legend } from './charts';
@@ -42,7 +42,7 @@ export function Overview({ go, figure }: TabProps) {
         data={{ head: [step[0].toUpperCase() + step.slice(1), what.label, ...(before ? [compareName(compare)] : [])], rows: buckets.map((item, index) => [item.title, values[index], ...(before ? [before[index]] : [])]) }} format={what.format}>
         <Columns label={`${what.label} per ${step}. Arrow keys read the values, Enter shows what is behind one.`} labels={buckets.map((item) => item.label)} titles={buckets.map((item) => item.title)} series={[{ name: what.label, values }]} format={what.format} compare={before ?? undefined} compareName={compareName(compare)} closed={buckets.map((item) => item.closed)} events={buckets.map((item) => item.events)} selected={at < 0 ? null : at} onSelect={(index) => { setPicked(index === null ? null : buckets[index].key); if (index !== null) setDetail(true); }} />
       </Picture>}
-      panel={<Panel title={!detail ? 'What stands out' : bucket ? bucket.title : periodName} top={<ContentSwitcher size="sm" selectedIndex={detail ? 1 : 0} onChange={({ name }) => setDetail(name === 'detail')}><Switch name="found" text="Stands out" /><Switch name="detail" text="Details" /></ContentSwitcher>}
+      panel={<Panel title={!detail ? undefined : bucket ? bucket.title : periodName} top={<div className="st-heads"><button type="button" aria-pressed={!detail} onClick={() => setDetail(false)}>Stands out</button><button type="button" aria-pressed={detail} onClick={() => setDetail(true)}>Details</button></div>}
         meta={!detail ? undefined : bucket ? <button type="button" className="st-link" onClick={() => setPicked(null)}>Back to the whole period</button> : `Select a ${step} in the chart to look at it alone.`}>
         {!detail ? <StandsOut go={go} /> : <>
           <div className="st-big"><strong>{what.format(what.value(part))}</strong><Change by={what} now={what.value(part)} then={partBefore && what.value(partBefore)} /></div>

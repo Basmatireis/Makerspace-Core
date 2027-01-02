@@ -2,7 +2,7 @@
 // A report is built from blocks, like the PDF templates: structure on the left, the pages in the middle, the chosen block on the right.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Checkbox, CheckboxGroup, ContentSwitcher, IconButton, InlineLoading, MenuButton, MenuItem, MenuItemDivider, Modal, Switch, Tag, TextArea, TextInput, Toggle } from '@carbon/react';
+import { Button, Checkbox, CheckboxGroup, IconButton, InlineLoading, MenuButton, MenuItem, MenuItemDivider, Modal, Tag, TextArea, TextInput, Toggle } from '@carbon/react';
 import { ArrowDown, ArrowUp, ChartBar, ChartColumn, Copy, Draggable, Heading, Image, ListNumbered, PageBreak, Redo, Subtract, TableSplit, TextAlignLeft, TrashCan, Undo, WarningAlt, ZoomIn, ZoomOut } from '@carbon/icons-react';
 import { useNotify } from '../src/app/toasts';
 import { dimension, dimensionsOf, MEASURES, measure } from './compute';
@@ -128,8 +128,8 @@ export function Report() {
           <div className="rp-side__head"><h2>{block ? BLOCKS.find((item) => item.id === block.type)!.label : 'Page'}</h2>{block && <div className="st-row"><IconButton kind="ghost" size="sm" label="Up" align="bottom" disabled={at === 0} onClick={() => move(block.id, at - 1)}><ArrowUp /></IconButton><IconButton kind="ghost" size="sm" label="Down" align="bottom" disabled={at === doc.blocks.length - 1} onClick={() => move(block.id, at + 1)}><ArrowDown /></IconButton><IconButton kind="ghost" size="sm" label="Duplicate" align="bottom" onClick={() => { const made = { ...block, id: newBlock(block.type).id }; edit({ blocks: insert(doc.blocks, at + 1, made) }); setChosen(made.id); }}><Copy /></IconButton><IconButton kind="ghost" size="sm" label="Remove" align="bottom-end" onClick={remove}><TrashCan /></IconButton></div>}</div>
           {!block ? <div className="rp-form">
             <Pick id="rp-format" label="Format" items={FORMATS.map((item) => ({ id: item.id, label: `${item.label} (${item.note})` }))} value={doc.format} onChange={(id) => { edit({ format: id }); setZoom(null); }} />
-            <div><p className="cds--label">Language</p><ContentSwitcher size="sm" selectedIndex={doc.lang === 'de' ? 0 : 1} onChange={({ name }) => name !== doc.lang && edit({ lang: name as Doc['lang'] })}><Switch name="de" text="German" /><Switch name="en" text="English" /></ContentSwitcher></div>
-            <div><p className="cds--label">Background</p><ContentSwitcher size="sm" selectedIndex={doc.dark ? 1 : 0} onChange={({ name }) => (name === 'dark') !== doc.dark && edit({ dark: name === 'dark' })}><Switch name="light" text="White" /><Switch name="dark" text="Dark" /></ContentSwitcher></div>
+            <Pick id="rp-lang" label="Language" items={[{ id: 'de', label: 'German' }, { id: 'en', label: 'English' }]} value={doc.lang} onChange={(id) => edit({ lang: id as Doc['lang'] })} />
+            <Pick id="rp-ground" label="Background" items={[{ id: 'light', label: 'White' }, { id: 'dark', label: 'Dark' }]} value={doc.dark ? 'dark' : 'light'} onChange={(id) => edit({ dark: id === 'dark' })} />
             <Toggle id="rp-footer" size="sm" labelText="Footer with page number" labelA="Off" labelB="On" toggled={doc.footer} onToggle={(footer) => edit({ footer })} />
             <p className="st-quiet">Period, comparison and filters come from the top of the page. Language changes the labels and numbers, not your own text.</p>
           </div> : <div className="rp-form" key={block.id}>

@@ -43,9 +43,9 @@ export function Controls() {
   return (
     <div className="st-controls">
       <div className="st-period">
-        <IconButton kind="ghost" size="md" align="bottom" label="Earlier" disabled={!can(-1)} onClick={() => move(-1)}><ChevronLeft /></IconButton>
+        <IconButton kind="ghost" size="sm" align="bottom" wrapperClasses="st-step" label="Earlier" disabled={!can(-1)} onClick={() => move(-1)}><ChevronLeft /></IconButton>
         <Popover open={open} align="bottom-end" isTabTip={false} caret={false} dropShadow onRequestClose={() => setOpen(false)}>
-          <button type="button" className="st-period__button" aria-expanded={open} onClick={() => setOpen(!open)}><Calendar size={16} aria-hidden="true" /><span><strong>{period === 'custom' ? 'Own dates' : periodName}</strong><small>{shortDate(range.from)} – {shortDate(range.to)}{then && `, vs. ${compareName(compare).toLowerCase()}`}</small></span><ChevronDown size={16} aria-hidden="true" /></button>
+          <button type="button" className="st-period__button" title={`${shortDate(range.from)} – ${shortDate(range.to)}${then ? `, compared with ${compareName(compare).toLowerCase()}` : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}><Calendar size={16} aria-hidden="true" /><span>{period === 'custom' ? `${shortDate(range.from)} – ${shortDate(range.to)}` : periodName}</span><ChevronDown size={16} aria-hidden="true" /></button>
           <PopoverContent>{open && <div className="st-period__panel" role="group" aria-label="Period">
             <div><h3>Period</h3><ul>{PERIODS.map((item) => row(item.id, item.label, period === item.id, () => { set({ period: item.id, range: item.range }); setOpen(false); }))}</ul></div>
             <div><h3>Compare with</h3><ul>{COMPARES.map((item) => row(item.id, item.label, compare === item.id, () => set({ compare: item.id })))}</ul>
@@ -54,7 +54,7 @@ export function Controls() {
                 <TextInput id="st-to" type="date" labelText="To" size="sm" min={range.from} max={addDays(TODAY, -1)} value={range.to} onChange={(event) => event.target.value >= range.from && event.target.value < TODAY && set({ period: 'custom', range: { ...range, to: event.target.value } })} /></div></div>
           </div>}</PopoverContent>
         </Popover>
-        <IconButton kind="ghost" size="md" align="bottom" label="Later" disabled={!can(1)} onClick={() => move(1)}><ChevronRight /></IconButton>
+        <IconButton kind="ghost" size="sm" align="bottom" wrapperClasses="st-step" label="Later" disabled={!can(1)} onClick={() => move(1)}><ChevronRight /></IconButton>
       </div>
       <BatchFilter id="statistics" label="Statistics" categories={(['process', 'machine', 'material', 'group'] as const).map((key) => ({ key, label: dimension(key).label, options: options[key] }))} applied={filter} onApply={(next) => set({ filter: next })} onReset={() => set({ filter: {} })} />
     </div>
@@ -69,7 +69,7 @@ export function FilterChips() {
   return <div className="st-chips"><span>Only</span>{chosen.map(({ key, id }) => <Tag key={key + id} type="high-contrast" size="md" filter title="Remove filter" onClose={() => set({ filter: { ...filter, [key]: filter[key].filter((item) => item !== id) } })}>{dimension(key).name(id)}</Tag>)}<button type="button" className="st-link" onClick={() => set({ filter: {} })}>Remove all</button></div>;
 }
 
-export const Panel = ({ title, meta, top, children }: { title: string; meta?: ReactNode; top?: ReactNode; children: ReactNode }) => <aside className="st-panel" aria-label={title}>{top}<header><h2>{title}</h2>{meta && <p>{meta}</p>}</header>{children}</aside>;
+export const Panel = ({ title, meta, top, children }: { title?: string; meta?: ReactNode; top?: ReactNode; children: ReactNode }) => <aside className="st-panel" aria-label={title ?? 'Details'}>{top}{title && <header><h2>{title}</h2>{meta && <p>{meta}</p>}</header>}{children}</aside>;
 export const Part = ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => <section className="st-part"><div><h3>{title}</h3>{action}</div>{children}</section>;
 
 /** The jobs behind a number. */

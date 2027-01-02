@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@carbon/react';
+import { Tab, TabList, TabPanel, TabPanels, Tabs, Tag } from '@carbon/react';
 import { useSearchParams } from 'react-router-dom';
 import { PageShell } from '../src/app/PageShell';
 import type { Go } from './Board';
@@ -20,7 +20,7 @@ export function StatisticsPage() {
   const go: Go = (next, figure, pick) => { setTarget({ figure, pick, at: target.at + 1 }); setParams(next === 'overview' ? {} : { tab: next }); window.scrollTo(0, 0); };
   return (
     <Tabs selectedIndex={Math.max(0, TABS.findIndex(([id]) => id === tab))} onChange={({ selectedIndex }) => go(TABS[selectedIndex][0])}>
-      <PageShell title="Statistics" width="wide" className="st-page" breadcrumbs={[{ label: 'Administration' }]} actions={<Controls />}
+      <PageShell title="Statistics" titleAdornment={<Tag size="sm" type="blue">Sample data</Tag>} width="wide" className="st-page" actions={<Controls />}
         tabs={<TabList aria-label="Statistics">{TABS.map(([id, label]) => <Tab key={id}>{label}</Tab>)}</TabList>}>
         <FilterChips />
         <TabPanels>{TABS.map(([id]) => { const Content = PAGES[id]; return <TabPanel key={id} className="st-tab">{id === tab && <Content key={target.at} figure={target.figure} pick={target.pick} go={go} />}</TabPanel>; })}</TabPanels>

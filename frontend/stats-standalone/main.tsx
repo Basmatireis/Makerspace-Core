@@ -1,41 +1,18 @@
 /* eslint-disable react-refresh/only-export-components -- PROTOTYPE: a standalone entry point, never hot-reloaded as a module */
 // PROTOTYPE: standalone build of the prototype of the Statistics page, without the API or sign-in. The shell copies the look of
 // AppShell (header, side navigation, background art); entries outside the prototype only show a notice.
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import {
-  Header,
-  HeaderGlobalAction,
-  HeaderGlobalBar,
-  HeaderMenuButton,
-  HeaderName,
-  SideNav,
-  SideNavDivider,
-  SideNavItems,
-  SideNavLink,
-  SideNavMenu,
-  SideNavMenuItem,
-  Theme,
-} from '@carbon/react';
-import {
-  Calendar,
-  ChartBar,
-  Dashboard,
-  Earth,
-  DocumentSecurity,
-  Help,
-  Information,
-  Notification,
-  Receipt,
-  Screen,
-  Settings,
-  Tools,
-  UserAvatar,
-  UserMultiple,
-} from '@carbon/icons-react';
+import { FeatureFlags, Header, HeaderGlobalAction, HeaderGlobalBar, HeaderMenuButton, HeaderName, SideNav, SideNavDivider, SideNavItems, SideNavLink, Theme } from '@carbon/react';
+import { Asleep, ChevronDown, Help, Information, Light, Notification } from '@carbon/icons-react';
 import { createMemoryRouter, Link, Outlet, RouterProvider, useLocation } from 'react-router-dom';
 import '../src/styles/index.scss';
+import '../src/app/components/listTables.scss';
+import { PermissionId, type CurrentUser, type PublicLegalLinks } from '../src/api/generated/models';
+import { AppNavigation } from '../src/app/AppNavigation';
+import { PageHeaderSlot } from '../src/app/pageHeaderSlot';
 import { ToastProvider, useNotify } from '../src/app/toasts';
+import { PersonAvatar } from '../src/features/users/PersonAvatar';
 import './stats.scss';
 import { StatisticsPage } from './Page';
 import { Concept } from './Concept';
@@ -59,79 +36,56 @@ new MutationObserver(applyTheme).observe(document.documentElement, { attributes:
 const NARROW = '(max-width: 65.98rem)';
 const narrowNow = () => window.matchMedia(NARROW).matches;
 
-/** A navigation entry that is not part of the prototype: it only says so. */
-function Elsewhere({ label, icon }: { label: string; icon?: typeof Calendar }) {
-  const notify = useNotify();
-  const say = () => notify({ kind: 'info', title: `${label} bleibt, wie es ist` });
-  return icon ? (
-    <SideNavLink href="#" renderIcon={icon} onClick={(event: React.MouseEvent) => (event.preventDefault(), say())}>
-      {label}
-    </SideNavLink>
-  ) : (
-    <SideNavMenuItem href="#" onClick={(event: React.MouseEvent) => (event.preventDefault(), say())}>
-      {label}
-    </SideNavMenuItem>
-  );
-}
-
-function Group({ title, icon, items }: { title: string; icon: typeof Calendar; items: string[] }) {
-  return (
-    <SideNavMenu title={title} renderIcon={icon}>
-      {items.map((item) => (
-        <Elsewhere key={item} label={item} />
-      ))}
-    </SideNavMenu>
-  );
-}
-
+// The navigation is Core's own. It gets somebody who may see everything; only Statistics leads somewhere here.
+const somebody = { permissions: Object.values(PermissionId), person: { id: 'sample', firstName: 'Sam', lastName: 'Sample' } } as unknown as CurrentUser;
+const legal = { imprint: { mode: 'internal', href: '/legal/imprint' }, privacy: { mode: 'internal', href: '/legal/privacy' } } as unknown as PublicLegalLinks;
 function Navigation({ pathname, onNavigate }: { pathname: string; onNavigate: () => void }) {
-  const single = (label: string, to: string, icon: typeof Calendar) => (
-    <SideNavLink as={Link} to={to} renderIcon={icon} isActive={pathname === to} aria-current={pathname === to ? 'page' : undefined} onClick={onNavigate}>
-      {label}
-    </SideNavLink>
-  );
+  const notify = useNotify();
+  const elsewhere = (event: MouseEvent) => {
+    const link = (event.target as Element).closest('a');
+    if (!link || ['/statistics', '/entwurf'].includes(link.getAttribute('href') ?? '')) return;
+    event.preventDefault(); event.stopPropagation(); notify({ kind: 'info', title: `${link.textContent} ist nicht Teil des Entwurfs` });
+  };
   return (
-    <SideNavItems className="app-side-nav__primary">
-      {single('Was sich ändert', '/entwurf', Information)}
-      <SideNavDivider />
-      <Elsewhere label="Dashboard" icon={Dashboard} />
-      <Group title="Workshop" icon={Tools} items={['Jobs', 'Machines', 'Inventory']} />
-      <Group title="Sales & payments" icon={Receipt} items={['Orders', 'Payments', 'Pricing']} />
-      <Group title="Operations" icon={Calendar} items={['Open Days', 'Events', 'Attendance']} />
-      <Group title="Working groups" icon={UserMultiple} items={['Overview', 'Tickets & to-dos', 'Purchases', 'Projects']} />
-      <Group title="Signage" icon={Screen} items={['Displays', 'Announcements', 'Screens', 'Media']} />
-      <Elsewhere label="Website" icon={Earth} />
-      <Group title="Directory" icon={UserMultiple} items={['People', 'Organizations', 'Staffing']} />
-      <SideNavDivider />
-      <li className="app-side-nav__heading">Administration</li>
-      {single('Statistics', '/statistics', ChartBar)}
-      <Elsewhere label="Settings" icon={Settings} />
-      <Elsewhere label="Audit Log" icon={DocumentSecurity} />
-    </SideNavItems>
+    <div className="st-nav" role="presentation" onClickCapture={elsewhere}>
+      <SideNavItems>
+        <SideNavLink as={Link} to="/entwurf" renderIcon={Information} isActive={pathname === '/entwurf'} aria-current={pathname === '/entwurf' ? 'page' : undefined} onClick={onNavigate}>Was sich ändert</SideNavLink>
+        <SideNavDivider />
+      </SideNavItems>
+      <AppNavigation currentUser={somebody} legal={legal} onNavigate={onNavigate} />
+    </div>
   );
 }
 
+/** Looks like the account menu of the app; here it only changes the colours. */
+function Account() {
+  const [open, setOpen] = useState(false); const box = useRef<HTMLDivElement>(null);
+  const isDark = document.documentElement.classList.contains('cds--g100');
+  useEffect(() => { const outside = (event: Event) => { if (!box.current?.contains(event.target as Node)) setOpen(false); }; document.addEventListener('pointerdown', outside); return () => document.removeEventListener('pointerdown', outside); }, []);
+  return (
+    <div className="account-menu" ref={box}>
+      <button type="button" className="account-menu__button" aria-label="Profile menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="account-menu__picture"><PersonAvatar personId="sample" name="Sam Sample" size="sm" decorative /></span><span className="account-menu__name">Sam Sample</span><ChevronDown aria-hidden="true" className="account-menu__chevron" />
+      </button>
+      {open && <div className="account-menu__panel"><button type="button" className="account-menu__item" onClick={() => { document.documentElement.dataset.theme = isDark ? 'light' : 'dark'; setOpen(false); }}>{isDark ? <Light size={20} /> : <Asleep size={20} />}{isDark ? 'Light mode' : 'Dark mode'}</button></div>}
+    </div>
+  );
+}
 function HeaderActions() {
   const notify = useNotify();
-  const say = (what: string) => () => notify({ kind: 'info', title: `${what} bleibt, wie es ist` });
+  const say = (what: string) => () => notify({ kind: 'info', title: `${what} ist nicht Teil des Entwurfs` });
   return (
     <HeaderGlobalBar>
-      <span className="st-sample">Entwurf mit Beispieldaten</span>
-      <HeaderGlobalAction aria-label="Help" tooltipAlignment="end" onClick={say('Help')}>
-        <Help size={20} />
-      </HeaderGlobalAction>
-      <HeaderGlobalAction aria-label="Notifications" tooltipAlignment="end" onClick={say('Notifications')}>
-        <Notification size={20} />
-      </HeaderGlobalAction>
-      <HeaderGlobalAction aria-label="Profile menu" tooltipAlignment="end" onClick={say('The profile menu')}>
-        <UserAvatar size={20} />
-      </HeaderGlobalAction>
+      <HeaderGlobalAction aria-label="Help" tooltipAlignment="end" onClick={say('Help')}><Help size={20} /></HeaderGlobalAction>
+      <HeaderGlobalAction aria-label="Notifications" tooltipAlignment="end" onClick={say('Notifications')}><Notification size={20} /></HeaderGlobalAction>
+      <Account />
     </HeaderGlobalBar>
   );
 }
 
 function Shell() {
   const { pathname } = useLocation();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const [narrow, setNarrow] = useState(narrowNow);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -170,6 +124,7 @@ function Shell() {
                   <strong>Makerspace</strong>
                 </span>
               </HeaderName>
+              <div ref={setSlot} className="app-header__page" />
               <HeaderActions />
               <SideNav
                 aria-label="Primary navigation"
@@ -187,7 +142,9 @@ function Shell() {
             tabIndex={-1}
             className={`app-main${pushed ? ' app-main--nav-expanded' : ''}`}
           >
-            <Outlet />
+            <PageHeaderSlot value={slot}>
+              <Outlet />
+            </PageHeaderSlot>
           </main>
         </div>
       </ToastProvider>
@@ -204,6 +161,8 @@ const router = createMemoryRouter(
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <FeatureFlags enableV12DynamicFloatingStyles>
+      <RouterProvider router={router} />
+    </FeatureFlags>
   </StrictMode>,
 );
