@@ -50,7 +50,15 @@ type Machine struct {
 type Place struct {
 	ID   uuid.UUID
 	Name string
+	// Icon nil means that the app picks one by the name.
+	Icon *string
 	ItemState
+}
+
+// PlaceInput is what staff say about a place. Icon nil lets the app pick one by the name.
+type PlaceInput struct {
+	Name string
+	Icon *string
 }
 
 // Group is a working group with everything the caller may see. ChatURL is only filled for members of the group and

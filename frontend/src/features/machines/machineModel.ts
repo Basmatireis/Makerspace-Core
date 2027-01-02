@@ -1,4 +1,5 @@
 import type {
+  ItemIcon,
   Machine,
   MachineActivity,
   MachineCondition,
@@ -18,42 +19,153 @@ import { backAround } from '../workinggroups/statusModel';
 import { plural } from '../workinggroups/taskModel';
 import { taskErrorText } from '../workinggroups/useWgMutation';
 
-/** The kinds of machine there is a drawing for. */
-export type Art =
-  | 'laser'
-  | 'bambu'
-  | 'embroidery'
-  | 'prusa'
-  | 'vinyl'
-  | 'scanner'
-  | 'drill'
-  | 'heat'
-  | 'screen'
-  | 'uv'
-  | 'metal'
-  | 'bench';
-
-const ART_WORDS: [Art, RegExp][] = [
+const ART_WORDS: [ItemIcon, RegExp][] = [
   ['laser', /laser/],
   ['embroidery', /embroid|stick|sewing|näh/],
   ['scanner', /scan/],
-  ['prusa', /prusa/],
-  ['bambu', /bambu|3d|fdm|filament/],
-  ['vinyl', /vinyl|plott|cutter/],
-  ['screen', /screen|sieb/],
-  ['uv', /\buv\b/],
-  ['heat', /heat|press|transfer|dtf/],
+  ['printer_open', /prusa/],
+  ['printer_closed', /bambu|3d|fdm|filament/],
+  ['vinyl_cutter', /vinyl|plott|cutter/],
+  ['screen_printing', /screen|sieb/],
+  ['uv_printer', /\buv\b/],
+  ['heat_press', /heat|press|transfer|dtf/],
   ['drill', /drill|bohr/],
-  ['metal', /metal|mill|lathe|cnc|fräs|dreh|weld|schwei/],
+  ['lathe', /metal|mill|lathe|cnc|fräs|dreh|weld|schwei/],
 ];
 
-/** The drawing of a machine, found by the words in its name and process; a workbench when none fits. */
-export function artOf(name: string, process?: Machine['process']): Art {
+export const ART_LABELS: Record<ItemIcon, string> = {
+  shelf: 'Shelf',
+  cupboard: 'Cupboard',
+  computer: 'Computer',
+  sewing: 'Sewing',
+  photo: 'Photos',
+  table: 'Meeting table',
+  sofa: 'Sofa',
+  coffee: 'Coffee',
+  sink: 'Sink',
+  room: 'Room',
+  drawers: 'Drawers',
+  toolbox: 'Toolbox',
+  saw: 'Saw',
+  vacuum: 'Vacuum cleaner',
+  oven: 'Oven',
+  machine: 'Other machine',
+  resin_printer: 'Resin printer',
+  paper_printer: 'Paper printer',
+  measuring: 'Measuring device',
+  workbench: 'Workbench',
+  desk_pcs: 'Desk with PCs',
+  printer_rack: '3D printing rack',
+  materials: 'Materials',
+  box: 'Box',
+  soldering: 'Soldering station',
+  woodworking: 'Woodworking',
+  painting: 'Painting',
+  bicycle: 'Bicycles',
+  waste: 'Waste',
+  printer_closed: '3D printer, closed',
+  printer_open: '3D printer, open',
+  laser: 'Laser cutter',
+  vinyl_cutter: 'Vinyl cutter',
+  embroidery: 'Embroidery machine',
+  scanner: '3D scanner',
+  drill: 'Drill press',
+  heat_press: 'Heat press',
+  screen_printing: 'Screen printing',
+  uv_printer: 'UV printer',
+  lathe: 'Lathe',
+};
+export const ART_GROUPS: { title: string; arts: ItemIcon[] }[] = [
+  {
+    title: 'Machines',
+    arts: [
+      'printer_closed',
+      'printer_open',
+      'resin_printer',
+      'laser',
+      'vinyl_cutter',
+      'uv_printer',
+      'paper_printer',
+      'embroidery',
+      'sewing',
+      'scanner',
+      'heat_press',
+      'screen_printing',
+      'drill',
+      'saw',
+      'lathe',
+      'measuring',
+      'oven',
+      'vacuum',
+      'machine',
+    ],
+  },
+  {
+    title: 'Furniture and storage',
+    arts: [
+      'workbench',
+      'desk_pcs',
+      'computer',
+      'table',
+      'cupboard',
+      'shelf',
+      'printer_rack',
+      'drawers',
+      'materials',
+      'box',
+      'toolbox',
+      'sofa',
+    ],
+  },
+  {
+    title: 'Areas',
+    arts: ['room', 'soldering', 'woodworking', 'painting', 'bicycle', 'photo', 'coffee', 'sink', 'waste'],
+  },
+];
+
+const PLACE_WORDS: [ItemIcon, RegExp][] = [
+  ['printer_rack', /print.*rack|rack.*print|drucker.*regal/],
+  ['workbench', /bench|werkbank/],
+  ['soldering', /solder|löt|electronic|elektronik/],
+  ['desk_pcs', /\bpcs\b|computers|desks?\b/],
+  ['computer', /\bpc\b|computer|laptop/],
+  ['cupboard', /cupboard|cabinet|locker|schrank|closet/],
+  ['drawers', /drawer|schublade/],
+  ['toolbox', /tool|werkzeug/],
+  ['bicycle', /bike|bicycle|fahrrad/],
+  ['shelf', /shelf|shelves|rack|regal|storage|lager/],
+  ['materials', /material|sheets|stock/],
+  ['painting', /paint|spray|\black/],
+  ['woodworking', /wood|holz/],
+  ['sewing', /sewing|textile|näh/],
+  ['photo', /photo|foto/],
+  ['coffee', /coffee|kitchen|kaffee|küche/],
+  ['sink', /sink|wash|wasch/],
+  ['waste', /waste|trash|recycl|müll/],
+  ['sofa', /sofa|lounge|couch/],
+  ['table', /table|meeting|tisch/],
+  ['box', /\bbox|crate|kiste/],
+];
+const MORE_MACHINES: [ItemIcon, RegExp][] = [
+  ['soldering', /solder|hot air|löt/],
+  ['resin_printer', /resin|\bsla\b/],
+  ['saw', /\bsaw|säge/],
+  ['vacuum', /vacuum|\bdust|saug/],
+  ['measuring', /oscillo|multimeter|measur/],
+  ['oven', /oven|kiln|dryer|ofen/],
+  ['sewing', /sewing|overlock|näh/],
+];
+/** The drawing of a place, found by the words in its name; a door when none fits. */
+export const placeArtOf = (name: string): ItemIcon =>
+  PLACE_WORDS.find(([, words]) => words.test(name.toLowerCase()))?.[0] ?? 'room';
+
+/** The drawing of a machine, found by the words in its name and process; a plain machine when none fits. */
+export function artOf(name: string, process?: Machine['process']): ItemIcon {
   for (const text of [name, process?.name ?? '']) {
-    const found = ART_WORDS.find(([, words]) => words.test(text.toLowerCase()));
+    const found = [...MORE_MACHINES, ...ART_WORDS].find(([, words]) => words.test(text.toLowerCase()));
     if (found) return found[0];
   }
-  return process?.integration === 'fdm_printer' ? 'bambu' : 'bench';
+  return process?.integration === 'fdm_printer' ? 'printer_closed' : 'machine';
 }
 
 /** What a machine or place is to somebody who wants to use it. */
@@ -76,7 +188,7 @@ export interface MachineItem {
   name: string;
   /** The process of a machine, "Place" for a place. */
   what: string;
-  art: Art;
+  art: ItemIcon;
   group?: { id: string; name: string };
   condition: MachineCondition;
   state: MachineState;
@@ -89,6 +201,8 @@ export interface MachineItem {
   lastJobAt?: string;
   /** Absent for a place. */
   machine?: Machine;
+  /** What is set on a place, and absent for a machine; without an icon the drawing follows the name. */
+  place?: { icon: ItemIcon | null };
 }
 
 // A connector that has been silent for longer than this does not know whether a print still runs; the API uses the
@@ -135,7 +249,7 @@ export function machineItem(
     id: machine.id,
     name: machine.name,
     what: machine.process.name,
-    art: artOf(machine.name, machine.process),
+    art: machine.icon ?? artOf(machine.name, machine.process),
     group: machine.workingGroup ?? undefined,
     condition: machine.condition,
     state: stateOf(machine, activity, now),
@@ -159,12 +273,14 @@ function progressOf(current: NonNullable<MachineCurrentItem>, work: WorkItem | u
 }
 
 export function placeItem(status: WorkingGroupStatusItem): MachineItem {
+  const isPlace = status.kind === 'place';
   return {
     kind: 'place',
     id: status.id,
     name: status.name,
     what: 'Place',
-    art: 'bench',
+    art: status.icon ?? (isPlace ? placeArtOf(status.name) : artOf(status.name)),
+    place: isPlace ? { icon: status.icon ?? null } : undefined,
     group: status.group,
     condition: { status: status.status, note: status.note, until: status.until },
     state: status.status === 'ok' ? 'free' : status.status,
@@ -275,6 +391,7 @@ export function entryText(entry: MachineHistoryEntry): string {
 }
 const ERROR_TEXT: Record<string, string> = {
   machine_maintenance_running: 'Another maintenance is being done on this machine. Finish or stop it first.',
+  working_group_place_exists: 'The group already has a place with this name.',
   machine_retired: 'This machine is retired.',
   assignee_not_in_group: 'This person is not in the working group of the machine.',
 };

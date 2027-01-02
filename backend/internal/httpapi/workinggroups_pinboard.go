@@ -113,7 +113,7 @@ func (s *Server) ListWorkingGroupStatus(
 	for _, item := range items {
 		state := workingGroupStateDTO(item.State)
 		dto := openapi.WorkingGroupStatusItem{
-			Kind: openapi.WorkingGroupStatusItemKind(item.Kind), Id: item.ID, Name: item.Name,
+			Kind: openapi.WorkingGroupStatusItemKind(item.Kind), Id: item.ID, Name: item.Name, Icon: (*openapi.ItemIcon)(item.Icon),
 			Status: state.status, Note: state.note, Until: state.until, ChangedAt: state.changedAt, ChangedBy: state.changedBy,
 			DaysNotOkLast90: item.DaysNotOkLast90, CanChange: item.CanChange,
 		}

@@ -261,6 +261,8 @@ type Querier interface {
 	MarkWorkingGroupLead(ctx context.Context, arg MarkWorkingGroupLeadParams) error
 	MarkWorkingGroupPurchaseOrderArrived(ctx context.Context, id uuid.UUID) error
 	MarkWorkingGroupPurchasesOrdered(ctx context.Context, arg MarkWorkingGroupPurchasesOrderedParams) (int64, error)
+	// The history goes with the place, or deleting its former group would delete it.
+	MovePlaceStatusHistory(ctx context.Context, arg MovePlaceStatusHistoryParams) error
 	MoveWorkingGroupTicketsToColumn(ctx context.Context, arg MoveWorkingGroupTicketsToColumnParams) error
 	MoveWorkingGroupTodosToColumn(ctx context.Context, arg MoveWorkingGroupTodosToColumnParams) error
 	// The request or advance of a project that is on its way.
@@ -336,6 +338,7 @@ type Querier interface {
 	// A changed form needs new signatures.
 	UpdateWorkingGroupForm(ctx context.Context, arg UpdateWorkingGroupFormParams) error
 	UpdateWorkingGroupFormInvoice(ctx context.Context, arg UpdateWorkingGroupFormInvoiceParams) (int64, error)
+	UpdateWorkingGroupPlace(ctx context.Context, arg UpdateWorkingGroupPlaceParams) (int64, error)
 	UpdateWorkingGroupProject(ctx context.Context, arg UpdateWorkingGroupProjectParams) error
 	UpdateWorkingGroupProjectItem(ctx context.Context, arg UpdateWorkingGroupProjectItemParams) error
 	UpdateWorkingGroupProjectRequest(ctx context.Context, arg UpdateWorkingGroupProjectRequestParams) (int64, error)

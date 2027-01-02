@@ -87,6 +87,7 @@ func mlMachineDTO(item machinelogbook.Machine) openapi.Machine {
 		InventoryNumber:            item.InventoryNumber,
 		BoughtOn:                   dateDTO(item.BoughtOn),
 		WarrantyUntil:              dateDTO(item.WarrantyUntil),
+		Icon:                       (*openapi.ItemIcon)(item.Icon),
 	}
 	if item.WorkingGroupID != nil {
 		result.WorkingGroup = &struct {

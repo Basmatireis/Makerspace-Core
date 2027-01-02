@@ -46,6 +46,7 @@ type StatusItem struct {
 	Kind            string
 	ID              uuid.UUID
 	Name            string
+	Icon            *string    // nil means that the app picks one by the name
 	GroupID         *uuid.UUID // nil for a machine without a working group
 	GroupName       string
 	State           ItemState

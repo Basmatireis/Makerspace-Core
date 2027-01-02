@@ -76,17 +76,24 @@ func (q *Queries) AddWorkingGroupMember(ctx context.Context, arg AddWorkingGroup
 }
 
 const addWorkingGroupPlace = `-- name: AddWorkingGroupPlace :exec
-INSERT INTO working_group_places (id, group_id, name) VALUES ($1, $2, $3)
+INSERT INTO working_group_places (id, group_id, name, icon)
+VALUES ($1, $2, $3, $4)
 `
 
 type AddWorkingGroupPlaceParams struct {
 	ID      uuid.UUID
 	GroupID uuid.UUID
 	Name    string
+	Icon    *string
 }
 
 func (q *Queries) AddWorkingGroupPlace(ctx context.Context, arg AddWorkingGroupPlaceParams) error {
-	_, err := q.db.Exec(ctx, addWorkingGroupPlace, arg.ID, arg.GroupID, arg.Name)
+	_, err := q.db.Exec(ctx, addWorkingGroupPlace,
+		arg.ID,
+		arg.GroupID,
+		arg.Name,
+		arg.Icon,
+	)
 	return err
 }
 
@@ -3545,7 +3552,7 @@ func (q *Queries) ListWorkingGroupIncomeFigures(ctx context.Context) ([]ListWork
 }
 
 const listWorkingGroupItemStatuses = `-- name: ListWorkingGroupItemStatuses :many
-SELECT 'machine'::text AS kind, mc.id AS item_id, mc.name AS item_name, g.id AS group_id,
+SELECT 'machine'::text AS kind, mc.id AS item_id, mc.name AS item_name, mc.icon AS item_icon, g.id AS group_id,
        COALESCE(g.name, '')::text AS group_name,
        mc.condition AS status, mc.condition_note AS status_note, mc.condition_until AS status_until,
        mc.condition_changed_at AS status_changed_at, mc.condition_changed_by AS changed_by_person_id,
@@ -3557,7 +3564,7 @@ LEFT JOIN working_groups g ON g.id = wm.group_id
 LEFT JOIN people cp ON cp.id = mc.condition_changed_by
 WHERE mc.status <> 'retired'
 UNION ALL
-SELECT 'place'::text, pl.id, pl.name, g.id, g.name,
+SELECT 'place'::text, pl.id, pl.name, pl.icon, g.id, g.name,
        pl.status, pl.status_note, pl.status_until, pl.status_changed_at,
        pl.status_changed_by,
        COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text,
@@ -3571,6 +3578,7 @@ type ListWorkingGroupItemStatusesRow struct {
 	Kind                 string
 	ItemID               uuid.UUID
 	ItemName             string
+	ItemIcon             *string
 	GroupID              *uuid.UUID
 	GroupName            string
 	Status               string
@@ -3597,6 +3605,7 @@ func (q *Queries) ListWorkingGroupItemStatuses(ctx context.Context, callerPerson
 			&i.Kind,
 			&i.ItemID,
 			&i.ItemName,
+			&i.ItemIcon,
 			&i.GroupID,
 			&i.GroupName,
 			&i.Status,
@@ -3974,7 +3983,7 @@ func (q *Queries) ListWorkingGroupOrderPurchaseIDs(ctx context.Context, orderIds
 }
 
 const listWorkingGroupPlaces = `-- name: ListWorkingGroupPlaces :many
-SELECT pl.id, pl.name, pl.status, pl.status_note, pl.status_until, pl.status_changed_at,
+SELECT pl.id, pl.name, pl.icon, pl.status, pl.status_note, pl.status_until, pl.status_changed_at,
        pl.status_changed_by AS changed_by_person_id,
        COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text AS changed_by_display_name
 FROM working_group_places pl
@@ -3986,6 +3995,7 @@ ORDER BY lower(pl.name), pl.id
 type ListWorkingGroupPlacesRow struct {
 	ID                   uuid.UUID
 	Name                 string
+	Icon                 *string
 	Status               string
 	StatusNote           *string
 	StatusUntil          pgtype.Date
@@ -4006,6 +4016,7 @@ func (q *Queries) ListWorkingGroupPlaces(ctx context.Context, groupID uuid.UUID)
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.Icon,
 			&i.Status,
 			&i.StatusNote,
 			&i.StatusUntil,
@@ -5843,6 +5854,21 @@ func (q *Queries) MarkWorkingGroupPurchasesOrdered(ctx context.Context, arg Mark
 	return result.RowsAffected(), nil
 }
 
+const movePlaceStatusHistory = `-- name: MovePlaceStatusHistory :exec
+UPDATE working_group_status_changes SET group_id = $1 WHERE place_id = $2
+`
+
+type MovePlaceStatusHistoryParams struct {
+	GroupID *uuid.UUID
+	PlaceID *uuid.UUID
+}
+
+// The history goes with the place, or deleting its former group would delete it.
+func (q *Queries) MovePlaceStatusHistory(ctx context.Context, arg MovePlaceStatusHistoryParams) error {
+	_, err := q.db.Exec(ctx, movePlaceStatusHistory, arg.GroupID, arg.PlaceID)
+	return err
+}
+
 const moveWorkingGroupTicketsToColumn = `-- name: MoveWorkingGroupTicketsToColumn :exec
 UPDATE working_group_tickets SET column_id = $1, version = version + 1, updated_at = now()
 WHERE group_id = $2 AND column_id = $3
@@ -6976,6 +7002,34 @@ func (q *Queries) UpdateWorkingGroupFormInvoice(ctx context.Context, arg UpdateW
 		arg.Original,
 		arg.ID,
 		arg.FormID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateWorkingGroupPlace = `-- name: UpdateWorkingGroupPlace :execrows
+UPDATE working_group_places
+SET group_id = $1, name = $2, icon = $3
+WHERE id = $4 AND group_id = $5
+`
+
+type UpdateWorkingGroupPlaceParams struct {
+	NewGroupID uuid.UUID
+	Name       string
+	Icon       *string
+	ID         uuid.UUID
+	GroupID    uuid.UUID
+}
+
+func (q *Queries) UpdateWorkingGroupPlace(ctx context.Context, arg UpdateWorkingGroupPlaceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateWorkingGroupPlace,
+		arg.NewGroupID,
+		arg.Name,
+		arg.Icon,
+		arg.ID,
+		arg.GroupID,
 	)
 	if err != nil {
 		return 0, err

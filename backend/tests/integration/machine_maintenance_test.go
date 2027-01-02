@@ -432,7 +432,7 @@ func TestTicketsSetTheStatusAndFollowTheMachine(t *testing.T) {
 		requireAppError(t, err, http.StatusUnprocessableEntity, "")
 	}
 	// A place works the same way.
-	withPlace, err := f.service.AddPlace(ctx, f.manager, f.group.ID, "Bench", nil)
+	withPlace, err := f.service.AddPlace(ctx, f.manager, f.group.ID, workinggroups.PlaceInput{Name: "Bench"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

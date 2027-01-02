@@ -11,11 +11,16 @@ import {
   TableToolbarSearch,
   TextInput,
 } from '@carbon/react';
-import { Add, ArrowRight, Tools, TrashCan, WarningAlt } from '@carbon/icons-react';
+import { Add, ArrowRight, Edit, Tools, TrashCan, WarningAlt } from '@carbon/icons-react';
 import { useQuery } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { addWorkingGroupPlace, removeWorkingGroupPlace } from '../../api/generated/working-groups/working-groups';
+import type { ItemIcon } from '../../api/generated/models';
+import {
+  addWorkingGroupPlace,
+  removeWorkingGroupPlace,
+  updateWorkingGroupPlace,
+} from '../../api/generated/working-groups/working-groups';
 import { FilterTags } from '../../app/components/FilterTags';
 import { BatchFilter, type FilterCategory, type FilterValues } from '../../app/BatchFilter';
 import { DetailPanel, DetailPanelSection } from '../../app/components/DetailPanel';
@@ -30,11 +35,13 @@ import { machineLogbookPaths } from '../machinelogbook/shared/paths';
 import { QueryBoundary } from '../machinelogbook/shared/QueryBoundary';
 import { workingGroupsOptions } from '../workinggroups/queries';
 import { FilamentSummary } from './Filament';
+import { IconField } from './IconField';
 import { MachineArt } from './MachineArt';
 import { MachineDialog, MachineStatusDialog, ReportProblemDialog } from './MachineDialogs';
 import {
   machineErrorText,
   openTicketsOf,
+  placeArtOf,
   printerNotices,
   reasonOf,
   STATE_TEXT,
@@ -85,7 +92,7 @@ function RemovePlaceButton({ item }: { item: MachineItem }) {
 export function MachinePanel({ item, now }: { item: MachineItem; now: number }) {
   const navigate = useNavigate();
   const { report, manageGroups } = useMachineRights();
-  const [dialog, setDialog] = useState<'status' | 'report' | null>(null);
+  const [dialog, setDialog] = useState<'status' | 'report' | 'edit' | null>(null);
   const isPrinter = item.machine?.process.integration === 'fdm_printer';
   const profile = useQuery({ ...slotsOptions(item.id), enabled: isPrinter });
   const isMachine = item.kind === 'machine';
@@ -95,7 +102,7 @@ export function MachinePanel({ item, now }: { item: MachineItem; now: number }) 
         {[item.what, item.group?.name].filter(Boolean).join(', ')}
       </PanelTitle>
       <MachineNow item={item} now={now} />
-      {(isMachine || item.canChange) && (
+      {(isMachine || item.canChange || (item.place && manageGroups)) && (
         <div className="mc-buttons mc-buttons--two">
           {isMachine && (
             <Button
@@ -109,6 +116,11 @@ export function MachinePanel({ item, now }: { item: MachineItem; now: number }) 
           {item.canChange && (
             <Button size="md" kind="tertiary" onClick={() => setDialog('status')}>
               Change status
+            </Button>
+          )}
+          {item.place && manageGroups && (
+            <Button size="md" kind="tertiary" renderIcon={Edit} onClick={() => setDialog('edit')}>
+              Edit
             </Button>
           )}
         </div>
@@ -132,38 +144,49 @@ export function MachinePanel({ item, now }: { item: MachineItem; now: number }) 
           <FilamentSummary item={item} profile={profile.data} />
         </DetailPanelSection>
       )}
-      {!isMachine && manageGroups && (
+      {item.place && manageGroups && (
         <div>
           <RemovePlaceButton item={item} />
         </div>
       )}
       {dialog === 'status' && <MachineStatusDialog item={item} onClose={() => setDialog(null)} />}
+      {dialog === 'edit' && <PlaceDialog item={item} onClose={() => setDialog(null)} />}
       {dialog === 'report' && <ReportProblemDialog item={item} onClose={() => setDialog(null)} />}
     </DetailPanel>
   );
 }
 
-function AddPlaceDialog({ onClose }: { onClose: () => void }) {
+type PlaceValues = { name: string; groupId: string; icon: ItemIcon | null };
+
+/** Adds a place, or changes one. */
+function PlaceDialog({ item, onClose }: { item?: MachineItem; onClose: () => void }) {
   const notify = useNotify();
   const groups = useQuery(workingGroupsOptions).data?.items ?? [];
-  const { control, handleSubmit, register, formState } = useForm({ defaultValues: { name: '', groupId: '' } });
-  const add = useMachineMutation((values: { name: string; groupId: string }) =>
-    addWorkingGroupPlace(values.groupId, { name: values.name.trim() }),
-  );
+  const { control, handleSubmit, watch, setValue } = useForm<PlaceValues>({
+    defaultValues: { name: item?.name ?? '', groupId: item?.group?.id ?? '', icon: item?.place?.icon ?? null },
+  });
+  const values = watch();
+  const save = useMachineMutation(({ groupId, name, icon }: PlaceValues) => {
+    const body = { name: name.trim(), ...(icon && { icon }) };
+    return item
+      ? updateWorkingGroupPlace(item.group!.id, item.id, { ...body, groupId })
+      : addWorkingGroupPlace(groupId, body);
+  });
   const submit = handleSubmit((values) =>
-    add.mutate(values, {
+    save.mutate(values, {
       onSuccess: () => {
-        notify({ kind: 'success', title: 'Place added', subtitle: values.name.trim() });
+        notify({ kind: 'success', title: item ? 'Place saved' : 'Place added', subtitle: values.name.trim() });
         onClose();
       },
     }),
   );
   return (
     <MachineDialog
-      heading="Add a place"
-      primary="Add"
-      pending={add.isPending}
-      error={add.error}
+      heading={item ? 'Edit place' : 'Add a place'}
+      primary={item ? 'Save' : 'Add'}
+      size="md"
+      pending={save.isPending}
+      error={save.error}
       onClose={onClose}
       onSubmit={() => void submit()}
     >
@@ -186,18 +209,36 @@ function AddPlaceDialog({ onClose }: { onClose: () => void }) {
           />
         )}
       />
-      <Select
-        id="mc-place-group"
-        labelText="Looked after by"
-        invalid={Boolean(formState.errors.groupId)}
-        invalidText={formState.errors.groupId?.message}
-        {...register('groupId', { required: 'Choose a working group.' })}
-      >
-        <SelectItem value="" text="Choose" />
-        {groups.map((group) => (
-          <SelectItem key={group.id} value={group.id} text={group.name} />
-        ))}
-      </Select>
+      <Controller
+        control={control}
+        name="groupId"
+        rules={{ required: 'Choose a working group.' }}
+        render={({ field, fieldState }) => (
+          <Select
+            id="mc-place-group"
+            labelText="Looked after by"
+            invalid={Boolean(fieldState.error)}
+            invalidText={fieldState.error?.message}
+            helperText={
+              item && values.groupId && values.groupId !== item.group?.id
+                ? `Its status moves along. Problems reported so far stay with ${item.group?.name}.`
+                : undefined
+            }
+            {...field}
+          >
+            <SelectItem value="" text="Choose" />
+            {groups.map((group) => (
+              <SelectItem key={group.id} value={group.id} text={group.name} />
+            ))}
+          </Select>
+        )}
+      />
+      <IconField
+        first="place"
+        value={values.icon}
+        suggested={placeArtOf(values.name)}
+        onChange={(icon) => setValue('icon', icon)}
+      />
     </MachineDialog>
   );
 }
@@ -425,7 +466,7 @@ function MachineList() {
         </PanelDialog>
       )}
       {adding === 'machine' && <MachineSetupWizard open onClose={() => setAdding(null)} />}
-      {adding === 'place' && <AddPlaceDialog onClose={() => setAdding(null)} />}
+      {adding === 'place' && <PlaceDialog onClose={() => setAdding(null)} />}
     </QueryBoundary>
   );
 }

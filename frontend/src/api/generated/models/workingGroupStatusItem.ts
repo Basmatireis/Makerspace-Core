@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { ItemIcon } from './itemIcon';
 import type { UUIDv7 } from './uUIDv7';
 import type { WorkingGroupPerson } from './workingGroupPerson';
 import type { WorkingGroupStatus } from './workingGroupStatus';
@@ -28,6 +29,7 @@ export interface WorkingGroupStatusItem {
   kind: WorkingGroupStatusItemKind;
   id: UUIDv7;
   name: string;
+  icon?: ItemIcon;
   /** Whether the caller may set this status. */
   canChange: boolean;
   /** The working group that looks after the item. Absent for a machine without a group. */

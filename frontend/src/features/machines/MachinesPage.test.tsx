@@ -5,7 +5,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PermissionId } from '../../api/generated/models';
 import { server } from '../../test/server';
 import { laserProcessId, machineOf, renderPage } from '../machinelogbook/printerTestData';
-import { ada, bambu, booth, laser, mill, planOf, runId, serveWorld, ticketOf, wideScreen, wood } from './testWorld';
+import {
+  ada,
+  bambu,
+  booth,
+  laser,
+  mill,
+  planOf,
+  printing,
+  runId,
+  serveWorld,
+  ticketOf,
+  wideScreen,
+  wood,
+} from './testWorld';
 
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
 vi.mock('../auth/auth', () => ({
@@ -136,6 +149,7 @@ describe('Workshop › Machines', () => {
     await user.click(screen.getByRole('button', { name: 'Paint booth' }));
     expect(within(panel()).queryByRole('button', { name: 'Change status' })).not.toBeInTheDocument();
     expect(within(panel()).queryByRole('button', { name: 'Remove place' })).not.toBeInTheDocument();
+    expect(within(panel()).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
   it('reads no tickets and no places without working_groups.read', async () => {
@@ -382,6 +396,46 @@ describe('Workshop › Machines', () => {
     expect(removed).toBe(false);
     await user.click(within(confirm).getByRole('button', { name: 'Remove place' }));
     await waitFor(() => expect(removed).toBe(true));
+  });
+
+  it('changes name, group and icon of a place', async () => {
+    auth.permissions = [...reader, PermissionId.working_groupsmanage];
+    serveWorld({ places: [{ ...booth, canChange: true, icon: 'painting' }] });
+    const sent: unknown[] = [];
+    server.use(
+      http.put(`*/api/v1/working-groups/${wood.id}/places/${booth.id}`, async ({ request }) => {
+        sent.push(await request.json());
+        return sent.length === 1
+          ? HttpResponse.json({ code: 'working_group_place_exists', message: 'exists' }, { status: 409 })
+          : HttpResponse.json({});
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage(`/workshop/machines?machine=${booth.id}`);
+    await table();
+    await user.click(within(panel()).getByRole('button', { name: 'Edit' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit place' });
+    const name = within(dialog).getByLabelText('Name');
+    expect(name).toHaveValue('Paint booth');
+    await waitFor(() => expect(within(dialog).getByLabelText('Looked after by')).toHaveValue(wood.id));
+    await user.clear(name);
+    await user.type(name, 'Cupboard');
+    await user.selectOptions(within(dialog).getByLabelText('Looked after by'), printing.id);
+    await user.click(within(dialog).getByRole('button', { name: 'Change icon' }));
+    expect(within(dialog).getByRole('radio', { name: 'Painting' })).toBeChecked();
+    await user.click(within(dialog).getByRole('radio', { name: 'Shelf' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('The group already has a place with this name.')).toBeInTheDocument();
+    expect(sent[0]).toEqual({ name: 'Cupboard', groupId: printing.id, icon: 'shelf' });
+
+    await user.click(within(dialog).getByRole('button', { name: 'Use suggestion' }));
+    expect(within(dialog).getByRole('radio', { name: 'Cupboard' })).toBeChecked();
+    expect(within(dialog).getByRole('button', { name: 'Close icon selection' })).toHaveFocus();
+    await user.click(within(dialog).getByText('Cupboard', { selector: '.cds--tile span' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Use suggestion' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sent[1]).toEqual({ name: 'Cupboard', groupId: printing.id }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit place' })).not.toBeInTheDocument());
   });
 
   it('creates a machine that is no printer with the wizard, without connection and spool inputs', async () => {

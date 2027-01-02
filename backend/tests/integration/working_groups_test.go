@@ -133,10 +133,12 @@ func TestWorkingGroupsRequireReadPermissionEverywhere(t *testing.T) {
 		check("remove member", err)
 		_, err = service.SetLead(ctx, p, group, person, nil)
 		check("set lead", err)
-		_, err = service.AddPlace(ctx, p, group, "Corner", nil)
+		_, err = service.AddPlace(ctx, p, group, workinggroups.PlaceInput{Name: "Corner"}, nil)
 		check("add place", err)
 		_, err = service.RemovePlace(ctx, p, group, ids.New(), nil)
 		check("remove place", err)
+		_, err = service.UpdatePlace(ctx, p, group, ids.New(), group, workinggroups.PlaceInput{Name: "Corner"}, nil)
+		check("update place", err)
 		_, err = service.FindPeople(ctx, p, "")
 		check("find people", err)
 	}
@@ -218,7 +220,7 @@ func TestWorkingGroupsManageLifecycle(t *testing.T) {
 	requireAppError(t, err, http.StatusNotFound, "not_found")
 	requireAppError(t, service.SetMachineGroup(ctx, manager, insertWorkingGroupMachine(t, pool, "Lonely"), &missing, nil), http.StatusNotFound, "not_found")
 	requireAppError(t, service.SetMachineGroup(ctx, manager, missing, &laser.ID, nil), http.StatusNotFound, "not_found")
-	_, err = service.AddPlace(ctx, manager, missing, "Corner", nil)
+	_, err = service.AddPlace(ctx, manager, missing, workinggroups.PlaceInput{Name: "Corner"}, nil)
 	requireAppError(t, err, http.StatusNotFound, "not_found")
 	requireAppError(t, service.Delete(ctx, manager, missing, nil), http.StatusNotFound, "not_found")
 
@@ -245,7 +247,7 @@ func TestWorkingGroupsManageLifecycle(t *testing.T) {
 	}
 
 	// Deleting a group removes its dependants and is audited without free text.
-	place, err := service.AddPlace(ctx, manager, laser.ID, "Soldering corner", nil)
+	place, err := service.AddPlace(ctx, manager, laser.ID, workinggroups.PlaceInput{Name: "Soldering corner"}, nil)
 	if err != nil || len(place.Places) != 1 {
 		t.Fatalf("place = %+v, %v", place, err)
 	}
@@ -290,7 +292,7 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	if _, err := service.AddMember(ctx, manager, own.ID, extra, nil); err != nil {
 		t.Fatal(err)
 	}
-	foreignPlace, err := service.AddPlace(ctx, manager, foreign.ID, "Fabric shelf", nil)
+	foreignPlace, err := service.AddPlace(ctx, manager, foreign.ID, workinggroups.PlaceInput{Name: "Fabric shelf"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +308,7 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	_, err = service.SetLead(ctx, reader, own.ID, extra, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	requireAppError(t, service.SetMachineGroup(ctx, reader, ownMachine, &own.ID, nil), http.StatusForbidden, "permission_denied")
-	_, err = service.AddPlace(ctx, reader, own.ID, "Corner", nil)
+	_, err = service.AddPlace(ctx, reader, own.ID, workinggroups.PlaceInput{Name: "Corner"}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = service.RemovePlace(ctx, reader, foreign.ID, foreignPlace.Places[0].ID, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
@@ -342,17 +344,17 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	requireAppError(t, err, http.StatusConflict, "working_group_lead_required")
 	// Machines and places are management's: the lead only looks after what the group has.
 	requireAppError(t, service.SetMachineGroup(ctx, lead, ownMachine, &own.ID, nil), http.StatusForbidden, "permission_denied")
-	_, err = service.AddPlace(ctx, lead, own.ID, "Sawdust corner", nil)
+	_, err = service.AddPlace(ctx, lead, own.ID, workinggroups.PlaceInput{Name: "Sawdust corner"}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	withMachine := setGroupMachines(t, service, manager, own.ID, ownMachine)
 	if len(withMachine.Machines) != 1 || withMachine.MachineCount != 1 {
 		t.Fatalf("with machine = %+v", withMachine)
 	}
-	withPlace, err := service.AddPlace(ctx, manager, own.ID, "Sawdust corner", nil)
+	withPlace, err := service.AddPlace(ctx, manager, own.ID, workinggroups.PlaceInput{Name: "Sawdust corner"}, nil)
 	if err != nil || len(withPlace.Places) != 1 {
 		t.Fatalf("with place = %+v, %v", withPlace, err)
 	}
-	_, err = service.AddPlace(ctx, manager, own.ID, "SAWDUST corner", nil)
+	_, err = service.AddPlace(ctx, manager, own.ID, workinggroups.PlaceInput{Name: "SAWDUST corner"}, nil)
 	requireAppError(t, err, http.StatusConflict, "working_group_place_exists")
 	_, err = service.RemovePlace(ctx, lead, own.ID, withPlace.Places[0].ID, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
@@ -362,6 +364,8 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	}
 	_, err = service.RemovePlace(ctx, manager, own.ID, withPlace.Places[0].ID, nil)
 	requireAppError(t, err, http.StatusNotFound, "not_found")
+
+	placeCanMove(t, pool, service, manager, lead, own.ID, foreign.ID)
 
 	// ... but not the name, the lead or the group itself.
 	rename := "Carpentry"
@@ -381,7 +385,7 @@ func TestWorkingGroupLeadScopeAndDenials(t *testing.T) {
 	_, err = service.RemoveMember(ctx, lead, foreign.ID, otherAccount.personID, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	requireAppError(t, service.SetMachineGroup(ctx, lead, foreignMachine, nil, nil), http.StatusForbidden, "permission_denied")
-	_, err = service.AddPlace(ctx, lead, foreign.ID, "Corner", nil)
+	_, err = service.AddPlace(ctx, lead, foreign.ID, workinggroups.PlaceInput{Name: "Corner"}, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
 	_, err = service.RemovePlace(ctx, lead, foreign.ID, foreignPlace.Places[0].ID, nil)
 	requireAppError(t, err, http.StatusForbidden, "permission_denied")
@@ -531,12 +535,12 @@ func TestWorkingGroupsOverHTTP(t *testing.T) {
 	// The details of a machine: absent keeps, null clears.
 	update := map[string]any{
 		"expectedVersion": withGroup.Version, "name": withGroup.Name, "processId": withGroup.Process.Id, "status": "active",
-		"automaticCollectionEnabled": false, "serialNumber": " SN-1 ", "inventoryNumber": "INV-7", "boughtOn": "2024-03-01", "warrantyUntil": "2027-03-01",
+		"automaticCollectionEnabled": false, "serialNumber": " SN-1 ", "inventoryNumber": "INV-7", "boughtOn": "2024-03-01", "warrantyUntil": "2027-03-01", "icon": "saw",
 	}
 	response = doJSON(t, client, http.MethodPatch, machineURL, origin, csrf, update)
 	assertStatus(t, response, http.StatusOK)
 	decodeResponse(t, response, &withGroup)
-	for _, field := range []string{"serialNumber", "boughtOn"} {
+	for _, field := range []string{"serialNumber", "boughtOn", "icon"} {
 		delete(update, field)
 	}
 	update["expectedVersion"], update["warrantyUntil"] = withGroup.Version, nil
@@ -545,8 +549,37 @@ func TestWorkingGroupsOverHTTP(t *testing.T) {
 	var detailed openapi.Machine
 	decodeResponse(t, response, &detailed)
 	if detailed.SerialNumber == nil || *detailed.SerialNumber != "SN-1" || detailed.BoughtOn == nil || detailed.WarrantyUntil != nil ||
-		detailed.InventoryNumber == nil || detailed.WorkingGroup == nil {
+		detailed.InventoryNumber == nil || detailed.Icon == nil || *detailed.Icon != openapi.ItemIconSaw || detailed.WorkingGroup == nil {
 		t.Fatalf("machine details = %+v", detailed)
+	}
+
+	update["expectedVersion"], update["icon"] = detailed.Version, "rocket"
+	response = doJSON(t, client, http.MethodPatch, machineURL, origin, csrf, update)
+	assertStatus(t, response, http.StatusBadRequest)
+	response.Body.Close()
+	update["icon"] = nil
+	response = doJSON(t, client, http.MethodPatch, machineURL, origin, csrf, update)
+	assertStatus(t, response, http.StatusOK)
+	detailed = openapi.Machine{}
+	decodeResponse(t, response, &detailed)
+	if detailed.Icon != nil {
+		t.Fatalf("icon = %v, want none", *detailed.Icon)
+	}
+
+	// A place with its icon.
+	response = doJSON(t, client, http.MethodPost, groupURL+"/places", origin, csrf, map[string]any{"name": "Corner", "icon": "shelf"})
+	assertStatus(t, response, http.StatusOK)
+	decodeResponse(t, response, &group)
+	placeURL := groupURL + "/places/" + group.Places[0].Id.String()
+	response = doJSON(t, client, http.MethodPut, placeURL, origin, csrf, map[string]any{"name": "Corner", "groupId": group.Id, "icon": "rocket"})
+	assertStatus(t, response, http.StatusBadRequest)
+	response.Body.Close()
+	response = doJSON(t, client, http.MethodPut, placeURL, origin, csrf, map[string]any{"name": "Cupboard", "groupId": group.Id, "icon": "cupboard"})
+	assertStatus(t, response, http.StatusOK)
+	group = openapi.WorkingGroup{}
+	decodeResponse(t, response, &group)
+	if len(group.Places) != 1 || group.Places[0].Name != "Cupboard" || group.Places[0].Icon == nil || *group.Places[0].Icon != openapi.ItemIconCupboard {
+		t.Fatalf("changed place = %+v", group.Places)
 	}
 
 	// The maintenance of the machine, once through.
@@ -701,7 +734,9 @@ func TestWorkingGroupsCheckPermissionsBeforeInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []authorization.Principal{reader, nobody} {
-		_, err = service.AddPlace(ctx, p, group.ID, "  ", nil)
+		_, err = service.AddPlace(ctx, p, group.ID, workinggroups.PlaceInput{Name: "  "}, nil)
+		requireAppError(t, err, http.StatusForbidden, "permission_denied")
+		_, err = service.UpdatePlace(ctx, p, group.ID, ids.New(), group.ID, workinggroups.PlaceInput{Name: "  "}, nil)
 		requireAppError(t, err, http.StatusForbidden, "permission_denied")
 		requireAppError(t, service.SetMachineGroup(ctx, p, ids.New(), &group.ID, nil), http.StatusForbidden, "permission_denied")
 		bad := strings.Repeat("x", 600)
@@ -727,7 +762,7 @@ func TestWorkingGroupLeadChangesAreAuditedAndFormerLeadLosesRights(t *testing.T)
 		t.Fatal(err)
 	}
 	setGroupMachines(t, service, manager, group.ID, machine)
-	withPlace, err := service.AddPlace(ctx, manager, group.ID, "Bench", nil)
+	withPlace, err := service.AddPlace(ctx, manager, group.ID, workinggroups.PlaceInput{Name: "Bench"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -849,5 +884,63 @@ func TestSubjectRequestWorkingGroupExportHoldsOnlyTheSubjectsMembership(t *testi
 	}
 	if strings.Contains(string(document), "secret-room") {
 		t.Fatalf("export holds the chat link: %s", document)
+	}
+}
+
+// placeCanMove changes a place and moves it to another group: management only, with its status and history.
+func placeCanMove(t *testing.T, pool *pgxpool.Pool, service *workinggroups.Service, manager, lead authorization.Principal, from, to uuid.UUID) {
+	t.Helper()
+	ctx := testContext(t)
+	shelf := "shelf"
+	group, err := service.AddPlace(ctx, manager, from, workinggroups.PlaceInput{Name: "Moving corner", Icon: &shelf}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	place := group.Places[0]
+	if place.Icon == nil || *place.Icon != shelf {
+		t.Fatalf("place = %+v", place)
+	}
+	note := "Too dusty"
+	if _, err := service.SetPlaceStatus(ctx, manager, from, place.ID, workinggroups.StatusInput{Usage: workinggroups.UsageLimited, Note: &note}, nil); err != nil {
+		t.Fatal(err)
+	}
+	moved := workinggroups.PlaceInput{Name: "Moved corner"}
+	_, err = service.UpdatePlace(ctx, lead, from, place.ID, from, moved, nil)
+	requireAppError(t, err, http.StatusForbidden, "permission_denied")
+	_, err = service.UpdatePlace(ctx, manager, to, place.ID, to, moved, nil)
+	requireAppError(t, err, http.StatusNotFound, "not_found")
+	_, err = service.UpdatePlace(ctx, manager, from, place.ID, ids.New(), moved, nil)
+	requireAppError(t, err, http.StatusNotFound, "not_found")
+
+	// The name of a place is unique in the group it goes to.
+	taken, err := service.AddPlace(ctx, manager, to, workinggroups.PlaceInput{Name: "Taken"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = service.UpdatePlace(ctx, manager, from, place.ID, to, workinggroups.PlaceInput{Name: "TAKEN"}, nil)
+	requireAppError(t, err, http.StatusConflict, "working_group_place_exists")
+
+	group, err = service.UpdatePlace(ctx, manager, from, place.ID, to, moved, nil)
+	if err != nil || group.ID != to {
+		t.Fatalf("moved = %+v, %v", group, err)
+	}
+	found := false
+	for _, item := range group.Places {
+		if item.ID == place.ID {
+			found = item.Name == "Moved corner" && item.Icon == nil && item.Usage == workinggroups.UsageLimited && item.Note != nil
+		}
+	}
+	if !found {
+		t.Fatalf("places = %+v", group.Places)
+	}
+	assertCount(t, pool, `SELECT count(*) FROM working_group_status_changes WHERE place_id = $1 AND group_id = $2`, 1, place.ID, to)
+	assertCount(t, pool, `SELECT count(*) FROM audit_events WHERE action = 'working_group_place.changed' AND resource_id = ANY($1)`, 2, []uuid.UUID{from, to})
+
+	for _, item := range append([]workinggroups.Place{{ID: place.ID}}, taken.Places...) {
+		if item.ID == place.ID || item.Name == "Taken" {
+			if _, err := service.RemovePlace(ctx, manager, to, item.ID, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

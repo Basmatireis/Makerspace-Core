@@ -1183,7 +1183,7 @@ func (q *Queries) CreateFilamentSpool(ctx context.Context, arg CreateFilamentSpo
 const createMachine = `-- name: CreateMachine :one
 INSERT INTO machines (id, process_id, name, status, external_identifier, automatic_collection_enabled)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by, serial_number, inventory_number, bought_on, warranty_until
+RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by, serial_number, inventory_number, bought_on, warranty_until, icon
 `
 
 type CreateMachineParams struct {
@@ -1225,6 +1225,7 @@ func (q *Queries) CreateMachine(ctx context.Context, arg CreateMachineParams) (M
 		&i.InventoryNumber,
 		&i.BoughtOn,
 		&i.WarrantyUntil,
+		&i.Icon,
 	)
 	return i, err
 }
@@ -2730,7 +2731,7 @@ func (q *Queries) GetKioskJobScope(ctx context.Context, id uuid.UUID) (GetKioskJ
 }
 
 const getMachine = `-- name: GetMachine :one
-SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, m.serial_number, m.inventory_number, m.bought_on, m.warranty_until, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
+SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, m.serial_number, m.inventory_number, m.bought_on, m.warranty_until, m.icon, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
        mt.created_at AS process_created_at, mt.updated_at AS process_updated_at,
        wg.id AS working_group_id, COALESCE(wg.name, '')::text AS working_group_name,
        count(j.id)::bigint AS job_count,
@@ -2766,6 +2767,7 @@ type GetMachineRow struct {
 	InventoryNumber            *string
 	BoughtOn                   pgtype.Date
 	WarrantyUntil              pgtype.Date
+	Icon                       *string
 	ProcessName                string
 	ProcessActive              bool
 	ProcessIntegration         string
@@ -2802,6 +2804,7 @@ func (q *Queries) GetMachine(ctx context.Context, id uuid.UUID) (GetMachineRow, 
 		&i.InventoryNumber,
 		&i.BoughtOn,
 		&i.WarrantyUntil,
+		&i.Icon,
 		&i.ProcessName,
 		&i.ProcessActive,
 		&i.ProcessIntegration,
@@ -2818,7 +2821,7 @@ func (q *Queries) GetMachine(ctx context.Context, id uuid.UUID) (GetMachineRow, 
 }
 
 const getMachineForUpdate = `-- name: GetMachineForUpdate :one
-SELECT id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by, serial_number, inventory_number, bought_on, warranty_until FROM machines WHERE id = $1 FOR UPDATE
+SELECT id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by, serial_number, inventory_number, bought_on, warranty_until, icon FROM machines WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetMachineForUpdate(ctx context.Context, id uuid.UUID) (Machine, error) {
@@ -2844,6 +2847,7 @@ func (q *Queries) GetMachineForUpdate(ctx context.Context, id uuid.UUID) (Machin
 		&i.InventoryNumber,
 		&i.BoughtOn,
 		&i.WarrantyUntil,
+		&i.Icon,
 	)
 	return i, err
 }
@@ -6375,7 +6379,7 @@ func (q *Queries) ListMachineRunningRuns(ctx context.Context, now time.Time) ([]
 }
 
 const listMachines = `-- name: ListMachines :many
-SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, m.serial_number, m.inventory_number, m.bought_on, m.warranty_until, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
+SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, m.serial_number, m.inventory_number, m.bought_on, m.warranty_until, m.icon, mt.name AS process_name, mt.active AS process_active, mt.integration AS process_integration, mt.version AS process_version,
        mt.created_at AS process_created_at, mt.updated_at AS process_updated_at,
        wg.id AS working_group_id, COALESCE(wg.name, '')::text AS working_group_name,
        count(j.id)::bigint AS job_count,
@@ -6422,6 +6426,7 @@ type ListMachinesRow struct {
 	InventoryNumber            *string
 	BoughtOn                   pgtype.Date
 	WarrantyUntil              pgtype.Date
+	Icon                       *string
 	ProcessName                string
 	ProcessActive              bool
 	ProcessIntegration         string
@@ -6469,6 +6474,7 @@ func (q *Queries) ListMachines(ctx context.Context, arg ListMachinesParams) ([]L
 			&i.InventoryNumber,
 			&i.BoughtOn,
 			&i.WarrantyUntil,
+			&i.Icon,
 			&i.ProcessName,
 			&i.ProcessActive,
 			&i.ProcessIntegration,
@@ -10481,9 +10487,10 @@ UPDATE machines SET process_id = $1, name = $2, status = $3,
     external_identifier = $4, automatic_collection_enabled = $5,
     serial_number = $6, inventory_number = $7,
     bought_on = $8::date, warranty_until = $9::date,
+    icon = $10,
     version = version + 1, updated_at = now()
-WHERE id = $10 AND version = $11
-RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by, serial_number, inventory_number, bought_on, warranty_until
+WHERE id = $11 AND version = $12
+RETURNING id, process_id, name, status, external_identifier, automatic_collection_enabled, last_ingested_at, version, created_at, updated_at, condition, condition_note, condition_until, condition_changed_at, condition_changed_by, serial_number, inventory_number, bought_on, warranty_until, icon
 `
 
 type UpdateMachineParams struct {
@@ -10496,6 +10503,7 @@ type UpdateMachineParams struct {
 	InventoryNumber            *string
 	BoughtOn                   pgtype.Date
 	WarrantyUntil              pgtype.Date
+	Icon                       *string
 	ID                         uuid.UUID
 	ExpectedVersion            int64
 }
@@ -10511,6 +10519,7 @@ func (q *Queries) UpdateMachine(ctx context.Context, arg UpdateMachineParams) (M
 		arg.InventoryNumber,
 		arg.BoughtOn,
 		arg.WarrantyUntil,
+		arg.Icon,
 		arg.ID,
 		arg.ExpectedVersion,
 	)
@@ -10535,6 +10544,7 @@ func (q *Queries) UpdateMachine(ctx context.Context, arg UpdateMachineParams) (M
 		&i.InventoryNumber,
 		&i.BoughtOn,
 		&i.WarrantyUntil,
+		&i.Icon,
 	)
 	return i, err
 }

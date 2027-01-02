@@ -90,7 +90,9 @@ type Machine struct {
 	WorkingGroupName              string
 	SerialNumber, InventoryNumber *string
 	BoughtOn, WarrantyUntil       *time.Time
-	CreatedAt, UpdatedAt          time.Time
+	// Icon nil means that the app picks one by the name.
+	Icon                 *string
+	CreatedAt, UpdatedAt time.Time
 }
 
 type Organization struct {

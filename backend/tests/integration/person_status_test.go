@@ -182,3 +182,61 @@ func TestPersonBalanceNeedsOrdersReadAndThePerson(t *testing.T) {
 		}
 	}
 }
+
+func TestPersonStatisticsShowEachPartWithItsPermission(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	supervisorRole := e.role("Supervisors", level(roles.MembershipSupervisor), authorization.OpenDaysRead, authorization.PeopleReadSelf)
+	alice, bob := e.person("alice", supervisorRole.ID), e.person("bob", supervisorRole.ID)
+	day := e.openDay(e.now.AddDate(0, 0, -10), 4*time.Hour, 1, 0, supervisorRole.ID)
+	e.join(day, day.supervisorRequirement, alice)
+	e.shift("Past event", true, "open", e.now.AddDate(0, 0, -5), 90*time.Minute, alice, "active")
+
+	own, err := e.dashboard.PersonStatistics(ctx, alice, alice.PersonID)
+	if err != nil || own.OpenDays == nil || own.OpenDays.Staffed != 1 || own.Shifts == nil || own.Shifts.Shifts != 1 ||
+		own.LastStaffedAt == nil || own.Membership == nil || own.Jobs != nil || own.RecentOrders != nil {
+		t.Fatalf("own statistics = %+v, %v", own, err)
+	}
+	if _, err = e.dashboard.PersonStatistics(ctx, bob, alice.PersonID); !apperror.IsCode(err, "permission_denied") {
+		t.Fatalf("another person's statistics with people.read.self: %v", err)
+	}
+
+	for permission, want := range map[authorization.Permission][4]bool{
+		authorization.PeopleReadSelf:          {},
+		authorization.SupervisorDashboardRead: {true, false, false, false},
+		authorization.EventsReadAssignments:   {}, // needs events.read too
+		authorization.MachineJobsRead:         {false, false, true, false},
+		authorization.OrdersRead:              {false, false, false, true},
+	} {
+		reader := e.person(string(permission), e.role("Reads "+string(permission), nil, authorization.PeopleReadAll, permission).ID)
+		got, err := e.dashboard.PersonStatistics(ctx, reader, alice.PersonID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown := [4]bool{got.OpenDays != nil, got.Shifts != nil, got.Jobs != nil && got.RecentJobs != nil, got.RecentOrders != nil}
+		if shown != want {
+			t.Fatalf("%s shows open days, shifts, jobs, orders = %v, want %v", permission, shown, want)
+		}
+		if got.Shifts == nil && got.LastStaffedAt != nil && got.LastStaffedAt.After(e.now.AddDate(0, 0, -9)) {
+			t.Fatalf("%s learns the time of a shift it may not see: %v", permission, got.LastStaffedAt)
+		}
+	}
+
+	// Who reads events and sees their helpers sees the shifts.
+	helpers := e.person("helpers", e.role("Helpers", nil,
+		authorization.PeopleReadAll, authorization.EventsRead, authorization.EventsReadAssignments).ID)
+	if got, err := e.dashboard.PersonStatistics(ctx, helpers, alice.PersonID); err != nil || got.Shifts == nil || got.Shifts.Shifts != 1 {
+		t.Fatalf("shifts for who sees the helpers = %+v, %v", got, err)
+	}
+
+	// The figures are those of the person on the page, never the reader's own.
+	manager := e.person("manager", e.role("All", nil, authorization.PeopleReadAll, authorization.SupervisorDashboardRead).ID)
+	got, err := e.dashboard.PersonStatistics(ctx, manager, alice.PersonID)
+	if err != nil || got.OpenDays.Staffed != 1 || got.OpenDays.Duration != 4*time.Hour || got.Membership == nil ||
+		got.Membership.Membership != roles.MembershipSupervisor {
+		t.Fatalf("statistics for the manager = %+v, %v", got, err)
+	}
+	if _, err = e.dashboard.PersonStatistics(ctx, manager, ids.New()); !apperror.IsCode(err, "not_found") {
+		t.Fatalf("statistics of nobody: %v", err)
+	}
+}

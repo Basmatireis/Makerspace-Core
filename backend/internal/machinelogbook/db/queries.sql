@@ -71,6 +71,7 @@ UPDATE machines SET process_id = sqlc.arg(process_id), name = sqlc.arg(name), st
     external_identifier = sqlc.narg(external_identifier), automatic_collection_enabled = sqlc.arg(automatic_collection_enabled),
     serial_number = sqlc.narg(serial_number), inventory_number = sqlc.narg(inventory_number),
     bought_on = sqlc.narg(bought_on)::date, warranty_until = sqlc.narg(warranty_until)::date,
+    icon = sqlc.narg(icon),
     version = version + 1, updated_at = now()
 WHERE id = sqlc.arg(id) AND version = sqlc.arg(expected_version)
 RETURNING *;

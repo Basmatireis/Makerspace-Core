@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { ItemIcon } from './itemIcon';
 import type { MachineStatus } from './machineStatus';
 import type { UUIDv7 } from './uUIDv7';
 import type { Version } from './version';
@@ -58,5 +59,7 @@ export interface UpdateMachineRequest {
      * @nullable
      */
   warrantyUntil?: string | null;
+  /** Absent keeps the value, `null` lets the app pick one by the name. */
+  icon?: ItemIcon | null;
   expectedVersion: Version;
 }

@@ -103,7 +103,8 @@
   gap: $spacing-04;
 }
 
-.ps-duo > div {
+.ps-duo > div,
+.ps-solo > div {
   display: grid;
   align-content: start;
   gap: $spacing-02;

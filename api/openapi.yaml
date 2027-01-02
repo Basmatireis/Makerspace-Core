@@ -1682,6 +1682,33 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
+  /people/{personId}/statistics:
+    parameters:
+      - $ref: "#/components/parameters/PersonId"
+    get:
+      tags: [People]
+      operationId: getPersonStatistics
+      summary: Read what one person did so far
+      description: |
+        Requires the applicable `people.read.self` or `people.read.all` permission. The same figures as the statistics
+        on the person's own dashboard. For somebody else, the open days need `supervisor_dashboard.read` and the event
+        shifts `events.read` with `events.read_assignments`, or a permission to staff events; `jobs` and `recentJobs` need
+        `machine_jobs.read`, `recentOrders` and the `orderReference` of a job need `orders.read`. Parts the caller may not read are omitted.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: All-time figures, latest jobs and latest orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PersonStatistics"
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
   /accounts/{accountId}:
     parameters:
       - $ref: "#/components/parameters/AccountId"
@@ -9634,6 +9661,25 @@ paths:
     parameters:
       - {$ref: "#/components/parameters/WorkingGroupId"}
       - {name: placeId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Working groups]
+      operationId: updateWorkingGroupPlace
+      summary: Change a place
+      description: >-
+        Requires `working_groups.manage`. Replaces name, icon and the group that looks after the place; without `icon`
+        the app picks one by the name. Its status and history move along; tickets stay with the group they were written
+        to. Answers with the group that looks after the place now. 404 when the place does not belong to the group in
+        the path or either group does not exist, 409 `working_group_place_exists` when the group has a place of this name.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateWorkingGroupPlaceRequest"}}}}
+      responses:
+        "200": {description: Working group with the changed place., content: {application/json: {schema: {$ref: "#/components/schemas/WorkingGroup"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
     delete:
       tags: [Working groups]
       operationId: removeWorkingGroupPlace
@@ -21062,6 +21108,37 @@ components:
           nullable: true
           description: The person's current membership role and when it was assigned; null without one.
         jobs: {$ref: "#/components/schemas/PersonalJobStatistics"}
+    PersonStatistics:
+      type: object
+      additionalProperties: false
+      required: [memberSince, membership]
+      description: All-time figures of one person. Parts the caller may not read are omitted.
+      properties:
+        openDaysStaffed: {type: integer, minimum: 0}
+        openDayHours: {type: number, format: double, minimum: 0}
+        eventShifts: {type: integer, minimum: 0}
+        eventShiftHours: {type: number, format: double, minimum: 0}
+        lastStaffedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Start of the latest ended open-day timeslot or event shift among the parts shown; null before the first.
+        memberSince: {type: string, format: date}
+        membership:
+          allOf: [{$ref: "#/components/schemas/PersonalMembership"}]
+          nullable: true
+          description: The person's current membership role and when it was assigned; null without one.
+        jobs: {$ref: "#/components/schemas/PersonalJobStatistics"}
+        recentJobs:
+          type: array
+          maxItems: 5
+          items: {$ref: "#/components/schemas/PersonalRecentJob"}
+          description: The last five jobs the person is the customer or the operator of, newest first.
+        recentOrders:
+          type: array
+          maxItems: 5
+          items: {$ref: "#/components/schemas/PersonalOrder"}
+          description: The last five finalized or reversed orders of the person as customer, newest first.
     PersonalMembership:
       type: object
       additionalProperties: false
@@ -25183,6 +25260,7 @@ components:
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
+        icon: {$ref: "#/components/schemas/ItemIcon"}
         status: {$ref: "#/components/schemas/WorkingGroupStatus"}
         note: {type: string, maxLength: 200, description: "Why the status is not ok. Absent for ok."}
         until: {type: string, format: date, description: "Back around. Absent for ok."}
@@ -25240,12 +25318,27 @@ components:
       properties:
         personId: {$ref: "#/components/schemas/UUIDv7"}
 
+    ItemIcon:
+      type: string
+      description: A drawing for a machine or place. Without one the app picks it by the name.
+      enum: [printer_closed, printer_open, resin_printer, laser, vinyl_cutter, uv_printer, paper_printer, embroidery, sewing, scanner, heat_press, screen_printing, drill, saw, lathe, measuring, oven, vacuum, machine, workbench, desk_pcs, computer, table, cupboard, shelf, printer_rack, drawers, materials, box, toolbox, sofa, room, soldering, woodworking, painting, bicycle, photo, coffee, sink, waste]
+
     WorkingGroupPlaceInput:
       type: object
       additionalProperties: false
       required: [name]
       properties:
         name: {type: string, minLength: 1, maxLength: 80}
+        icon: {$ref: "#/components/schemas/ItemIcon"}
+
+    UpdateWorkingGroupPlaceRequest:
+      type: object
+      additionalProperties: false
+      required: [name, groupId]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80}
+        groupId: {$ref: "#/components/schemas/UUIDv7"}
+        icon: {$ref: "#/components/schemas/ItemIcon"}
 
     WorkingGroupColumn:
       type: object
@@ -25336,6 +25429,7 @@ components:
         kind: {type: string, enum: [machine, place]}
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
+        icon: {$ref: "#/components/schemas/ItemIcon"}
         canChange: {type: boolean, description: Whether the caller may set this status.}
         group:
           description: The working group that looks after the item. Absent for a machine without a group.
@@ -26564,6 +26658,7 @@ components:
       properties:
         id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
+        icon: {$ref: "#/components/schemas/ItemIcon"}
         process: {$ref: "#/components/schemas/Process"}
         status: {$ref: "#/components/schemas/MachineStatus"}
         condition: {$ref: "#/components/schemas/MachineCondition"}
@@ -26827,6 +26922,7 @@ components:
         inventoryNumber: {type: string, maxLength: 100, nullable: true, description: "Absent keeps the value, `null` or blank clears it."}
         boughtOn: {type: string, format: date, nullable: true, description: "Absent keeps the value, `null` clears it."}
         warrantyUntil: {type: string, format: date, nullable: true, description: "Absent keeps the value, `null` clears it."}
+        icon: {allOf: [{$ref: "#/components/schemas/ItemIcon"}], nullable: true, description: "Absent keeps the value, `null` lets the app pick one by the name."}
         expectedVersion: {$ref: "#/components/schemas/Version"}
 
     OrganizationKind:

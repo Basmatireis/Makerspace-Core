@@ -64,16 +64,10 @@ func (s *Server) GetPersonalDashboard(
 			EventShiftHours: result.Statistics.EventShiftHours,
 			LastStaffedAt:   nullable.NewNullNullable[time.Time](),
 			MemberSince:     openapi_types.Date{Time: result.Statistics.MemberSince},
-			Membership:      nullable.NewNullNullable[openapi.PersonalMembership](),
+			Membership:      membershipDTO(result.Statistics.Membership),
 		}
 		if last := result.Statistics.LastStaffedAt; last != nil {
 			response.Statistics.LastStaffedAt = nullable.NewNullableWithValue(*last)
-		}
-		if membership := result.Statistics.Membership; membership != nil {
-			response.Statistics.Membership = nullable.NewNullableWithValue(openapi.PersonalMembership{
-				Membership: openapi.Membership(membership.Membership),
-				Since:      membership.Since,
-			})
 		}
 		if jobs := result.Statistics.Jobs; jobs != nil {
 			response.Statistics.Jobs = jobStatisticsDTO(jobs)
@@ -87,10 +81,7 @@ func (s *Server) GetPersonalDashboard(
 		response.RecentOrders = &recent
 	}
 	if result.RecentJobs != nil {
-		recent := make([]openapi.PersonalRecentJob, 0, len(result.RecentJobs))
-		for _, job := range result.RecentJobs {
-			recent = append(recent, recentJobDTO(job))
-		}
+		recent := recentJobsDTO(result.RecentJobs)
 		response.RecentJobs = &recent
 	}
 	return openapi.GetPersonalDashboard200JSONResponse(response), nil
@@ -112,6 +103,64 @@ func (s *Server) GetPersonBalance(
 		return nil, err
 	}
 	return openapi.GetPersonBalance200JSONResponse(balanceDTO(balance)), nil
+}
+
+func (s *Server) GetPersonStatistics(
+	ctx context.Context,
+	request openapi.GetPersonStatisticsRequestObject,
+) (openapi.GetPersonStatisticsResponseObject, error) {
+	principal, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	result, err := s.dashboard.PersonStatistics(ctx, principal, request.PersonId)
+	if err != nil {
+		return nil, err
+	}
+	response := openapi.PersonStatistics{
+		MemberSince: openapi_types.Date{Time: result.MemberSince},
+		Membership:  membershipDTO(result.Membership),
+	}
+	if days := result.OpenDays; days != nil {
+		response.OpenDaysStaffed = &days.Staffed
+		response.OpenDayHours = new(dashboard.Hours(days.Duration))
+	}
+	if shifts := result.Shifts; shifts != nil {
+		response.EventShifts = &shifts.Shifts
+		response.EventShiftHours = new(dashboard.Hours(shifts.Duration))
+	}
+	if result.OpenDays != nil || result.Shifts != nil {
+		response.LastStaffedAt = nullable.NewNullNullable[time.Time]()
+		if last := result.LastStaffedAt; last != nil {
+			response.LastStaffedAt = nullable.NewNullableWithValue(*last)
+		}
+	}
+	if result.Jobs != nil {
+		response.Jobs = jobStatisticsDTO(result.Jobs)
+		response.RecentJobs = new(recentJobsDTO(result.RecentJobs))
+	}
+	if result.RecentOrders != nil {
+		response.RecentOrders = new(ownOrdersDTO(result.RecentOrders))
+	}
+	return openapi.GetPersonStatistics200JSONResponse(response), nil
+}
+
+func membershipDTO(membership *dashboard.Membership) nullable.Nullable[openapi.PersonalMembership] {
+	if membership == nil {
+		return nullable.NewNullNullable[openapi.PersonalMembership]()
+	}
+	return nullable.NewNullableWithValue(openapi.PersonalMembership{
+		Membership: openapi.Membership(membership.Membership),
+		Since:      membership.Since,
+	})
+}
+
+func recentJobsDTO(jobs []machinelogbook.OwnRecentJob) []openapi.PersonalRecentJob {
+	result := make([]openapi.PersonalRecentJob, 0, len(jobs))
+	for _, job := range jobs {
+		result = append(result, recentJobDTO(job))
+	}
+	return result
 }
 
 func balanceDTO(balance dashboard.Balance) openapi.PersonalBalance {

@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { ItemIcon } from './itemIcon';
 
 export interface WorkingGroupPlaceInput {
   /**
@@ -25,4 +26,5 @@ export interface WorkingGroupPlaceInput {
      * @maxLength 80
      */
   name: string;
+  icon?: ItemIcon;
 }

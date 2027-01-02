@@ -769,3 +769,62 @@
     }
   }
 }
+
+.mc-icon__now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $spacing-05;
+  padding: $spacing-04 $spacing-05;
+  background: theme.$field-02;
+
+  > div:nth-child(2) {
+    flex: 1 1 8rem;
+  }
+}
+
+.mc-icon__choices {
+  display: grid;
+  gap: $spacing-05;
+  margin-block-start: $spacing-05;
+
+  .cds--tile-group > div,
+  .cds--tile-group {
+    min-inline-size: 0;
+  }
+
+  fieldset > div {
+    display: grid;
+    gap: $spacing-02;
+    grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  }
+
+  .cds--tile {
+    min-inline-size: 0;
+    min-block-size: 0;
+    block-size: 100%;
+    padding: $spacing-04 $spacing-02 $spacing-03;
+    text-align: center;
+    @include type-style('label-01');
+  }
+
+  .cds--tile-content {
+    display: grid;
+    justify-items: center;
+    align-content: start;
+    gap: $spacing-03;
+  }
+
+  .cds--tile__checkmark {
+    inset-block-start: $spacing-02;
+    inset-inline-end: $spacing-02;
+  }
+}
+
+.mc-fields + .mc-gap .mc-icon__choices .cds--tile:not(:hover) {
+  background: theme.$field-02;
+}
+
+.mc-fields + .mc-gap {
+  margin-block-start: $spacing-06;
+}

@@ -311,7 +311,7 @@ var Tables = []Table{
 	}},
 	{Name: "machines", Columns: map[string]Treatment{
 		"name": Catalog, "status": System, "external_identifier": System, "condition": System, "condition_note": Neutral,
-		"serial_number": System, "inventory_number": System,
+		"serial_number": System, "inventory_number": System, "icon": System,
 	}},
 	{Name: "mail_configuration", Columns: map[string]Treatment{
 		"provider":                System,
@@ -803,6 +803,6 @@ var Tables = []Table{
 		"kind": System, "status": System, "subject": Neutral, "body": Neutral, "use_status": System,
 	}},
 	{Name: "working_group_todos", Columns: map[string]Treatment{"title": Neutral}},
-	{Name: "working_group_places", Columns: map[string]Treatment{"name": Catalog, "status": System, "status_note": Neutral}},
+	{Name: "working_group_places", Columns: map[string]Treatment{"name": Catalog, "icon": System, "status": System, "status_note": Neutral}},
 	{Name: "working_groups", Columns: map[string]Treatment{"name": Catalog, "description": Catalog, "chat_url": Cleared}},
 }

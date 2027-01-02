@@ -764,6 +764,7 @@ type Machine struct {
 	InventoryNumber            *string
 	BoughtOn                   pgtype.Date
 	WarrantyUntil              pgtype.Date
+	Icon                       *string
 }
 
 type MachineHourReading struct {
@@ -3152,6 +3153,7 @@ type WorkingGroupPlace struct {
 	StatusUntil     pgtype.Date
 	StatusChangedAt pgtype.Timestamptz
 	StatusChangedBy *uuid.UUID
+	Icon            *string
 }
 
 type WorkingGroupProject struct {
