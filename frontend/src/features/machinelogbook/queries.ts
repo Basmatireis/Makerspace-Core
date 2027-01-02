@@ -1,9 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import {
-  getMachineLogbookStatistics,
-  listMachineActivity,
-  listMachineLogbookWorkItems,
-} from '../../api/generated/machine-logbook/machine-logbook';
+import { listMachineActivity, listMachineLogbookWorkItems } from '../../api/generated/machine-logbook/machine-logbook';
 import {
   getMachineJob,
   listMachineJobRecordings,
@@ -35,7 +31,6 @@ import {
 import { getPrintArtifact } from '../../api/generated/print-artifacts/print-artifacts';
 import type {
   BillingParty,
-  GetMachineLogbookStatisticsParams,
   ListFilamentSpoolsParams,
   ListMachineLogbookWorkItemsParams,
   ListMachinesParams,
@@ -76,7 +71,6 @@ export const machineLogbookKeys = {
   artifact: (id: string) => [...machineLogbookKeys.all, 'artifact', id] as const,
   pricing: () => [...machineLogbookKeys.all, 'pricing'] as const,
   recycleBin: () => [...machineLogbookKeys.all, 'recycle-bin'] as const,
-  statistics: (params: GetMachineLogbookStatisticsParams) => [...machineLogbookKeys.all, 'statistics', params] as const,
 };
 
 export const recycleBinQuery = () =>
@@ -170,8 +164,6 @@ export const artifactQuery = (id: string) =>
   });
 export const pricingQuery = () =>
   queryOptions({ queryKey: machineLogbookKeys.pricing(), queryFn: () => listPricingGroups() });
-export const statisticsQuery = (params: GetMachineLogbookStatisticsParams) =>
-  queryOptions({ queryKey: machineLogbookKeys.statistics(params), queryFn: () => getMachineLogbookStatistics(params) });
 export const billingPartySearchQuery = (search: string) =>
   queryOptions({
     queryKey: [...machineLogbookKeys.all, 'billing-parties', search],

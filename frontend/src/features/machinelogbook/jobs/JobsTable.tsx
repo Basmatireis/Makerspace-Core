@@ -32,6 +32,7 @@ import { AttentionFlag, attentionColumnClassName } from '../../../app/components
 import { FuzzySelectField } from '../../../app/components/FuzzyComboBox';
 import { useListPanelLayout } from '../../../app/components/ListWithPanel';
 import { PERIOD_KEYS, PeriodField, periodOf } from '../../../app/components/periodCategory';
+import { readList, writeList } from '../../../app/listParam';
 import { periodInstants } from '../../../app/period';
 import { formatDate, formatTime } from '../../../app/dateTime';
 import { EmptyState } from '../../../app/PageState';
@@ -39,7 +40,16 @@ import { useCurrentUser } from '../../auth/auth';
 import { canLookupJobParties } from '../../auth/permissions';
 import { PersonPicker } from '../../users/PersonPicker';
 import { JobFormModal } from '../dialogs/JobFormModal';
-import { billingPartySource, machinesQuery, operatorSource, processesQuery, workItemsQuery } from '../queries';
+import {
+  billingPartySource,
+  machinesQuery,
+  materialQuery,
+  operatorSource,
+  pricingQuery,
+  processesQuery,
+  workItemsQuery,
+} from '../queries';
+import { materialTypesQuery } from '../inventoryQueries';
 import { useServerTableState } from '../shared/DirectoryTable';
 import { machineLogbookPaths } from '../shared/paths';
 import { workItemName } from '../shared/status';
@@ -88,7 +98,19 @@ const columnClassName = (key: string) => {
 };
 const NO_JOBS: WorkItem[] = [];
 const WORK_REFRESH_MS = 10_000;
-const FILTER_KEYS = ['status', 'outcome', 'machine', 'process', 'billing', 'customer', 'operator'] as const;
+const FILTER_KEYS = [
+  'status',
+  'outcome',
+  'machine',
+  'process',
+  'material',
+  'article',
+  'billing',
+  'unpaid',
+  'group',
+  'customer',
+  'operator',
+] as const;
 
 function StartedCell({ item }: { item: WorkItem }) {
   const phase = jobPhase(item.status);
@@ -101,6 +123,18 @@ function StartedCell({ item }: { item: WorkItem }) {
       </span>
     </div>
   );
+}
+
+/** Adds what a link put into a filter and the choices do not name: several values, or one that is no longer offered. */
+function withLinked(options: { id: string; label: string }[], value: string, label: string) {
+  if (!value || options.some((option) => option.id === value)) return options;
+  const chosen = readList(value);
+  const names = chosen.map(
+    (id) => options.find((option) => readList(option.id)[0] === id)?.label ?? (label === 'Pricing group' ? id : null),
+  );
+  const known = names.filter((name) => name !== null);
+  const text = known.length === names.length && names.length < 3 ? known.join(', ') : `${names.length} selected`;
+  return [{ id: value, label: text }, ...options];
 }
 
 /** One combobox per filter category in the row under the toolbar; each choice applies at once. */
@@ -127,6 +161,14 @@ function JobsFilterRow({
   });
   const processes = useQuery({ ...processesQuery(), enabled: machineColumn && can('machines.read') });
   const id = (key: string) => `${prefix || 'jobs'}-filter-${key}`;
+  const types = useQuery({ ...materialTypesQuery(), enabled: machineColumn && can('inventory.read') });
+  const groups = useQuery({ ...pricingQuery(), enabled: can('pricing.read') });
+  const articleIds = readList(value('article'));
+  const article = useQuery({
+    ...materialQuery(articleIds[0] ?? ''),
+    enabled: articleIds.length === 1 && can('inventory.read'),
+  });
+  /** The value may hold several choices when a link set them; the field then only says how many. */
   const select = (key: string, label: string, options: { id: string; label: string }[], placeholder: string) => (
     <FuzzySelectField
       key={key}
@@ -134,7 +176,7 @@ function JobsFilterRow({
       titleText={label}
       placeholder={placeholder}
       size="md"
-      options={options}
+      options={withLinked(options, value(key), label)}
       value={value(key) || null}
       onChange={(next) => set({ [key]: next })}
     />
@@ -186,7 +228,29 @@ function JobsFilterRow({
             .map((process) => ({ id: process.id, label: process.name })),
           'Any process',
         )}
+      {machineColumn &&
+        select(
+          'material',
+          'Material',
+          (types.data ?? []).filter((type) => type.active).map((type) => ({ id: type.id, label: type.name })),
+          'Any material',
+        )}
+      {articleIds.length > 0 &&
+        select(
+          'article',
+          'Article',
+          article.data ? [{ id: article.data.id, label: article.data.name }] : [],
+          'Any article',
+        )}
       {select('billing', 'Billing', billingFilterOptions, 'Any billing')}
+      {can('orders.read') && select('unpaid', 'Payment', [{ id: 'yes', label: 'Not paid' }], 'Any payment')}
+      {(can('pricing.read') || value('group')) &&
+        select(
+          'group',
+          'Pricing group',
+          (groups.data?.items ?? []).map((group) => ({ id: writeList([group.name]), label: group.name })),
+          'Any pricing group',
+        )}
       {canLookup && (
         <PersonPicker<BillingParty>
           id={id('customer')}
@@ -243,23 +307,31 @@ export function JobsTable({
   const machines = useQuery({ ...machinesQuery({ page: 1, pageSize: 100 }), enabled: can('machines.read') });
 
   const statuses = statusesFor(url.get('status'), url.get('outcome'));
-  const processId = machineColumn ? url.get('process') : '';
-  const processMachines = processId
-    ? (machines.data?.items ?? []).filter((machine) => machine.process.id === processId).map((machine) => machine.id)
+  const processIds = machineColumn ? readList(url.get('process')) : [];
+  const processMachines = processIds.length
+    ? (machines.data?.items ?? [])
+        .filter((machine) => processIds.includes(machine.process.id))
+        .map((machine) => machine.id)
     : null;
-  const machineFilter = machineId ?? (machineColumn ? url.get('machine') : '');
-  const machineIds = machineFilter
-    ? processMachines && !processMachines.includes(machineFilter)
-      ? []
-      : [machineFilter]
+  const machineFilter = machineId ? [machineId] : machineColumn ? readList(url.get('machine')) : [];
+  const machineIds = machineFilter.length
+    ? machineFilter.filter((id) => !processMachines || processMachines.includes(id))
     : processMachines;
+  const listed = (key: string) => {
+    const values = readList(url.get(key));
+    return values.length ? values : undefined;
+  };
   const sortKey = SORT_KEYS[table.sort.key] ?? 'startedAt';
   const params: ListMachineLogbookWorkItemsParams = {
     search: table.search || undefined,
     status: statuses ?? undefined,
     machineId: machineIds ?? undefined,
     ...periodInstants(period),
-    billing: url.get('billing') ? [url.get('billing') as JobBillingState] : undefined,
+    billing: listed('billing') as JobBillingState[] | undefined,
+    unpaid: (can('orders.read') && url.get('unpaid') === 'yes') || undefined,
+    materialTypeId: machineColumn ? listed('material') : undefined,
+    materialId: listed('article'),
+    pricingGroup: listed('group'),
     attention: attention || undefined,
     customerId: url.get('customer') || undefined,
     operatorPersonId: url.get('operator') || undefined,

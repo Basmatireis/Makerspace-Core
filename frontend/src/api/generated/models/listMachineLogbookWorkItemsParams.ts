@@ -44,6 +44,20 @@ export type ListMachineLogbookWorkItemsParams = {
    * @maxItems 5
    */
   billing?: JobBillingState[];
+  /**
+   * Matches items that used an article of one of these material types.
+   * @maxItems 100
+   */
+  materialTypeId?: UUIDv7[];
+  /**
+   * Matches jobs only, by the name of the price group their price was calculated with.
+   * @maxItems 50
+   * @items.minLength 1
+   * @items.maxLength 200
+   */
+  pricingGroup?: string[];
+  /** Only jobs that cost something and are not paid: on no order, or on an order with an open amount. */
+  unpaid?: boolean;
   /** Only items that need attention (at least one attention flag). */
   attention?: boolean;
   /** Person or Organization identifier. */

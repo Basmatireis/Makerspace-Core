@@ -1,4 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- tags and their helpers belong together */
+import { readList } from '../../../app/listParam';
 import { Tag } from '@carbon/react';
 import type { JobBillingState, WorkItemBilling, WorkItemStatus } from '../../../api/generated/models';
 import { RefLink } from '../../../app/RefLink';
@@ -72,15 +73,16 @@ const phaseStatuses: Record<JobPhase, WorkItemStatus[]> = {
   finished: ['needs_outcome', 'successful', 'partial_failure', 'failed', 'cancelled'],
 };
 
-/** The work-item statuses that match the status and outcome filters, or null when they exclude each other. */
+/** The work-item statuses that match the status and outcome filters (the outcome may name several), or null when they exclude each other. */
 export function statusesFor(phase: string, outcome: string): WorkItemStatus[] | null {
   const byPhase: WorkItemStatus[] =
     phase in phaseStatuses
       ? phaseStatuses[phase as JobPhase]
       : [...phaseStatuses.planned, ...phaseStatuses.running, ...phaseStatuses.finished];
-  if (!outcome) return byPhase;
-  const wanted: WorkItemStatus = outcome === 'none' ? 'needs_outcome' : (outcome as WorkItemStatus);
-  return byPhase.includes(wanted) ? [wanted] : null;
+  const wanted = readList(outcome).map((item) => (item === 'none' ? 'needs_outcome' : item));
+  if (!wanted.length) return byPhase;
+  const both = byPhase.filter((status) => wanted.includes(status));
+  return both.length ? both : null;
 }
 
 /** What the billing column says: nothing while running, else Not billed, the order, Order outdated, Price incomplete or Nothing to bill. */

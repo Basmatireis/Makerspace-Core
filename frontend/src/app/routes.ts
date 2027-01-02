@@ -84,7 +84,7 @@ export const MachineSetupPage = lazy(() =>
   import('../features/machines/MachineSetupPage').then(({ MachineSetupPage }) => ({ default: MachineSetupPage })),
 );
 export const StatisticsPage = lazy(() =>
-  import('../features/machinelogbook/StatisticsPage').then(({ StatisticsPage }) => ({ default: StatisticsPage })),
+  import('../features/statistics/StatisticsPage').then(({ StatisticsPage }) => ({ default: StatisticsPage })),
 );
 export const RecycleBinPage = lazy(() =>
   import('../features/machinelogbook/RecycleBinPage').then(({ RecycleBinPage }) => ({ default: RecycleBinPage })),

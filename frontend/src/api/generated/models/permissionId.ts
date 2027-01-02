@@ -139,6 +139,7 @@ export const PermissionId = {
   pricingread: 'pricing.read',
   pricingmanage: 'pricing.manage',
   statisticsread: 'statistics.read',
+  statisticsreportsmanage: 'statistics.reports.manage',
   signageread: 'signage.read',
   signagemanage: 'signage.manage',
   signagecontentmanage: 'signage.content.manage',

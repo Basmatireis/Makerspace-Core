@@ -103,7 +103,7 @@ const TABS: Record<string, string[]> = {
   '/working-groups/spending': GROUPS,
   '/signage': SIGNAGE,
   '/signage/content': SIGNAGE,
-  '/statistics': ['Overview', 'Machines', 'Materials', 'Money', 'Explore'],
+  '/statistics': ['Visitors', 'Machines', 'Jobs', 'Money', 'Material', 'Report'],
   '/profile': ['Profile', 'Sign-in & security', 'Notifications'],
   '/settings/machines': ['Processes', 'Printer error codes'],
   '/settings/branding-legal': ['Organization & colors', 'Assets', 'Legal'],
