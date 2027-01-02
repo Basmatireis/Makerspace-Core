@@ -2,6 +2,8 @@
 // weeks, events, and columns that can be chosen by pointer and by arrow keys.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
+import { useMode, useSay } from './report/mode';
+
 export type Series = { name: string; values: number[] };
 export const colorOf = (index: number, name: string) => (['Other', 'Andere', 'On other days'].includes(name) ? 'var(--st-other)' : `var(--st-${(index % 4) + 1})`);
 
@@ -26,7 +28,9 @@ export type ColumnsProps = {
   lines?: boolean; compare?: number[]; compareName?: string;
   closed?: (string | undefined)[]; events?: string[][]; selected?: number | null; onSelect?: (index: number | null) => void; height?: number;
 };
-export function Columns({ label, labels, titles = labels, series, format, lines, compare, compareName, closed = [], events = [], selected = null, onSelect, height: fixed }: ColumnsProps) {
+export function Columns({ label, labels, titles = labels, series, format, lines, compare, compareName, closed = [], events = [], selected: picked = null, onSelect, height: fixed }: ColumnsProps) {
+  // On a page of the report nothing is chosen.
+  const say = useSay(); const selected = useMode() ? null : picked;
   const [ref, { width, height: room }] = useSize();
   // Without a height of its own the chart takes the room its card has left.
   const height = fixed ?? room;
@@ -37,7 +41,7 @@ export function Columns({ label, labels, titles = labels, series, format, lines,
   const step = niceStep(top - low);
   const max = Math.ceil(top / step) * step; const min = Math.floor(low / step) * step;
   const ticks = Array.from({ length: Math.round((max - min) / step) + 1 }, (_, index) => min + index * step);
-  const axis = (value: number) => format(value).replace(/\.00$/, '');
+  const axis = (value: number) => say(format(value).replace(/\.00$/, ''));
   const left = Math.max(...ticks.map((tick) => axis(tick).length)) * 7 + 12;
   const plot = { top: 24, bottom: height - 28, left, right: width - 4 };
   const slot = (plot.right - plot.left) / labels.length;
@@ -66,11 +70,11 @@ export function Columns({ label, labels, titles = labels, series, format, lines,
         {runs.map((run) => (
           <g key={run.from} className="st-closed">
             <rect x={x(run.from) - slot / 2} width={slot * (run.to - run.from + 1)} y={plot.top} height={plot.bottom - plot.top} />
-            {slot * (run.to - run.from + 1) > run.name.length * 6.5 && <text x={(x(run.from) + x(run.to)) / 2} y={plot.top + 16} textAnchor="middle">{run.name}</text>}
+            {slot * (run.to - run.from + 1) > run.name.length * 6.5 && <text x={(x(run.from) + x(run.to)) / 2} y={plot.top + 16} textAnchor="middle">{say(run.name)}</text>}
           </g>
         ))}
         {ticks.map((tick) => <g key={tick} className={tick === 0 ? 'st-grid st-grid--zero' : 'st-grid'}><line x1={plot.left} x2={plot.right} y1={y(tick)} y2={y(tick)} /><text x={plot.left - 8} y={y(tick) + 4} textAnchor="end">{axis(tick)}</text></g>)}
-        {labels.map((text, index) => index % every === 0 && <text key={text + index} className="st-x" x={x(index)} y={height - 8} textAnchor={x(index) + text.length * 3.6 > width ? 'end' : 'middle'}>{text}</text>)}
+        {labels.map((text, index) => index % every === 0 && <text key={text + index} className="st-x" x={x(index)} y={height - 8} textAnchor={x(index) + text.length * 3.6 > width ? 'end' : 'middle'}>{say(text)}</text>)}
         {active !== null && <rect className="st-band" x={x(active) - slot / 2} width={slot} y={plot.top} height={plot.bottom - plot.top} />}
         {lines
           ? series.map((item, at) => <g key={item.name}><path className="st-line" style={{ stroke: colorOf(at, item.name) }} d={item.values.map((value, index) => (Number.isNaN(value) ? '' : `${index && !Number.isNaN(item.values[index - 1]) ? 'L' : 'M'}${x(index)} ${y(value)}h0`)).join('')} />{item.values.map((value, index) => !Number.isNaN(value) && !(item.values[index - 1] >= 0) && !(item.values[index + 1] >= 0) ? <circle key={index} r="3" cx={x(index)} cy={y(value)} style={{ fill: colorOf(at, item.name) }} /> : null)}{active !== null && !Number.isNaN(item.values[active]) && <circle r="4" cx={x(active)} cy={y(item.values[active])} style={{ fill: colorOf(at, item.name) }} />}</g>)
@@ -99,11 +103,12 @@ export function Columns({ label, labels, titles = labels, series, format, lines,
 }
 
 export function Legend({ items, before, events }: { items: string[]; before?: string; events?: boolean }) {
+  const say = useSay();
   return (
     <ul className="st-legend">
-      {items.map((name, index) => <li key={name}><i style={{ background: items.length === 1 ? 'var(--st-solo)' : colorOf(index, name) }} />{name}</li>)}
-      {before && <li><i className="st-legend__before" />{before}</li>}
-      {events && <li><svg width="10" height="8" aria-hidden="true"><path className="st-event" d="M0 0h10l-5 8z" /></svg>Event</li>}
+      {items.map((name, index) => <li key={name}><i style={{ background: items.length === 1 ? 'var(--st-solo)' : colorOf(index, name) }} />{say(name)}</li>)}
+      {before && <li><i className="st-legend__before" />{say(before)}</li>}
+      {events && <li><svg width="10" height="8" aria-hidden="true"><path className="st-event" d="M0 0h10l-5 8z" /></svg>{say('Event')}</li>}
     </ul>
   );
 }
@@ -131,15 +136,15 @@ export function Bars({ rows, onPick, hint, limit = 6 }: { rows: Bar[]; onPick?: 
 
 export type Cell = { /** Underlined, for hours with an open day. */ mark?: boolean;  key: string; row: number; column: number; value: number; text: string; title: string };
 export function Heat({ rows, columns, cells, selected, onSelect, label, tall }: { tall?: boolean; rows: string[]; columns: string[]; cells: Cell[]; selected?: string; onSelect?: (key: string) => void; label: string }) {
-  const top = Math.max(1e-9, ...cells.map((cell) => cell.value));
+  const say = useSay(); const top = Math.max(1e-9, ...cells.map((cell) => cell.value));
   return (
     <div className={tall ? 'st-heat st-heat--tall' : 'st-heat'} role="group" aria-label={label} style={{ gridTemplateColumns: `auto repeat(${columns.length}, minmax(0, 1fr))` }}>
-      <span />{columns.map((name) => <span key={name} className="st-heat__column">{name.split(':')[0]}<span>{name.includes(':') && ':00'}</span></span>)}
-      {rows.map((name, row) => [<span key={name} className="st-heat__row">{name}</span>, ...columns.map((_, column) => {
+      <span />{columns.map((name) => <span key={name} className="st-heat__column">{say(name.split(':')[0])}<span>{name.includes(':') && ':00'}</span></span>)}
+      {rows.map((name, row) => [<span key={name} className="st-heat__row">{say(name)}</span>, ...columns.map((_, column) => {
         const cell = cells.find((item) => item.row === row && item.column === column);
         if (!cell) return <span key={`${row}-${column}`} className="st-heat__none" />;
         const share = cell.value / top;
-        return <button type="button" key={cell.key} aria-label={cell.title} title={cell.title} aria-pressed={selected === cell.key} className={`${share > 0.8 ? 'is-strong' : ''}${cell.mark ? ' is-marked' : ''}`} style={{ '--share': `${share ? Math.round(8 + share * 92) : tall ? 0 : 8}%` } as React.CSSProperties} onClick={() => onSelect?.(cell.key)}>{cell.text}</button>;
+        return <button type="button" key={cell.key} aria-label={cell.title} title={cell.title} aria-pressed={selected === cell.key} className={`${share > 0.8 ? 'is-strong' : ''}${cell.mark ? ' is-marked' : ''}`} style={{ '--share': `${share ? Math.round(8 + share * 92) : tall ? 0 : 8}%` } as React.CSSProperties} onClick={() => onSelect?.(cell.key)}>{say(cell.text)}</button>;
       })])}
     </div>
   );

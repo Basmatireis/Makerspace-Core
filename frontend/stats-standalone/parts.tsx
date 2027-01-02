@@ -8,13 +8,15 @@ import { FIRST_DAY, GROUPS, MACHINES, MATERIALS, TODAY } from './data';
 import { change, COMPARES, DIMENSIONS, dimension, PERIODS, SEMESTERS, type Measure } from './compute';
 import { PngButton } from './PngButton';
 import { useStats } from './store';
+import { useMode, useSay } from './report/mode';
 
 export function Change({ by, now, then, suffix = true }: { by: Measure; now: number; then: number | null; suffix?: boolean }) {
-  const { compare } = useStats();
+  const { compare } = useStats(); const say = useSay(); const paper = useMode();
   const result = change(by, now, then);
-  if (!result) return <span className="st-change">No comparison</span>;
+  if (!result && paper && then === null) return null;
+  if (!result) return <span className="st-change">{say('No comparison')}</span>;
   const Icon = result.difference > 0 ? ArrowUp : ArrowDown;
-  return <span className={`st-change st-change--${result.tone}`}>{result.tone !== 'flat' && <Icon size={16} aria-hidden="true" />}{result.text}{suffix && <span> {compare === 'year' ? 'vs. a year earlier' : 'vs. before'}</span>}</span>;
+  return <span className={`st-change st-change--${result.tone}`}>{result.tone !== 'flat' && <Icon size={16} aria-hidden="true" />}{say(result.text)}{suffix && <span> {compare === 'year' ? 'vs. a year earlier' : 'vs. before'}</span>}</span>;
 }
 export const compareName = (compare: string) => (compare === 'year' ? 'A year earlier' : 'The period before');
 

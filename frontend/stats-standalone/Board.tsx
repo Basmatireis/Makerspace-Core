@@ -1,12 +1,14 @@
 // Every tab looks the same: a row of figures, one picture of the chosen figure, and beside it the details of what is selected.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { IconButton } from '@carbon/react';
-import { ChartColumn, Checkmark, Csv, DataTable, Information, WarningAlt } from '@carbon/icons-react';
+import { ChartColumn, Checkmark, Csv, DataTable, DocumentAdd, Information, WarningAlt } from '@carbon/icons-react';
 import { useNotify } from '../src/app/toasts';
 import { findings } from './compute';
 import { csvOf, saveFile, slug } from './files';
 import { PngButton } from './PngButton';
 import { useStats } from './store';
+import { pictureOfId } from './report/model';
+import { Here, useMode } from './report/mode';
 
 export type Go = (tab: string, figure?: string, pick?: string) => void;
 export type TabProps = { figure?: string; pick?: string; go: Go };
@@ -22,11 +24,18 @@ export type Data = { head: string[]; rows: (string | number)[][] };
 /** The picture: its data as a table, and as a file. */
 export function Picture({ title, note, hint, legend, data, format = String, actions, when, children }: { title: string; note?: ReactNode; /** How to use it; not part of a saved picture. */ hint?: string; legend?: ReactNode; data?: Data; format?: (value: number, column: number) => string; actions?: ReactNode; /** What the picture says about its time instead of the period. */ when?: string; children: ReactNode }) {
   const [asTable, setAsTable] = useState(false); const section = useRef<HTMLElement>(null);
-  const { range } = useStats(); const notify = useNotify();
+  const { range, addToReport } = useStats(); const mode = useMode(); const here = useContext(Here); const collect = mode?.collect; const shownTitle = mode ? mode.title || mode.say(title) : title;
+  useEffect(() => { if (data) collect?.(shownTitle, data); });
+  const notify = useNotify();
   const download = () => data && void saveFile(`${slug(title)}-${range.from}-${range.to}.csv`, csvOf([data.head, ...data.rows])).catch(() => notify({ kind: 'info', title: 'Not downloaded' }));
+  if (mode) {
+    const cell = (value: string | number, column: number) => mode.say(typeof value === 'number' ? (Number.isNaN(value) ? '–' : format(value, column)) : value);
+    return <section className="rp-chart"><h4>{shownTitle}</h4>{!mode.asTable && legend}{mode.asTable && data ? <table className="rp-table"><thead><tr>{data.head.map((name) => <th key={name}>{mode.say(name)}</th>)}</tr></thead><tbody>{data.rows.slice(0, mode.limit).map((row, index) => <tr key={index}>{row.map((value, column) => <td key={column}>{cell(value, column)}</td>)}</tr>)}</tbody></table> : <div className="rp-chart__body">{children}</div>}</section>;
+  }
   return (
     <section ref={section} className="st-picture" aria-label={title}>
       <header><h2>{title}</h2><div className="st-row">{actions}
+        {pictureOfId(here) && <IconButton kind="ghost" size="md" align="bottom-end" label="Add to report" onClick={() => { const name = addToReport(here); notify({ kind: 'success', title: `Added to the report “${name}”`, subtitle: 'It stands at the end.' }); }}><DocumentAdd /></IconButton>}
         {data && <PngButton of={section} title={title} when={when} />}
         {data && <IconButton kind="ghost" size="md" align="bottom-end" label="Download as CSV" onClick={download}><Csv /></IconButton>}
         {data && <IconButton kind="ghost" size="md" align="bottom-end" label={asTable ? 'Show as picture' : 'Show as table'} onClick={() => setAsTable(!asTable)}>{asTable ? <ChartColumn /> : <DataTable />}</IconButton>}
@@ -43,11 +52,13 @@ export function Picture({ title, note, hint, legend, data, format = String, acti
 export const seen: { tab?: string; figure?: string } = {};
 export function Board({ tab, figures, chosen = '', onChoose, onPick, top, picture, panel }: { tab?: string; figures?: FigureItem[]; chosen?: string; onChoose?: (id: string) => void; onPick?: (id: string) => void; top?: ReactNode; picture: ReactNode; panel: ReactNode }) {
   const { range, filter, compare } = useStats();
-  useEffect(() => { if (tab) { seen.tab = tab; seen.figure = chosen; } }, [tab, chosen]);
+  const mode = useMode();
+  useEffect(() => { if (tab && !mode) { seen.tab = tab; seen.figure = chosen; } }, [tab, chosen, mode]);
   // What is unusual is said on the page it belongs to.
-  const found = useMemo(() => (tab ? findings(range, filter, compare).filter((item) => item.go === tab) : []), [tab, range, filter, compare]);
+  const found = useMemo(() => (tab && !mode ? findings(range, filter, compare).filter((item) => item.go === tab) : []), [tab, mode, range, filter, compare]);
   const notes = found.filter((item) => item.figure === chosen).slice(0, 2);
-  return <div className="st-board">{figures ? <Figures items={figures} chosen={chosen} alerts={found.filter((item) => item.tone === 'bad').map((item) => item.figure)} onChoose={(id) => onChoose?.(id)} /> : top}<div className="st-board__main">{picture}<div className="st-side">
+  if (mode) return picture;
+  return <Here.Provider value={`${tab}/${chosen}`}><div className="st-board">{figures ? <Figures items={figures} chosen={chosen} alerts={found.filter((item) => item.tone === 'bad').map((item) => item.figure)} onChoose={(id) => onChoose?.(id)} /> : top}<div className="st-board__main">{picture}<div className="st-side">
     {notes.length > 0 && <ul className="st-found" aria-label="What stands out">{notes.map((item) => { const Icon = item.tone === 'bad' ? WarningAlt : item.tone === 'good' ? Checkmark : Information; return <li key={item.id}><button type="button" onClick={() => item.pick && onPick?.(item.pick)}><Icon size={16} className={`st-tone--${item.tone}`} aria-hidden="true" /><span><strong>{item.text}</strong><span>{item.why}</span></span></button></li>; })}</ul>}
-    {panel}</div></div></div>;
+    {panel}</div></div></div></Here.Provider>;
 }

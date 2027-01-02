@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { addDays, dayMonthLabel, daysBetween, type DateRange } from '../src/features/machinelogbook/statistics/period';
 import type { Bucket } from './compute';
+import { useMode, useSay } from './report/mode';
 
 type Size = { width: number; height: number };
 type Tip = { x: number; title: string; lines: { text: string; name: string; color?: string }[] };
@@ -20,16 +21,17 @@ export function Draw({ children, tip, label }: { children: (size: Size) => React
 export type Tick = { at: number; label: string };
 export type Row = { id: string; name: string; sub?: string; text: string; change?: ReactNode; mark?: ReactNode; draw: ReactNode };
 /** The same rows everywhere: who, a drawing on the scale of the head, the figure. */
-export function Rows({ rows, axis = [], selected, onSelect }: { rows: Row[]; axis?: Tick[]; selected?: string; onSelect: (id: string) => void }) {
-  if (!rows.length) return <p className="st-quiet">Nothing in this period.</p>;
+export function Rows({ rows: all, axis = [], selected, onSelect }: { rows: Row[]; axis?: Tick[]; selected?: string; onSelect: (id: string) => void }) {
+  const say = useSay(); const rows = all.slice(0, useMode()?.limit);
+  if (!rows.length) return <p className="st-quiet">{say('Nothing in this period.')}</p>;
   // Labels that would touch are left out, their lines stay.
   const named = axis.reduce<Tick[]>((kept, tick) => (kept.length && tick.at - kept[kept.length - 1].at < (tick.at > 0.94 ? 0.2 : 0.1) ? kept : [...kept, tick]), []);
   return <div className="st-rows" style={{ '--rows': rows.length } as React.CSSProperties}>
-    {axis.length > 0 && <div className="st-rows__axis" aria-hidden="true"><span /><span>{named.map((tick) => <span key={tick.at} className={tick.at > 0.94 ? 'is-end' : undefined} style={tick.at > 0.94 ? { insetInlineEnd: 0 } : { insetInlineStart: `${tick.at * 100}%` }}>{tick.label}</span>)}</span><span /></div>}
+    {axis.length > 0 && <div className="st-rows__axis" aria-hidden="true"><span /><span>{named.map((tick) => <span key={tick.at} className={tick.at > 0.94 ? 'is-end' : undefined} style={tick.at > 0.94 ? { insetInlineEnd: 0 } : { insetInlineStart: `${tick.at * 100}%` }}>{say(tick.label)}</span>)}</span><span /></div>}
     <ul>{rows.map((row) => <li key={row.id}><button type="button" aria-pressed={row.id === selected} onClick={() => onSelect(row.id)}>
-      <span className="st-lines"><strong>{row.name}</strong>{row.sub && <small>{row.sub}</small>}</span>
+      <span className="st-lines"><strong>{say(row.name)}</strong>{row.sub && <small>{say(row.sub)}</small>}</span>
       <span className="st-rows__draw">{axis.map((tick) => <i key={tick.at} style={{ insetInlineStart: `${tick.at * 100}%` }} />)}{row.draw}</span>
-      <span className="st-rows__value"><strong>{row.mark}{row.text}</strong>{row.change}</span></button></li>)}</ul></div>;
+      <span className="st-rows__value"><strong>{row.mark}{say(row.text)}</strong>{row.change}</span></button></li>)}</ul></div>;
 }
 
 // Scales
@@ -132,13 +134,13 @@ function place(blocks: Block[], width: number, height: number): Placed[] {
 }
 /** Shares of a whole as areas. */
 export function Blocks({ blocks, selected, onSelect, label }: { blocks: Block[]; selected?: string; onSelect: (id: string) => void; label: string }) {
-  const ref = useRef<HTMLDivElement>(null); const [size, setSize] = useState<Size>({ width: 0, height: 0 });
+  const say = useSay(); const paper = useMode() !== null; const ref = useRef<HTMLDivElement>(null); const [size, setSize] = useState<Size>({ width: 0, height: 0 });
   useEffect(() => { const observer = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height })); if (ref.current) observer.observe(ref.current); return () => observer.disconnect(); }, []);
-  const real = blocks.filter((block) => block.value > 0).sort((a, b) => b.value - a.value); if (!real.length) return <p className="st-quiet">Nothing in this period.</p>;
+  const real = blocks.filter((block) => block.value > 0).sort((a, b) => b.value - a.value); if (!real.length) return <p className="st-quiet">{say('Nothing in this period.')}</p>;
   return <div className="st-blocks" ref={ref} role="group" aria-label={label}>{size.width > 0 && place(real, size.width, size.height).map(({ block, x, y, width, height }) => {
-    const roomy = width > 92 && height > 58; const all = block.parts?.reduce((sum, part) => sum + part, 0) || 1;
+    const roomy = width > (paper ? 62 : 92) && height > (paper ? 50 : 58); const all = block.parts?.reduce((sum, part) => sum + part, 0) || 1;
     return <button type="button" key={block.id} title={`${block.name}, ${block.text}`} aria-label={`${block.name}, ${block.text}`} aria-pressed={block.id === selected} className={width > 170 && height > 130 ? 'is-large' : undefined} style={{ insetInlineStart: x, insetBlockStart: y, inlineSize: width - 3, blockSize: height - 3, '--own': block.color ?? 'var(--st-solo)' } as React.CSSProperties} onClick={() => onSelect(block.id)}>
-      {roomy ? <><span>{block.name}</span><strong>{block.text}</strong>{height > 96 && block.note && <small>{block.note}</small>}{height > 118 && block.change}</> : width > 76 && height > 24 ? <span>{block.name}</span> : null}
+      {roomy ? <><span>{say(block.name)}</span><strong>{say(block.text)}</strong>{height > 96 && width > 92 && block.note && <small>{say(block.note)}</small>}{height > 118 && width > 92 && block.change}</> : width > (paper ? 44 : 76) && height > 24 ? <span>{say(block.name)}</span> : null}
       {block.parts && <i>{block.parts.map((part, index) => <b key={index} style={{ inlineSize: `${(part / all) * 100}%`, background: `var(--st-${index + 1})` }} />)}</i>}</button>; })}</div>;
 }
 
@@ -146,23 +148,24 @@ export type Point = { id: string; at: number; value: number; color: string; titl
 export type Zone = { from: number; to: number; name: string; note: string };
 /** Every single thing as a dot: when it happened and how much it is about. The time is divided into named zones. */
 export function Points({ points, zones, axis, format, selected, onSelect, label }: { points: Point[]; zones: Zone[]; axis: Tick[]; format: (value: number) => string; selected?: string; onSelect: (id: string) => void; label: string }) {
-  const [over, setOver] = useState<string>(); const tip = points.find((point) => point.id === over); const most = Math.max(1, ...points.map((point) => point.value)); const step = [0.5, 1, 2, 5, 10, 20, 50, 100].find((item) => most / item <= 5) ?? 200; const top = (Math.floor(most / step) + 1) * step;
+  const say = useSay(); const [over, setOver] = useState<string>(); const tip = points.find((point) => point.id === over); const most = Math.max(1, ...points.map((point) => point.value)); const step = [0.5, 1, 2, 5, 10, 20, 50, 100].find((item) => most / item <= 5) ?? 200; const top = (Math.floor(most / step) + 1) * step;
   return <div className="st-points" role="group" aria-label={label}>
-    <div className="st-points__axis" aria-hidden="true">{Array.from({ length: Math.round(top / step) + 1 }, (_, index) => <span key={index} style={{ insetBlockEnd: `${((index * step) / top) * 100}%` }}>{format(index * step).replace('.00', '')}</span>)}</div>
-    <div className="st-points__zones">{zones.map((zone) => <div key={zone.name} style={{ insetInlineStart: `${zone.from * 100}%`, inlineSize: `${(zone.to - zone.from) * 100}%` }}><strong>{zone.name}</strong><span>{zone.note}</span></div>)}</div>
+    <div className="st-points__axis" aria-hidden="true">{Array.from({ length: Math.round(top / step) + 1 }, (_, index) => <span key={index} style={{ insetBlockEnd: `${((index * step) / top) * 100}%` }}>{say(format(index * step).replace('.00', ''))}</span>)}</div>
+    <div className="st-points__zones">{zones.map((zone) => <div key={zone.name} style={{ insetInlineStart: `${zone.from * 100}%`, inlineSize: `${(zone.to - zone.from) * 100}%` }}><strong>{say(zone.name)}</strong><span>{say(zone.note)}</span></div>)}</div>
     <div className="st-points__plot">{Array.from({ length: Math.round(top / step) + 1 }, (_, index) => <hr key={index} className={index ? undefined : 'is-zero'} style={{ insetBlockEnd: `${((index * step) / top) * 100}%` }} />)}
       {zones.filter((zone) => zone.from > 0).map((zone) => <i key={zone.name} style={{ insetInlineStart: `${zone.from * 100}%` }} />)}
       {points.map((point) => <button type="button" key={point.id} aria-pressed={point.id === selected} aria-label={`${point.title}, ${point.lines.map(([text]) => text).join(', ')}`} style={{ insetInlineStart: `${point.at * 100}%`, insetBlockEnd: `${(point.value / top) * 100}%`, '--own': point.color } as React.CSSProperties} onPointerEnter={() => setOver(point.id)} onPointerLeave={() => setOver(undefined)} onFocus={() => setOver(point.id)} onBlur={() => setOver(undefined)} onClick={() => onSelect(point.id)}><b /></button>)}
       {tip && <div className="st-tip" aria-hidden="true" style={{ insetBlockStart: 'auto', insetBlockEnd: `min(calc(100% - 6rem), ${(tip.value / top) * 100}%)`, ...(tip.at > 0.5 ? { insetInlineEnd: `calc(${(1 - tip.at) * 100}% + 1rem)` } : { insetInlineStart: `calc(${tip.at * 100}% + 1rem)` }) }}><span>{tip.title}</span>{tip.lines.map(([text, name], index) => <span key={text + name} className="st-tip__line"><i style={{ background: index ? 'transparent' : tip.color }} /><strong>{text}</strong><span>{name}</span></span>)}</div>}</div>
-    <div className="st-points__labels" aria-hidden="true">{axis.map((tick) => <span key={tick.at} className={tick.at > 0.94 ? 'is-end' : undefined} style={tick.at > 0.94 ? { insetInlineEnd: 0 } : { insetInlineStart: `${tick.at * 100}%` }}>{tick.label}</span>)}</div></div>;
+    <div className="st-points__labels" aria-hidden="true">{axis.map((tick) => <span key={tick.at} className={tick.at > 0.94 ? 'is-end' : undefined} style={tick.at > 0.94 ? { insetInlineEnd: 0 } : { insetInlineStart: `${tick.at * 100}%` }}>{say(tick.label)}</span>)}</div></div>;
 }
 
 export type Level = { id: string; name: string; note: string; text: string; total: number; recent: number; earlier: number };
 /** Equally tall columns that fill up: all of them are the whole, so the levels can be compared across very different sizes. */
 export function Levels({ columns, selected, onSelect, label }: { columns: Level[]; selected?: string; onSelect: (id: string) => void; label: string }) {
-  return <div className="st-levels" role="group" aria-label={label}>{columns.map((item) => { const rest = item.total - item.recent - item.earlier; const part = (value: number, kind: string) => value > 0 && <i className={`is-${kind}`} style={{ flexGrow: value }}>{value / item.total > 0.055 && value}</i>; return (
-    <button type="button" key={item.id} aria-pressed={item.id === selected} aria-label={`${item.name}, ${item.text} of ${item.note}: ${item.recent} in the last 4 weeks, ${item.earlier} earlier, ${rest} not`} onClick={() => onSelect(item.id)}><strong>{item.text}</strong><span>{part(rest, 'rest')}{part(item.earlier, 'earlier')}{part(item.recent, 'recent')}</span><span className="st-lines"><strong>{item.name}</strong><small>{item.note}</small></span></button>); })}</div>;
+  const say = useSay(); const least = useMode() ? 0.13 : 0.055;
+  return <div className="st-levels" role="group" aria-label={label}>{columns.map((item) => { const rest = item.total - item.recent - item.earlier; const part = (value: number, kind: string) => value > 0 && <i className={`is-${kind}`} style={{ flexGrow: value }}>{value / item.total > least && value}</i>; return (
+    <button type="button" key={item.id} aria-pressed={item.id === selected} aria-label={`${item.name}, ${item.text} of ${item.note}: ${item.recent} in the last 4 weeks, ${item.earlier} earlier, ${rest} not`} onClick={() => onSelect(item.id)}><strong>{say(item.text)}</strong><span>{part(rest, 'rest')}{part(item.earlier, 'earlier')}{part(item.recent, 'recent')}</span><span className="st-lines"><strong>{say(item.name)}</strong><small>{say(item.note)}</small></span></button>); })}</div>;
 }
 
 /** A legend with the shapes of a picture. */
-export const Keys = ({ items }: { items: [kind: 'box' | 'soft' | 'bad' | 'dot' | 'ring' | 'mean' | 'line' | 'dash' | 'fine' | 'idle' | 'danger' | 'empty', text: string, color?: string][] }) => <ul className="st-legend">{items.map(([kind, text, color]) => <li key={text}><i className={`st-key st-key--${kind}`} style={color ? { background: color } : undefined} />{text}</li>)}</ul>;
+export const Keys = ({ items }: { items: [kind: 'box' | 'soft' | 'bad' | 'dot' | 'ring' | 'mean' | 'line' | 'dash' | 'fine' | 'idle' | 'danger' | 'empty', text: string, color?: string][] }) => { const say = useSay(); return <ul className="st-legend">{items.map(([kind, text, color]) => <li key={text}><i className={`st-key st-key--${kind}`} style={color ? { background: color } : undefined} />{say(text)}</li>)}</ul>; };

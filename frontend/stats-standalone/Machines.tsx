@@ -11,12 +11,13 @@ import { Board, Picture, type TabProps } from './Board';
 import { Course, Days, Keys, OpenDayCourse, Rows, timeAxis } from './forms';
 import { Change, compareName, Panel, Part } from './parts';
 import { useStats } from './store';
+import { useSay } from './report/mode';
 import { JobsLink } from './JobsLink';
 
 export function Machines({ go, figure, pick }: TabProps) {
   const { now, then, shift, range, compare, filter, periodName } = useStats();
   const [chosen, setChosen] = useState(figure ?? 'timeline'); const [picked, setPicked] = useState(pick);
-  const failure = measure('failure'); const hours = measure('hours');
+  const say = useSay(); const failure = measure('failure'); const hours = measure('hours');
   const rows = useMemo(() => MACHINES.filter((item) => (!filter.machine?.length || filter.machine.includes(item.id)) && (!filter.process?.length || filter.process.includes(item.process))).map((item) => {
     const own = { jobs: now.jobs.filter((job) => job.machine === item.id), days: now.days }; const old = then && { jobs: then.jobs.filter((job) => job.machine === item.id), days: then.days };
     const out = sum((OUTAGES[item.id] ?? []).map(([from, to]) => { const a = from > range.from ? from : range.from; const b = to < range.to ? to : range.to; return a <= b ? daysBetween(a, b) : 0; }));
@@ -51,7 +52,7 @@ export function Machines({ go, figure, pick }: TabProps) {
       picture={<Picture title={one ? long(shown[0]) : `${dayMonthLabel(shown[0])} – ${dayMonthLabel(shown[6])} ${shown[6].slice(0, 4)}`} when="When the machines ran" hint={one ? 'Select a run to see it.' : 'Select a run to see it, or a day to look at it alone.'} actions={<>
         {one && <Button kind="ghost" size="md" onClick={() => { setPicked(undefined); setDays(weekOf(shown[0])); }}>Whole week</Button>}
         <IconButton kind="ghost" size="md" align="bottom" label="Earlier" disabled={shown[0] <= first} onClick={() => move(-1)}><ChevronLeft /></IconButton><IconButton kind="ghost" size="md" align="bottom" label="Later" disabled={shown[shown.length - 1] >= last} onClick={() => move(1)}><ChevronRight /></IconButton></>}
-        legend={<ul className="st-legend"><li><i style={{ background: 'var(--st-solo)' }} />Run</li><li><i style={{ background: 'var(--st-3)' }} />Failed</li><li><i className="st-time__key" />Open day</li><li><i className="st-heat__none" />Out of order</li></ul>}
+        legend={<ul className="st-legend"><li><i style={{ background: 'var(--st-solo)' }} />{say('Run')}</li><li><i style={{ background: 'var(--st-3)' }} />{say('Failed')}</li><li><i className="st-time__key" />{say('Open day')}</li><li><i className="st-heat__none" />{say('Out of order')}</li></ul>}
         data={{ head: ['Machine', 'Day', 'Start', 'Hours', 'Outcome', 'Hours while open'], rows: runs.map((job) => [dimension('machine').name(job.machine), job.day, clock(job.start), job.hours, job.outcome, overOpenDays([job]).open]) }} format={(value) => value.toFixed(1)}>
         <Timeline days={shown} jobs={now.jobs} machines={rows} selected={run?.no} onRun={(job) => setPicked(String(job.no))} onDay={(day) => { setPicked(undefined); setDays([day]); }} /></Picture>}
       panel={run ? <Panel title={dimension('machine').name(run.machine)} meta={`${long(run.day)}, ${clock(run.start)}`}><div className="st-big"><strong>{hoursText(run.hours)}</strong><span className="st-change">until {clock(startOf(run) + run.hours)}{startOf(run) + run.hours >= at(run.day, 24) ? ', another day' : ''}</span></div>
@@ -93,7 +94,7 @@ export function Machines({ go, figure, pick }: TabProps) {
   const longest = chosen === 'open' ? now.days.map((day) => ({ day, hours: machinesDuring(day).find((item) => item.id === row.id)?.hours ?? 0 })).filter((item) => item.hours > 0).sort((a, b) => b.hours - a.hours || b.day.day.localeCompare(a.day.day)).slice(0, 3) : [];
   return <Board {...board}
     picture={<Picture title={look.title} note={chosen === 'open' ? `An average open day and the night after it: on how many of the ${now.days.length} open days the machine ran in each hour.` : chosen === 'hours' ? `Hours per ${stepOf(range)}, all machines on the same scale.` : undefined} legend={chosen === 'open' ? <Legend items={['While open', 'Before and after']} /> : chosen === 'hours' ? <Legend items={[periodName]} before={then ? compareName(compare) : undefined} /> : <Keys items={[['bad', 'Out of order'], ['soft', 'Ran that day'], ['idle', 'Did not run']]} />} data={{ head: ['Machine', 'Hours', 'While open h', 'In use while open %', 'Days out'], rows: sorted.map((item) => [item.name, item.ran, overOpenDays(item.own.jobs).open, item.busy, item.out]) }} format={(value, column) => (column === 4 ? count(value) : value.toFixed(1))}>
-      <Rows selected={row.id} onSelect={setPicked} axis={chosen === 'open' ? [0, 4, 8, 12, 16, 20].map((hour) => ({ at: hour / 24, label: `${(hour + PROFILE_FROM) % 24}:00` })) : timeAxis(range)} rows={sorted.map((item) => ({ id: item.id, name: item.name, sub: item.process, text: look.text(item), draw: draw(item), change: chosen === 'hours' ? <Change by={hours} now={item.ran} then={item.ranBefore} suffix={false} /> : chosen === 'open' ? <span className="st-change">of its {hoursText(item.ran)}</span> : undefined }))} /></Picture>}
+      <Rows selected={row.id} onSelect={setPicked} axis={chosen === 'open' ? [0, 4, 8, 12, 16, 20].map((hour) => ({ at: hour / 24, label: `${(hour + PROFILE_FROM) % 24}:00` })) : timeAxis(range)} rows={sorted.map((item) => ({ id: item.id, name: item.name, sub: item.process, text: look.text(item), draw: draw(item), change: chosen === 'hours' ? <Change by={hours} now={item.ran} then={item.ranBefore} suffix={false} /> : chosen === 'open' ? <span className="st-change">{say(`of its ${hoursText(item.ran)}`)}</span> : undefined }))} /></Picture>}
     panel={<Panel title={row.name} meta={outages.some(([, to]) => to === TODAY) ? `Out of order now: ${outages.find(([, to]) => to === TODAY)![2]}` : row.process}>
       {chosen === 'open' ? <>
         <div className="st-big"><strong>{percent(row.busy)}</strong><span className="st-change">of the open hours it was running</span></div>

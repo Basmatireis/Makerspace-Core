@@ -11,7 +11,7 @@ const ROWS = [
   ['Jobs', 'Anzahl und Erfolg im Überblick.', 'Durchschnittliche Länge, Durchschnittspreis und Fehlerquote pro Maschine, jeweils mit jedem einzelnen Job als Punkt und mit Vergleich. Von jeder Zahl geht es direkt auf die Jobs-Seite mit den passenden Filtern.', 'jobs'],
   ['Einnahmen und Ausgaben', 'Nur was Jobs gekostet haben, nach Preisgruppe.', 'Einnahmen gegen Einkäufe über die Zeit. Was jeder Artikel, jede Variante, jede Maschine und jede Preisgruppe eingebracht hat, auch pro Maschinenstunde.', 'money'],
   ['Material', 'Verbrauch als Diagramm.', 'Was verbraucht wurde, was in Fehldrucken verloren ging, wie lange der Bestand noch reicht und was nachzukaufen ist.', 'material'],
-  ['Bericht', 'Gibt es nicht.', 'Ein eigener Reiter mit Baukasten wie bei den PDF-Vorlagen, eigenen Vorlagen und Formaten von A4 bis 16:9. Herunterladen als PDF, PNG oder CSV.', 'report'],
+  ['Bericht', 'Gibt es nicht.', 'Ein eigener Reiter mit Baukasten wie bei den PDF-Vorlagen. Er nimmt dieselben Grafiken wie die anderen Reiter und schreibt eine Zusammenfassung dazu. Mit eigenen Vorlagen und Formaten von A4 bis 16:9. Herunterladen als PDF, PNG oder CSV.', 'report'],
 ] as const;
 export function Concept() {
   return (
