@@ -10,8 +10,9 @@ import { Calendar, Events } from '@carbon/icons-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { ComingUpItem } from '../../api/generated/models';
-import { leavable, when, type LeaveRights } from './format';
+import { leavable, leaveTexts, when, type LeaveRights } from './format';
 import { LeaveModal } from './Leave';
+
 type Props = {
   items: ComingUpItem[];
   now: number;
@@ -19,7 +20,7 @@ type Props = {
   canFindOpenDays: boolean;
 };
 
-/** Open-day duties and event shifts in one chronological list; the icon tells them apart. */
+/** Open-day duties, event shifts and registrations in one chronological list; the icon tells them apart. */
 export function ComingUpPanel({ items, now, canLeave, canFindOpenDays }: Props) {
   const [leaving, setLeaving] = useState<ComingUpItem | null>(null);
 
@@ -55,7 +56,7 @@ export function ComingUpPanel({ items, now, canLeave, canFindOpenDays }: Props) 
                   canLeaveThis ? (
                     <OverflowMenu iconDescription={`Actions for ${item.title} ${range}`} size="sm" flipped>
                       <OverflowMenuItem
-                        itemText={openDay ? 'Leave open day' : 'Leave shift'}
+                        itemText={leaveTexts[item.kind].action}
                         isDelete
                         onClick={() => setLeaving(item)}
                       />

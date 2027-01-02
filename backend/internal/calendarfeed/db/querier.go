@@ -19,6 +19,10 @@ type Querier interface {
 	GetOwnCalendarFeedForUpdate(ctx context.Context, personID uuid.UUID) (GetOwnCalendarFeedForUpdateRow, error)
 	// The person's open-day timeslots that ended no earlier than since, with the kind of place held.
 	ListCalendarFeedOpenDays(ctx context.Context, arg ListCalendarFeedOpenDaysParams) ([]ListCalendarFeedOpenDaysRow, error)
+	// What the person attends, by an active registration, and that ended no earlier than since: the programme item or shift
+	// it is for, or every programme item of the event. Each appears once, also with registrations for the event and for one
+	// of its items. Draft events are not shown, nor are shifts the person helps in, which ListCalendarFeedShifts has.
+	ListCalendarFeedRegistrations(ctx context.Context, arg ListCalendarFeedRegistrationsParams) ([]ListCalendarFeedRegistrationsRow, error)
 	// The person's active event shift sign-ups that ended no earlier than since. Draft events are not shown. The location
 	// is the session's, else the event's.
 	ListCalendarFeedShifts(ctx context.Context, arg ListCalendarFeedShiftsParams) ([]ListCalendarFeedShiftsRow, error)

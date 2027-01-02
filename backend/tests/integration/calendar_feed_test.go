@@ -15,6 +15,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/httpapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ids"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/roles"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/security"
 )
@@ -331,5 +332,62 @@ func TestCalendarFeedOverHTTP(t *testing.T) {
 	decodeResponse(t, response, &status)
 	if status.Active {
 		t.Fatalf("status after revoking = %+v", status)
+	}
+}
+
+func TestCalendarFeedContainsTheEventsThePersonAttends(t *testing.T) {
+	e := newStaffingEnv(t)
+	ctx := testContext(t)
+	service := e.feedService()
+	alice, bob := e.person("feed-attends"), e.person("feed-attends-not")
+	in := func(days int) time.Time { return e.now.AddDate(0, 0, days) }
+
+	// Registered for the whole event and for one of its dates: every date of it, each once.
+	monthly, dates, _ := e.attend("Monthly", alice, false, in(-40), in(3), in(30))
+	e.exec(`UPDATE event_sessions SET status='cancelled' WHERE id=$1`, dates[2])
+	attendanceID := ids.New()
+	e.exec(`INSERT INTO event_attendance(id,event_id,session_id) VALUES($1,$2,$3)`, attendanceID, monthly, dates[1])
+	e.exec(`INSERT INTO event_attendees(id,event_id,attendance_id,person_id,first_name_snapshot,last_name_snapshot,
+			email_snapshot,email_normalized,source)
+		VALUES($1,$2,$3,$4,'Test','Person','a@example.test','a@example.test','member')`,
+		ids.New(), monthly, attendanceID, alice.PersonID)
+	_, workshop, _ := e.attend("Workshop", alice, true, in(8), in(9))
+	_, _, left := e.attend("Left", alice, false, in(4))
+	e.exec(`UPDATE event_attendees SET status='cancelled', cancelled_at=now() WHERE id=$1`, left)
+	e.attend("Bob's event", bob, false, in(1))
+	// Helper and attendee of the same shift: one entry.
+	fair := e.shift("Fair", true, "open", in(5), time.Hour, alice, "active")
+	shiftAttendance := ids.New()
+	e.exec(`INSERT INTO event_attendance(id,event_id,shift_id) SELECT $1, event_id, id FROM event_shifts WHERE event_id=$2`,
+		shiftAttendance, fair)
+	e.exec(`INSERT INTO event_attendees(id,event_id,attendance_id,person_id,first_name_snapshot,last_name_snapshot,
+			email_snapshot,email_normalized,source)
+		VALUES($1,$2,$3,$4,'Test','Person','a@example.test','a@example.test','member')`,
+		ids.New(), fair, shiftAttendance, alice.PersonID)
+
+	link, err := service.Rotate(ctx, alice, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := service.ICS(ctx, feedToken(t, link.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(body)
+	for _, want := range []string{dates[1].String(), dates[2].String(), workshop[0].String(), "SUMMARY:Monthly · Meeting", "SUMMARY:Fair · Door"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("feed lacks %q", want)
+		}
+	}
+	for _, unwanted := range []string{dates[0].String(), workshop[1].String(), "Left", "Bob's event"} {
+		if strings.Contains(text, unwanted) {
+			t.Errorf("feed contains %q", unwanted)
+		}
+	}
+	if got := strings.Count(text, "BEGIN:VEVENT"); got != 4 {
+		t.Errorf("feed has %d events, want 4:\n%s", got, text)
+	}
+	if got := strings.Count(text, "STATUS:CANCELLED"); got != 1 {
+		t.Errorf("feed has %d cancelled events, want 1", got)
 	}
 }

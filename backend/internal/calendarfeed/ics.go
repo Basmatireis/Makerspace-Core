@@ -13,7 +13,8 @@ import (
 	"github.com/google/uuid"
 )
 
-// ICS returns the iCalendar feed behind a token: the owner's open-day timeslots and event shifts from Window back on.
+// ICS returns the iCalendar feed behind a token: the owner's open-day timeslots, event shifts and the events they
+// are registered for, from Window back on.
 // The content names only the owner's own commitments, never another person.
 func (s *Service) ICS(ctx context.Context, token string) ([]byte, error) {
 	person, err := s.ownerOf(ctx, token)
@@ -35,6 +36,12 @@ func (s *Service) ICS(ctx context.Context, token string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list calendar feed shifts: %w", err)
 	}
+	registrations, err := queries.ListCalendarFeedRegistrations(ctx, calendarfeeddb.ListCalendarFeedRegistrationsParams{
+		PersonID: person, Since: since,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list calendar feed registrations: %w", err)
+	}
 	s.touch(ctx, person, now)
 
 	cal := ical.NewCalendar()
@@ -42,7 +49,7 @@ func (s *Service) ICS(ctx context.Context, token string) ([]byte, error) {
 	cal.Props.SetText(ical.PropVersion, "2.0")
 	cal.Props.SetText(ical.PropCalendarScale, "GREGORIAN")
 	cal.Props.SetText(ical.PropName, "Makerspace")
-	if len(openDays)+len(shifts) == 0 {
+	if len(openDays)+len(shifts)+len(registrations) == 0 {
 		// A calendar needs at least one component; an empty feed carries a neutral time zone, as the public feed does.
 		cal.Children = append(cal.Children, utcZone())
 	}
@@ -65,6 +72,22 @@ func (s *Service) ICS(ctx context.Context, token string) ([]byte, error) {
 		setStatus(event, row.ShiftStatus == "cancelled" || row.EventStatus == "cancelled")
 		cal.Children = append(cal.Children, event.Component)
 	}
+	for _, row := range registrations {
+		event := newEvent(
+			row.ID, row.StartsAt, row.EndsAt, stamp, laterOf(row.ItemUpdatedAt, row.EventUpdatedAt),
+			row.ItemVersion+int64(row.EventVersion),
+		)
+		summary := row.EventName
+		if row.ItemName != "" && row.ItemName != row.EventName {
+			summary += " · " + row.ItemName
+		}
+		event.Props.SetText(ical.PropSummary, summary)
+		if row.Location != "" {
+			event.Props.SetText(ical.PropLocation, row.Location)
+		}
+		setStatus(event, row.ItemStatus == "cancelled" || row.EventStatus == "cancelled")
+		cal.Children = append(cal.Children, event.Component)
+	}
 	var buffer bytes.Buffer
 	if err := ical.NewEncoder(&buffer).Encode(cal); err != nil {
 		return nil, fmt.Errorf("encode calendar feed: %w", err)
@@ -72,7 +95,7 @@ func (s *Service) ICS(ctx context.Context, token string) ([]byte, error) {
 	return buffer.Bytes(), nil
 }
 
-// newEvent starts an event whose UID is the stable id of the timeslot or shift, so a calendar updates the entry in
+// newEvent starts an event whose UID is the stable id of the timeslot, shift or programme item, so a calendar updates the entry in
 // place when times change. SEQUENCE follows the version of the source row, which only grows.
 func newEvent(id uuid.UUID, start, end, stamp, modified time.Time, sequence int64) *ical.Event {
 	event := ical.NewEvent()
