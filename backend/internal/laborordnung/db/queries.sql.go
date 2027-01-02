@@ -20,16 +20,20 @@ JOIN people p ON p.id = c.person_id
 WHERE ($1::uuid IS NULL OR c.person_id = $1::uuid)
   AND ($2::uuid IS NULL OR c.version_id = $2::uuid)
   AND ($3::text IS NULL OR c.method = $3::text)
-  AND ($4::text = ''
-       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($4::text) || '%'
-       OR lower(COALESCE(c.physical_document_reference, '')) LIKE '%' || lower($4::text) || '%')
+  AND ($4::timestamptz IS NULL OR c.confirmed_at >= $4::timestamptz)
+  AND ($5::timestamptz IS NULL OR c.confirmed_at < $5::timestamptz)
+  AND ($6::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($6::text) || '%'
+       OR lower(COALESCE(c.physical_document_reference, '')) LIKE '%' || lower($6::text) || '%')
 `
 
 type CountConfirmationsParams struct {
-	PersonID  *uuid.UUID
-	VersionID *uuid.UUID
-	Method    *string
-	Search    string
+	PersonID      *uuid.UUID
+	VersionID     *uuid.UUID
+	Method        *string
+	ConfirmedFrom pgtype.Timestamptz
+	ConfirmedTo   pgtype.Timestamptz
+	Search        string
 }
 
 func (q *Queries) CountConfirmations(ctx context.Context, arg CountConfirmationsParams) (int64, error) {
@@ -37,6 +41,8 @@ func (q *Queries) CountConfirmations(ctx context.Context, arg CountConfirmations
 		arg.PersonID,
 		arg.VersionID,
 		arg.Method,
+		arg.ConfirmedFrom,
+		arg.ConfirmedTo,
 		arg.Search,
 	)
 	var count int64
@@ -263,31 +269,35 @@ LEFT JOIN people cp ON cp.id = ca.person_id
 WHERE ($1::uuid IS NULL OR c.person_id = $1::uuid)
   AND ($2::uuid IS NULL OR c.version_id = $2::uuid)
   AND ($3::text IS NULL OR c.method = $3::text)
-  AND ($4::text = ''
-       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($4::text) || '%'
-       OR lower(COALESCE(c.physical_document_reference, '')) LIKE '%' || lower($4::text) || '%')
+  AND ($4::timestamptz IS NULL OR c.confirmed_at >= $4::timestamptz)
+  AND ($5::timestamptz IS NULL OR c.confirmed_at < $5::timestamptz)
+  AND ($6::text = ''
+       OR lower(p.first_name || ' ' || p.last_name) LIKE '%' || lower($6::text) || '%'
+       OR lower(COALESCE(c.physical_document_reference, '')) LIKE '%' || lower($6::text) || '%')
 ORDER BY
-  CASE WHEN $5::text = 'person' AND $6::boolean = false THEN lower(p.last_name || ' ' || p.first_name) END ASC,
-  CASE WHEN $5::text = 'person' AND $6::boolean THEN lower(p.last_name || ' ' || p.first_name) END DESC,
-  CASE WHEN $5::text = 'version' AND $6::boolean = false THEN lower(v.human_revision) END ASC,
-  CASE WHEN $5::text = 'version' AND $6::boolean THEN lower(v.human_revision) END DESC,
-  CASE WHEN $5::text = 'method' AND $6::boolean = false THEN c.method END ASC,
-  CASE WHEN $5::text = 'method' AND $6::boolean THEN c.method END DESC,
-  CASE WHEN $5::text = 'confirmedAt' AND $6::boolean = false THEN c.confirmed_at END ASC,
-  CASE WHEN $5::text = 'confirmedAt' AND $6::boolean THEN c.confirmed_at END DESC,
+  CASE WHEN $7::text = 'person' AND $8::boolean = false THEN lower(p.last_name || ' ' || p.first_name) END ASC,
+  CASE WHEN $7::text = 'person' AND $8::boolean THEN lower(p.last_name || ' ' || p.first_name) END DESC,
+  CASE WHEN $7::text = 'version' AND $8::boolean = false THEN lower(v.human_revision) END ASC,
+  CASE WHEN $7::text = 'version' AND $8::boolean THEN lower(v.human_revision) END DESC,
+  CASE WHEN $7::text = 'method' AND $8::boolean = false THEN c.method END ASC,
+  CASE WHEN $7::text = 'method' AND $8::boolean THEN c.method END DESC,
+  CASE WHEN $7::text = 'confirmedAt' AND $8::boolean = false THEN c.confirmed_at END ASC,
+  CASE WHEN $7::text = 'confirmedAt' AND $8::boolean THEN c.confirmed_at END DESC,
   c.confirmed_at DESC, c.id
-LIMIT $8 OFFSET $7
+LIMIT $10 OFFSET $9
 `
 
 type ListConfirmationsParams struct {
-	PersonID   *uuid.UUID
-	VersionID  *uuid.UUID
-	Method     *string
-	Search     string
-	Sort       string
-	Descending bool
-	PageOffset int32
-	PageLimit  int32
+	PersonID      *uuid.UUID
+	VersionID     *uuid.UUID
+	Method        *string
+	ConfirmedFrom pgtype.Timestamptz
+	ConfirmedTo   pgtype.Timestamptz
+	Search        string
+	Sort          string
+	Descending    bool
+	PageOffset    int32
+	PageLimit     int32
 }
 
 type ListConfirmationsRow struct {
@@ -308,6 +318,8 @@ func (q *Queries) ListConfirmations(ctx context.Context, arg ListConfirmationsPa
 		arg.PersonID,
 		arg.VersionID,
 		arg.Method,
+		arg.ConfirmedFrom,
+		arg.ConfirmedTo,
 		arg.Search,
 		arg.Sort,
 		arg.Descending,

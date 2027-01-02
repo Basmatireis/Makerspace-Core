@@ -27,11 +27,12 @@ import type {
   ListMachineLogbookWorkItemsSort,
   Operator,
   WorkItem,
-  WorkItemSource,
 } from '../../../api/generated/models';
 import { AttentionFlag, attentionColumnClassName } from '../../../app/components/AttentionFlag';
 import { FuzzySelectField } from '../../../app/components/FuzzyComboBox';
 import { useListPanelLayout } from '../../../app/components/ListWithPanel';
+import { PERIOD_KEYS, PeriodField, periodOf } from '../../../app/components/periodCategory';
+import { periodInstants } from '../../../app/period';
 import { formatDate, formatTime } from '../../../app/dateTime';
 import { EmptyState } from '../../../app/PageState';
 import { useCurrentUser } from '../../auth/auth';
@@ -48,7 +49,6 @@ import {
   BillingText,
   jobPhase,
   outcomeFilterOptions,
-  sourceFilterOptions,
   spanText,
   statusesFor,
   statusFilterOptions,
@@ -88,7 +88,7 @@ const columnClassName = (key: string) => {
 };
 const NO_JOBS: WorkItem[] = [];
 const WORK_REFRESH_MS = 10_000;
-const FILTER_KEYS = ['status', 'outcome', 'machine', 'process', 'source', 'billing', 'customer', 'operator'] as const;
+const FILTER_KEYS = ['status', 'outcome', 'machine', 'process', 'billing', 'customer', 'operator'] as const;
 
 function StartedCell({ item }: { item: WorkItem }) {
   const phase = jobPhase(item.status);
@@ -113,7 +113,7 @@ function JobsFilterRow({
 }: {
   prefix: string;
   value: (key: string) => string;
-  set: (key: string, id: string | null) => void;
+  set: (patch: Record<string, string | null>) => void;
   machineColumn: boolean;
   /** The jobs in the table, which name the people of a filter opened by its link. */
   listed: readonly WorkItem[];
@@ -136,7 +136,7 @@ function JobsFilterRow({
       size="md"
       options={options}
       value={value(key) || null}
-      onChange={(next) => set(key, next)}
+      onChange={(next) => set({ [key]: next })}
     />
   );
   const customerId = value('customer');
@@ -165,6 +165,7 @@ function JobsFilterRow({
   );
   return (
     <div className="jobs-filters" role="group" aria-label="Filters">
+      <PeriodField id={id('period')} values={value} onChange={set} />
       {select('status', 'Status', statusFilterOptions, 'Any status')}
       {select('outcome', 'Outcome', outcomeFilterOptions, 'Any outcome')}
       {machineColumn &&
@@ -185,7 +186,6 @@ function JobsFilterRow({
             .map((process) => ({ id: process.id, label: process.name })),
           'Any process',
         )}
-      {select('source', 'Runs', sourceFilterOptions, 'Any runs')}
       {select('billing', 'Billing', billingFilterOptions, 'Any billing')}
       {canLookup && (
         <PersonPicker<BillingParty>
@@ -195,7 +195,7 @@ function JobsFilterRow({
           size="md"
           source={billingPartySource}
           value={chosenCustomer}
-          onChange={(item) => set('customer', item?.id ?? null)}
+          onChange={(item) => set({ customer: item?.id ?? null })}
         />
       )}
       {canLookup && (
@@ -206,7 +206,7 @@ function JobsFilterRow({
           size="md"
           source={operatorSource}
           value={chosenOperator}
-          onChange={(item) => set('operator', item?.personId ?? null)}
+          onChange={(item) => set({ operator: item?.personId ?? null })}
         />
       )}
     </div>
@@ -231,7 +231,9 @@ export function JobsTable({
   const panelFits = useListPanelLayout();
   const table = useServerTableState(urlPrefix, { key: 'started', direction: 'DESC' });
   const { url } = table;
-  const [filtersOpen, setFiltersOpen] = useState(() => FILTER_KEYS.some((key) => url.get(key)));
+  const period = periodOf(Object.fromEntries(PERIOD_KEYS.map((key) => [key, url.list(key)])));
+  const activeFilters = FILTER_KEYS.filter((key) => url.get(key)).length + (period.preset === 'all' ? 0 : 1);
+  const [filtersOpen, setFiltersOpen] = useState(activeFilters > 0);
   const [jobOpen, setJobOpen] = useState(false);
   const [searchKey, setSearchKey] = useState(0);
   const searchTimer = useRef<number | undefined>(undefined);
@@ -256,7 +258,7 @@ export function JobsTable({
     search: table.search || undefined,
     status: statuses ?? undefined,
     machineId: machineIds ?? undefined,
-    source: url.get('source') ? [url.get('source') as WorkItemSource] : undefined,
+    ...periodInstants(period),
     billing: url.get('billing') ? [url.get('billing') as JobBillingState] : undefined,
     attention: attention || undefined,
     customerId: url.get('customer') || undefined,
@@ -278,7 +280,6 @@ export function JobsTable({
   const loading = query.isPending && !impossible;
   const rows = impossible ? [] : (query.data?.items ?? []);
   const total = impossible ? 0 : (query.data?.total ?? 0);
-  const activeFilters = FILTER_KEYS.filter((key) => url.get(key)).length;
   const searching = Boolean(table.search) || activeFilters > 0;
 
   const open = (selection: JobsSelection) => {
@@ -304,7 +305,7 @@ export function JobsTable({
         : { key, direction: key === 'started' ? 'DESC' : 'ASC' },
     );
   const clearFilters = () => {
-    url.clear(['q', ...FILTER_KEYS]);
+    url.clear(['q', ...FILTER_KEYS, ...PERIOD_KEYS]);
     setSearchKey((value) => value + 1);
   };
 
@@ -366,11 +367,11 @@ export function JobsTable({
                   prefix={urlPrefix}
                   machineColumn={machineColumn && !machineId}
                   value={(key) => url.get(key)}
-                  set={(key, id) => url.set({ [key]: id })}
+                  set={url.set}
                   listed={query.data?.items ?? NO_JOBS}
                 />
                 {activeFilters > 0 && (
-                  <Button kind="ghost" size="md" onClick={() => url.clear([...FILTER_KEYS])}>
+                  <Button kind="ghost" size="md" onClick={() => url.clear([...FILTER_KEYS, ...PERIOD_KEYS])}>
                     Clear all
                   </Button>
                 )}

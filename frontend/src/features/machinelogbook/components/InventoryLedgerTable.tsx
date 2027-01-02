@@ -4,6 +4,8 @@ import { Button } from '@carbon/react';
 import { TrashCan } from '@carbon/icons-react';
 import { RefLink } from '../../../app/RefLink';
 import type { InventoryTransaction, MaterialUnit } from '../../../api/generated/models';
+import { PERIOD_KEYS, periodCategory, periodOf } from '../../../app/components/periodCategory';
+import { inPeriod } from '../../../app/period';
 import { DirectoryTable, useUrlState, type Column } from '../shared/DirectoryTable';
 import { formatDateTime, formatMoney } from '../shared/format';
 import {
@@ -76,7 +78,12 @@ export function InventoryLedgerTable({
   const url = useUrlState(id);
   const typeIds = url.list('type');
   const spoolTexts = (tx: InventoryTransaction) => [own(tx), from(tx), to(tx)].map(spoolText).filter(Boolean);
-  const rows = transactions.filter((tx) => typeIds.length === 0 || typeIds.includes(tx.kind));
+  const period = periodOf(Object.fromEntries(PERIOD_KEYS.map((key) => [key, url.list(key)])));
+  const rows = transactions.filter(
+    (tx) => (typeIds.length === 0 || typeIds.includes(tx.kind)) && inPeriod(period, tx.occurredAt),
+  );
+  // A kind without an entry would only lead to an empty list.
+  const kindOptions = transactionKindOptions.filter((option) => transactions.some((tx) => tx.kind === option.id));
 
   const spoolLink = (key: string, ref: SpoolRef) => {
     const text = spoolText(ref);
@@ -202,7 +209,7 @@ export function InventoryLedgerTable({
           .join(' ')
       }
       defaultSort={{ key: 'date', direction: 'DESC' }}
-      filterCategories={[{ key: 'type', label: 'Type', options: transactionKindOptions }]}
+      filterCategories={[periodCategory(), { key: 'type', label: 'Type', options: kindOptions }]}
       empty={{
         title: 'No movements yet',
         description: 'Purchases, sales, consumption, corrections and disposals appear here.',

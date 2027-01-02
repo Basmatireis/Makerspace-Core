@@ -19,7 +19,17 @@ func (s *Server) ListEvents(
 	if err != nil {
 		return nil, err
 	}
-	query := events.ListQuery{OwnerPersonID: r.Params.OwnerPersonId}
+	query := events.ListQuery{
+		OwnerPersonID:  r.Params.OwnerPersonId,
+		HelpersMissing: r.Params.HelpersMissing != nil && *r.Params.HelpersMissing,
+		From:           r.Params.From,
+		To:             r.Params.To,
+	}
+	if r.Params.Status != nil {
+		for _, status := range *r.Params.Status {
+			query.Statuses = append(query.Statuses, events.EventStatus(status))
+		}
+	}
 	if r.Params.Scope != nil {
 		query.Scope = events.ListScope(*r.Params.Scope)
 	}

@@ -706,6 +706,15 @@ WHERE CASE sqlc.arg(scope)::text
         ELSE r.status = 'confirmed' AND (r.range_ends_at IS NULL OR r.range_ends_at >= sqlc.arg(now)::timestamptz)
       END
   AND (sqlc.narg(owner_person_id)::uuid IS NULL OR r.owner_person_id = sqlc.narg(owner_person_id)::uuid)
+  AND (sqlc.narg(statuses)::text[] IS NULL OR r.status = ANY(sqlc.narg(statuses)::text[]))
+  AND (sqlc.narg(ends_from)::timestamptz IS NULL OR r.range_ends_at >= sqlc.narg(ends_from)::timestamptz)
+  AND (sqlc.narg(starts_before)::timestamptz IS NULL OR r.range_starts_at < sqlc.narg(starts_before)::timestamptz)
+  AND (NOT sqlc.arg(helpers_missing)::boolean OR EXISTS (
+      SELECT 1 FROM event_shift_requirements rq
+      JOIN event_shifts sh ON sh.id = rq.shift_id AND sh.status <> 'cancelled'
+      WHERE rq.event_id = r.id
+        AND rq.required_count > (SELECT count(*) FROM event_shift_assignments a
+                                 WHERE a.requirement_id = rq.id AND a.status = 'active')))
   AND (sqlc.arg(search)::text = ''
        OR lower(r.name) LIKE '%' || lower(sqlc.arg(search)::text) || '%'
        OR lower(COALESCE(r.public_title, '')) LIKE '%' || lower(sqlc.arg(search)::text) || '%'

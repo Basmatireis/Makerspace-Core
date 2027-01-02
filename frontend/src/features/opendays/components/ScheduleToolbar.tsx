@@ -1,6 +1,7 @@
 import { Button, TableToolbar, TableToolbarContent, TableToolbarSearch } from '@carbon/react';
 import { Add, Calendar, Checkmark, List } from '@carbon/icons-react';
 import type { FilterDef, FilterValues } from '../model/filters';
+import { FilterTags } from '../../../app/components/FilterTags';
 import { TableFilters } from '../../../app/components/TableFilters';
 
 export type ScheduleView = 'list' | 'calendar';
@@ -39,6 +40,7 @@ export function ScheduleToolbar({
   return (
     <div className="od-toolbar">
       <TableToolbar aria-label="Schedule toolbar">
+        <FilterTags categories={filterDefs} values={filters} onChange={onFilters} />
         <TableToolbarContent>
           <TableToolbarSearch
             persistent

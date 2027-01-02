@@ -8,7 +8,7 @@ import { DateInput } from '../../app/DateInput';
 import { dateInAppTimeZone } from '../../app/dateTime';
 import { saveBlob } from '../configtransfer/helpers';
 import { useNotify } from '../machinelogbook/shared/toasts';
-import type { Period } from './period';
+import type { Period } from '../../app/period';
 
 export type ExportValues = { from: string; to: string; contents: ExportCashbookContents; format: ExportCashbookFormat };
 
