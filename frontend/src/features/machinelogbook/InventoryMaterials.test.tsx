@@ -106,6 +106,37 @@ function renderAt(route: string, extra: { path: string; element: ReactElement }[
 }
 
 describe('Inventory page', () => {
+  it('orders the articles of a category by colour, and by name on request', async () => {
+    auth.permissions = READ;
+    const colours = { Blue: '#0A2989', Brown: '#9D432C', Gray: '#8E9089', Green: '#00AE42', Red: '#C12E1F' };
+    const shades = { ...colours, White: '#FFFFFF', Black: '#000000', Clear: null };
+    serve({
+      materials: Object.entries(shades).map(([name, colorHex], index) =>
+        material({ id: invId(100 + index), name, colorName: name, colorHex }),
+      ),
+    });
+    renderAt('/workshop/inventory?tab=articles');
+    const user = userEvent.setup();
+    await screen.findByRole('table', { name: 'Articles' });
+    // Sorting renders a new table.
+    const table = () => within(screen.getByRole('table', { name: 'Articles' }));
+    const names = () =>
+      table()
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+        .filter((text) => text && text in shades);
+    const byColour = ['White', 'Gray', 'Black', 'Red', 'Brown', 'Green', 'Blue', 'Clear'];
+    expect(names()).toEqual(byColour);
+
+    const header = () => table().getByRole('button', { name: /^Name/ });
+    await user.click(header());
+    expect(names()).toEqual(Object.keys(shades).sort());
+    await user.click(header());
+    expect(names()).toEqual(Object.keys(shades).sort().reverse());
+    await user.click(header());
+    expect(names()).toEqual(byColour);
+  });
+
   it('keeps the tab in the URL, sends former tab names to Materials and offers the recycle bin', async () => {
     auth.permissions = READ;
     serve();

@@ -18,6 +18,7 @@ import { SpoolDialogs, type SpoolDialog } from '../components/spoolActions';
 import { LOW_PERCENT, mountText, remainingOf, spoolPercent } from '../components/spoolShared';
 import { detectedSlotText, type WaitingSpool } from '../detectedSpools';
 import { colorsOf, Swatch } from '../inventory/colour';
+import { byColour } from '../inventory/colourOrder';
 import { ListAndSide } from '../inventory/ListAndSide';
 import { MaterialArt } from '../inventory/MaterialArt';
 import { PanelHero } from '../inventory/PanelHero';
@@ -46,6 +47,8 @@ const SHOW: Option[] = [
   { id: 'other', label: 'Wrong filament in the printer' },
 ];
 const countText = (count: number) => `${count} ${count === 1 ? 'spool' : 'spools'}`;
+const nameOf = (spool: FilamentSpool) => `${spool.materialName} ${spool.displayId}`;
+const ORDER = byColour(nameOf);
 const ranOut = (spool: FilamentSpool) => spool.attention.some((item) => item.code === 'ran_out_during_run');
 
 /** What the panel shows while no spool is chosen: those that need someone. */
@@ -258,7 +261,7 @@ function Spools({
       name: true,
       header: 'Name',
       className: 'inv-named',
-      sortValue: (spool) => `${spool.materialName} ${spool.displayId}`,
+      sortValue: nameOf,
       render: (spool) => (
         <span className="inv-double">
           <button
@@ -371,7 +374,7 @@ function Spools({
               .filter(Boolean)
               .join(' ')
           }
-          defaultSort={{ key: 'name', direction: 'ASC' }}
+          defaultSort={ORDER}
           pageSizes={[50, 100]}
           onRowClick={(spool) => toggle(spool.id)}
           groups={{ of: (spool) => spool.materialTypeName, head, rank: (spool) => rank(spool.materialTypeName) }}

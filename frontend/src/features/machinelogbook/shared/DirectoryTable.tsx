@@ -66,6 +66,8 @@ export const attentionDirectoryColumn = <T,>(attentionOf: (row: T) => readonly A
 
 export type Option = { id: string; label: string };
 export type Sort = { key: string; direction: 'ASC' | 'DESC' };
+/** No column: the rows stand in the table's own order. */
+const UNSORTED: Sort = { key: '', direction: 'ASC' };
 export const selectedOptions = (options: Option[], ids: string[]) =>
   options.filter((option) => ids.includes(option.id));
 
@@ -180,7 +182,8 @@ type ClientProps<T extends { id: string }> = {
   /** Rows before any filter or search, to tell "nothing yet" from "nothing found". */
   totalCount: number;
   searchText: (row: T) => string;
-  defaultSort: Sort;
+  /** A column, or an order of its own that no column stands for. Such an order also decides between equal rows, and a third click on a header returns to it. */
+  defaultSort: Sort | ((a: T, b: T) => number);
 };
 
 type ServerProps<T extends { id: string }> = {
@@ -231,7 +234,9 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
   const applied: FilterValues = Object.fromEntries(filterKeys.map((key) => [key, url.list(key)]));
   const hasActiveFilters = filterKeys.some((key) => url.get(key));
   const [searchKey, setSearchKey] = useState(0);
-  const [clientSort, setClientSort] = useState<Sort>(server ? { key: '', direction: 'ASC' } : props.defaultSort);
+  const [clientSort, setClientSort] = useState<Sort>(
+    server || typeof props.defaultSort === 'function' ? UNSORTED : props.defaultSort,
+  );
   const sort = server ? (props.sort ?? clientSort) : clientSort;
   const search = url.get('q');
   const searchTimer = useRef<number | undefined>(undefined);
@@ -239,6 +244,7 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
 
   const clientRows = server ? null : props.rows;
   const rank = groups?.rank;
+  const ownOrder = !server && typeof props.defaultSort === 'function' ? props.defaultSort : undefined;
   const searchText = server ? null : props.searchText;
   // Filters and sorts the whole client-side table, so it is recomputed only when rows, sort or search change.
   const clientVisible = useMemo(() => {
@@ -247,20 +253,20 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
     const direction = clientSort.direction === 'ASC' ? 1 : -1;
     const term = search.toLowerCase();
     const filtered = term ? clientRows.filter((row) => searchText(row).toLowerCase().includes(term)) : [...clientRows];
-    if (!column?.sortValue && !rank) return filtered;
+    if (!column?.sortValue && !rank && !ownOrder) return filtered;
     const value = column?.sortValue ?? (() => 0);
     return filtered.sort((a, b) => {
       const place = rank ? rank(a) - rank(b) : 0;
       if (place) return place;
       const x = value(a);
       const y = value(b);
-      return (
+      const order =
         (typeof x === 'number' && typeof y === 'number'
           ? x - y
-          : String(x).localeCompare(String(y), 'en', { numeric: true })) * direction
-      );
+          : String(x).localeCompare(String(y), 'en', { numeric: true })) * direction;
+      return order || (ownOrder?.(a, b) ?? 0);
     });
-  }, [clientRows, columns, clientSort, search, searchText, rank]);
+  }, [clientRows, columns, clientSort, search, searchText, rank, ownOrder]);
 
   const matching = server ? props.total : clientVisible.length;
   const pageSize = pageSizes.includes(Number(url.get('pageSize'))) ? Number(url.get('pageSize')) : defaultPageSize;
@@ -280,10 +286,13 @@ export function DirectoryTable<T extends { id: string }>(props: Props<T>) {
   const nameKey = nameColumn?.name === false ? undefined : nameColumn?.key;
   const headers = columns.map(({ key, header }) => ({ key, header }));
   const sortBy = (column: Column<T>) => {
+    const first = column.firstDirection ?? 'ASC';
     const next: Sort =
-      sort.key === column.key
-        ? { key: column.key, direction: sort.direction === 'ASC' ? 'DESC' : 'ASC' }
-        : { key: column.key, direction: column.firstDirection ?? 'ASC' };
+      sort.key !== column.key
+        ? { key: column.key, direction: first }
+        : ownOrder && sort.direction !== first
+          ? UNSORTED
+          : { key: column.key, direction: sort.direction === 'ASC' ? 'DESC' : 'ASC' };
     if (server && props.onSortChange) props.onSortChange(next);
     else setClientSort(next);
   };
