@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button, Checkbox, CheckboxGroup, Popover, PopoverContent, RadioButton, RadioButtonGroup } from '@carbon/react';
 import { Filter } from '@carbon/icons-react';
+import { useFilterPanelPlace } from './components/useFilterPanelPlace';
 import './batchFilter.scss';
 
 /** Staged or applied selection: category key -> chosen ids. Single-value criteria (a date, one customer) use a list of at most one id. */
@@ -51,13 +52,12 @@ export const toPatch = (values: FilterValues, keys: string[]) =>
  */
 export function BatchFilter({ id, label, categories, applied, onApply, onReset }: Props) {
   const [open, setOpen] = useState(false);
-  // Opens towards the side with more room, so a trigger that wrapped to the left of a narrow toolbar keeps the panel on screen.
-  const [align, setAlign] = useState<'bottom-end' | 'bottom-start'>('bottom-end');
   const [staged, setStaged] = useState<FilterValues>(applied);
   const wrapper = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const headingId = useId();
+  useFilterPanelPlace(wrapper, panel, open);
   const count = categories.reduce(
     (total, category) => total + keysOf(category).reduce((sum, key) => sum + (applied[key]?.length ?? 0), 0),
     0,
@@ -73,13 +73,12 @@ export function BatchFilter({ id, label, categories, applied, onApply, onReset }
       return;
     }
     setStaged(applied);
-    const rect = trigger.current?.getBoundingClientRect();
-    setAlign(rect && rect.right < window.innerWidth / 2 ? 'bottom-start' : 'bottom-end');
     setOpen(true);
   };
 
   useEffect(() => {
-    if (open) panel.current?.focus();
+    // The page stays where it is: a panel taller than the window starts at its first filter.
+    if (open) panel.current?.focus({ preventScroll: true });
   }, [open]);
   useEffect(() => {
     if (!open) return undefined;
@@ -126,7 +125,7 @@ export function BatchFilter({ id, label, categories, applied, onApply, onReset }
         }
       }}
     >
-      <Popover open={open} align={align} isTabTip className="app-batch-filter__popover">
+      <Popover open={open} align="bottom-end" isTabTip className="app-batch-filter__popover">
         <Button
           ref={trigger}
           hasIconOnly

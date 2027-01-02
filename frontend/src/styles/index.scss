@@ -1171,7 +1171,12 @@ body.panel-sheet-open .app-main > * {
   flex: 1 1 auto;
   min-block-size: 0;
   flex-direction: column;
-  overflow: hidden;
+}
+
+// The page itself never scrolls; a sticky header row would be pushed down over the toolbar on phones.
+.roles-page > .page-header-row {
+  position: relative;
+  inset-block-start: auto;
 }
 
 .roles-page > .page-shell__content {
@@ -1837,6 +1842,28 @@ body.panel-sheet-open .app-main > * {
 
   .roles-matrix__permission-col {
     inline-size: 18rem;
+  }
+}
+
+// Search and filter share the first row on phones, the buttons take the second.
+@media (max-width: 41.98rem) {
+  .roles-workspace,
+  .roles-workspace--panel-open {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .roles-toolbar {
+    flex-wrap: wrap;
+    block-size: auto;
+    max-block-size: none;
+  }
+
+  .roles-toolbar__search-slot {
+    flex: 1 1 calc(100% - 3rem);
+  }
+
+  .roles-toolbar > .cds--btn {
+    flex: 1 1 auto;
   }
 }
 

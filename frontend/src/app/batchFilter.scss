@@ -10,10 +10,10 @@
 .app-batch-filter__popover {
   display: flex;
 }
-// Wide enough for every column next to each other; when that does not fit, columns wrap into another row. Never scrolls.
+// Wide enough for every column next to each other. useFilterPanelPlace limits it to the list; then columns wrap into
+// another row. Never scrolls.
 .app-batch-filter__popover > .cds--popover > .cds--popover-content {
   inline-size: max-content;
-  max-inline-size: min(calc(100vw - 28rem), 76rem);
 }
 .app-batch-filter__trigger--open {
   position: relative;
