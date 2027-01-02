@@ -199,6 +199,7 @@ export class PlayerRuntime {
           events: saved.events,
           calendar: saved.calendar ?? null,
           timelapses: saved.timelapses ?? null,
+          todos: saved.todos,
           streams: [],
           skewMs: saved.skewMs,
         };
@@ -328,6 +329,7 @@ export class PlayerRuntime {
       events: live.events,
       calendar: live.calendar ?? null,
       timelapses: live.timelapses ?? null,
+      todos: live.todos,
       streams: live.streams,
       skewMs: Date.parse(live.serverTime) - this.now() || 0,
     };
@@ -420,7 +422,14 @@ export class PlayerRuntime {
   /** Keeps the parts of live data that may outlive a restart (never machines). */
   private persistLive(live: LiveSnapshot) {
     if (!this.store) return;
-    const key = JSON.stringify([live.announcements, live.openDays, live.events, live.calendar, live.timelapses]);
+    const key = JSON.stringify([
+      live.announcements,
+      live.openDays,
+      live.events,
+      live.calendar,
+      live.timelapses,
+      live.todos,
+    ]);
     const now = this.now();
     if (this.savedLive && this.savedLive.key === key && now - this.savedLive.at < LIVE_SAVE_INTERVAL_MS) return;
     this.savedLive = { key, at: now };
@@ -432,6 +441,7 @@ export class PlayerRuntime {
       events: live.events,
       calendar: live.calendar,
       timelapses: live.timelapses,
+      todos: live.todos,
     };
     void this.store.saveLive(payload).catch(() => undefined);
   }

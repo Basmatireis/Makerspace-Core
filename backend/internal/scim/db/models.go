@@ -3292,11 +3292,11 @@ type WorkingGroupTicketFollower struct {
 
 type WorkingGroupTodo struct {
 	ID                uuid.UUID
-	GroupID           uuid.UUID
+	GroupID           *uuid.UUID
 	Title             string
 	AssigneePersonID  *uuid.UUID
 	DueOn             pgtype.Date
-	ColumnID          uuid.UUID
+	ColumnID          *uuid.UUID
 	RepeatEveryDays   *int32
 	DoneAt            pgtype.Timestamptz
 	CreatedByPersonID *uuid.UUID

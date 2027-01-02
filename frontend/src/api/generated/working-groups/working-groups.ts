@@ -3182,7 +3182,7 @@ export const getListWorkingGroupTodosUrl = (params?: ListWorkingGroupTodosParams
 }
 
 /**
- * Requires `working_groups.read`. Returns the to-dos of the groups the caller is inside (a member or `working_groups.manage`), optionally of one group. Everybody else gets an empty list.
+ * Requires `working_groups.read`. Returns the to-dos of the whole makerspace, which have no group, and those of the groups the caller is inside (a member or `working_groups.manage`); with `groupId` only those of that group.
  * @summary List to-dos
  */
 export const listWorkingGroupTodos = async (params?: ListWorkingGroupTodosParams, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoList> => {
@@ -3206,7 +3206,7 @@ export const getCreateWorkingGroupTodoUrl = () => {
 }
 
 /**
- * Requires being inside the group. Without a column the to-do goes to the group's first column. A machine must belong to the group (422 `machine_not_in_working_group`). Maintenance that comes back is a plan of `/machine-maintenance` instead.
+ * Requires being inside the group. Without a group the to-do is for the whole makerspace: everybody with `working_groups.read` may add, change, tick off and delete it, it has no column, machine or link, needs a date only when it repeats, and stands on the workshop screens. Everybody may take it; giving it to somebody else requires `working_groups.manage` or leading a group. Without a column the to-do of a group goes to its first column. A machine must belong to the group (422 `machine_not_in_working_group`). Maintenance that comes back is a plan of `/machine-maintenance` instead.
  * @summary Add a to-do
  */
 export const createWorkingGroupTodo = async (createWorkingGroupTodoRequest: CreateWorkingGroupTodoRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoDetail> => {
@@ -3230,7 +3230,7 @@ export const getGetWorkingGroupTodoUrl = (todoId: string,) => {
 }
 
 /**
- * Requires being inside the group; for everybody else the to-do does not exist (404).
+ * Requires being inside the group of the to-do, if it has one; for everybody else the to-do does not exist (404).
  * @summary Get a to-do
  */
 export const getWorkingGroupTodo = async (todoId: string, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupTodoDetail> => {
@@ -3254,7 +3254,7 @@ export const getUpdateWorkingGroupTodoUrl = (todoId: string,) => {
 }
 
 /**
- * Requires being inside the group (404 otherwise). Optimistic locking (409 `stale_write`).
+ * Requires being inside the group of the to-do, if it has one (404 otherwise). Optimistic locking (409 `stale_write`).
  * @summary Change a to-do
  */
 export const updateWorkingGroupTodo = async (todoId: string,

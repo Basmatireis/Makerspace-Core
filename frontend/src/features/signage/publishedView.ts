@@ -46,6 +46,7 @@ export function renderMachinesOf(preview: SignageDisplayPreview): RenderMachine[
     progressPercent: machine.progressPercent,
     remainingMinutes: machine.remainingMinutes,
     stale: machine.stale,
+    outOfService: machine.outOfService,
   }));
 }
 
@@ -62,6 +63,8 @@ export function resolvePublished(preview: SignageDisplayPreview, options: Publis
       tone: item.tone,
       showAs: item.showAs,
       ...spokenText(item, now),
+      titleEn: item.titleEn,
+      bodyEn: item.bodyEn,
       bodyFormat: item.bodyFormat,
       bodyCss: item.bodyCss,
       color: item.color,
@@ -93,6 +96,7 @@ export function resolvePublished(preview: SignageDisplayPreview, options: Publis
     events: preview.live.events,
     calendar: preview.live.calendar,
     timelapses: preview.live.timelapses,
+    todos: preview.live.todos,
     timelapseUrl: (clip) => timelapseContentUrl(clip.runId, clip.sha256),
     timeZone,
     multiMode: result.multiMode,

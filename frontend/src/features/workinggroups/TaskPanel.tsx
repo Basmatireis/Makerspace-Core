@@ -30,7 +30,19 @@ import { useCurrentUser } from '../auth/auth';
 import { hasPermission, mayChangeThings, PermissionId } from '../auth/permissions';
 import { canManageWorkingGroups, workingGroupTicketOptions, workingGroupTodoOptions } from './queries';
 import { formatDate } from '../../app/dateTime';
-import { firstName, formatDateOnly, kindLine, personName, repeatLabel, type Task } from './taskModel';
+import {
+  firstName,
+  formatDateOnly,
+  isMakerspaceTodo,
+  isOnScreens,
+  kindLine,
+  personName,
+  repeatLabel,
+  shownFrom,
+  todayOn,
+  type Task,
+} from './taskModel';
+import { MakerspaceAssigneePicker } from './MakerspaceAssigneePicker';
 import { saveErrorText, taskErrorText, useWgMutation } from './useWgMutation';
 
 interface Props {
@@ -67,7 +79,6 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
       : updateWorkingGroupTodo(task.id, {
           expectedVersion: task.version,
           ...body,
-          dueOn: body.dueOn ?? undefined,
         }),
   );
   const reopen = useWgMutation(() => (isTicket ? reopenWorkingGroupTicket(task.id) : reopenWorkingGroupTodo(task.id)));
@@ -84,6 +95,7 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
 
   const mayWrite = mayChangeThings(currentUser);
   const inside = task.inside && mayWrite;
+  const general = isMakerspaceTodo(task);
   const members = group?.members ?? [];
   const columns = group?.columns ?? [];
   const status = STATUS_TAG[task.state];
@@ -95,7 +107,7 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
     <DetailPanel>
       <DetailPanelHead
         title={task.title}
-        meta={`${isTicket ? 'Ticket' : 'To-do'} · ${task.groupName ?? 'No working group'}`}
+        meta={`${isTicket ? 'Ticket' : 'To-do'} · ${general ? 'Makerspace' : (task.groupName ?? 'No working group')}`}
         secondary={kindLine(task).split(' · ').slice(1).join(' · ')}
         helper={
           <Tag size="sm" type={status.type}>
@@ -182,12 +194,14 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
         )}
       </div>
 
-      <TaskLinkLine
-        task={task}
-        link={ticket?.link ?? task.todo?.link}
-        canEdit={inside}
-        canSeeTargets={Boolean(group?.isMember || group?.isLead) || manage || finance}
-      />
+      {!general && (
+        <TaskLinkLine
+          task={task}
+          link={ticket?.link ?? task.todo?.link}
+          canEdit={inside}
+          canSeeTargets={Boolean(group?.isMember || group?.isLead) || manage || finance}
+        />
+      )}
 
       {ticket?.body && <p className="wg-panel-body">{ticket.body}</p>}
       {ticket?.useStatus && (
@@ -214,7 +228,17 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
         {(task.state === 'open' || !isTicket) && (
           <>
             <Fact label="Who" wide={inside}>
-              {inside ? (
+              {inside && general ? (
+                <MakerspaceAssigneePicker
+                  id={`wg-who-${task.key}`}
+                  titleText="Who"
+                  hideLabel
+                  size="sm"
+                  value={task.assignee ?? null}
+                  disabled={patch.isPending}
+                  onChange={(person) => patch.mutate({ assigneePersonId: person?.personId ?? null })}
+                />
+              ) : inside ? (
                 <MemberPicker
                   id={`wg-who-${task.key}`}
                   titleText="Who"
@@ -242,7 +266,7 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
                   value={task.dueOn ?? ''}
                   onChange={(value) => {
                     if (value === (task.dueOn ?? '')) return;
-                    if (value === '' && !isTicket) return;
+                    if (value === '' && !isTicket && (!general || task.repeatEveryDays)) return;
                     patch.mutate({ dueOn: value === '' ? null : value });
                   }}
                 />
@@ -252,6 +276,15 @@ export function TaskPanel({ task, group, me, onPlan, onAnswer, onGone }: Props) 
                 'No due date'
               )}
             </Fact>
+            {general && (
+              <Fact label="On the PC screens">
+                {!open
+                  ? 'No'
+                  : isOnScreens(task, todayOn())
+                    ? 'Yes, until it is done'
+                    : `From ${formatDateOnly(shownFrom(task)!)}`}
+              </Fact>
+            )}
             {task.groupId && (
               <Fact label="Column">
                 {inside ? (

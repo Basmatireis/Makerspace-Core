@@ -7,7 +7,7 @@ import type {
 import { ASSET_CACHE, assetKey, LIVE_KEY, MANIFEST_KEY, STATE_CACHE, TIMELAPSE_CACHE } from './cacheKeys';
 
 // The offline cache. Only published signage content lives here (the manifest, its assets and the last announcements, open
-// days, events, calendar and timelapse list; the clips themselves are in timelapseCache.ts): the same things the display shows on the wall. Never credentials, tokens or machine status.
+// days, events, calendar, to-dos and timelapse list; the clips themselves are in timelapseCache.ts): the same things the display shows on the wall. Never credentials, tokens or machine status.
 
 /** The device ran out of storage (or would). The old revision keeps playing. */
 export class CacheQuotaError extends Error {
@@ -27,6 +27,7 @@ export type PersistedLive = {
   /** Absent in data saved by an older player. */
   calendar?: SignagePlayerLive['calendar'];
   timelapses?: SignagePlayerLive['timelapses'];
+  todos?: SignagePlayerLive['todos'];
 };
 
 export type StorageUse = { usedBytes: number; quotaBytes: number };
