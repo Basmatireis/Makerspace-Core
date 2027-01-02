@@ -5,15 +5,14 @@ import { PageShell } from '../src/app/PageShell';
 import { StackCard } from '../src/app/components/CardList';
 
 const ROWS = [
-  ['Aufbau', 'Jeder Reiter ist anders gebaut, und man scrollt durch viele Diagramme.', 'Alle Reiter sind gleich gebaut: oben Kennzahlen, darunter ein Bild zur gewählten Zahl, rechts die Details. Am Computer passt alles auf einen Schirm.', 'overview'],
-  ['Einstieg', 'Sechs Kacheln und drei Diagramme. Was davon wichtig ist, musst du selbst herausfinden.', '„Stands out“ steht rechts neben dem Diagramm und nennt, was gerade ungewöhnlich ist. Ein Klick führt zur Ursache.', 'overview'],
-  ['Zeitraum und Filter', 'Nur der Zeitraum, als eigene Zeile.', 'Ein Knopf in der Kopfzeile der App mit Semestern, Vergleich und eigenen Daten, daneben das Filtermenü der App. Beides gilt auf allen Reitern.', 'overview'],
-  ['Hinter die Zahl schauen', 'Geht nicht. Die Diagramme lassen sich nicht anklicken.', 'Jede Woche, jede Maschine und jeder Fehlergrund lässt sich öffnen, bis zu den einzelnen Jobs.', 'machines'],
-  ['Besuche und Open Days', 'Kommen in der Statistik nicht vor.', 'Welche Stunden voll sind, wie viele Besucher auf jede Person im Dienst kommen und welcher Wochentag sich lohnt.', 'visits'],
-  ['Geld und Material', 'Diagramme zu Preisgruppen, Material in einem eigenen Reiter.', 'Vom berechneten Preis bis zu dem, was übrig bleibt. Dazu offene Beträge und wie lange das Material noch reicht.', 'money'],
-  ['Eigene Fragen', '„Explore“ kann 14 feste Kombinationen.', 'Elf Werte, acht Aufteilungen, über Zeit, Wochentag oder Uhrzeit. Speichern, teilen oder in einen Bericht übernehmen.', 'explore'],
+  ['Aufbau', 'Jeder Reiter ist anders gebaut, und man scrollt durch viele Diagramme.', 'Ein Reiter pro Thema, darin Gruppen mit Seiten. Alle sind gleich gebaut: oben die Kennzahlen, darunter ein Bild, rechts die Details. Auffälliges steht direkt bei der Seite, die es betrifft.', 'visitors'],
+  ['Besuche', 'Kommen in der Statistik nicht vor.', 'Besuche pro Woche, für jeden einzelnen Open Day, nach Wochentag und nach Uhrzeit. Dazu Besucher pro Person im Dienst und wie viele Eingeschulte die Geräte wirklich nutzen.', 'visitors'],
+  ['Wann welches Gerät läuft', 'Nur Stunden pro Maschine als Summe.', 'Eine Zeitleiste mit allen Läufen und den Open Days dahinter, für eine Woche oder einen Tag. Dazu, wie viel der Laufzeit auf Open Days fällt und auf welche.', 'machines'],
+  ['Jobs', 'Anzahl und Erfolg im Überblick.', 'Durchschnittliche Länge, Durchschnittspreis und Fehlerquote pro Maschine, jeweils mit Verteilung und Vergleich.', 'jobs'],
+  ['Einnahmen und Ausgaben', 'Nur was Jobs gekostet haben, nach Preisgruppe.', 'Einnahmen gegen Einkäufe über die Zeit. Was jeder Artikel, jede Variante, jede Maschine und jede Preisgruppe eingebracht hat, auch pro Maschinenstunde.', 'money'],
+  ['Material', 'Verbrauch als Diagramm.', 'Was verbraucht wurde, was in Fehldrucken verloren ging, wie lange der Bestand noch reicht und was nachzukaufen ist.', 'material'],
+  ['Eigene Fragen', '„Explore“ kann 14 feste Kombinationen.', 'Dreizehn Werte, acht Aufteilungen, über Zeit, Wochentag oder Uhrzeit. Speichern, teilen oder in einen Bericht übernehmen.', 'explore'],
   ['Bericht', 'Gibt es nicht.', 'Ein eigener Reiter mit Baukasten wie bei den PDF-Vorlagen, eigenen Vorlagen und Formaten von A4 bis 16:9. Herunterladen als PDF, PNG oder CSV.', 'report'],
-  ['Daten mitnehmen', 'Geht nicht.', 'Jedes Bild lässt sich als Tabelle zeigen und als CSV herunterladen.', 'machines'],
 ] as const;
 export function Concept() {
   return (
@@ -35,7 +34,7 @@ export function Concept() {
           <StackCard title="Was bewusst fehlt">
             <ul className="st-bullets">
               <li>Statistiken über einzelne Personen, auch über das Team. Gezählt werden nur Gruppen.</li>
-              <li>Einkäufe und Reparaturen. „Übrig“ heißt hier nur: verrechnet minus Material.</li>
+              <li>Strom, Miete und Arbeitszeit. Ausgaben sind nur, was als Einkauf in Core steht.</li>
               <li>Wie oft jemand wiederkommt. Core speichert absichtlich nicht, wer wann da war.</li>
             </ul>
           </StackCard>

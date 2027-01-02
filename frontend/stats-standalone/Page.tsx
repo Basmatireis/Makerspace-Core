@@ -4,20 +4,21 @@ import { useSearchParams } from 'react-router-dom';
 import { PageShell } from '../src/app/PageShell';
 import type { Go } from './Board';
 import { Controls, FilterChips, JobsDialog } from './parts';
-import { Overview } from './Overview';
-import { Visits } from './Visits';
+import { Visitors } from './Visitors';
 import { Machines } from './Machines';
+import { Jobs } from './Jobs';
 import { Money } from './Money';
+import { Material } from './Material';
 import { Explore } from './Explore';
 import { Report } from './Report';
 
-const TABS = [['overview', 'Overview'], ['visits', 'Visits'], ['machines', 'Machines'], ['money', 'Money & material'], ['explore', 'Explore'], ['report', 'Report']] as const;
-const PAGES = { overview: Overview, visits: Visits, machines: Machines, money: Money, explore: Explore, report: Report };
+const TABS = [['visitors', 'Visitors'], ['machines', 'Machines'], ['jobs', 'Jobs'], ['money', 'Money'], ['material', 'Material'], ['explore', 'Explore'], ['report', 'Report']] as const;
+const PAGES = { visitors: Visitors, machines: Machines, jobs: Jobs, money: Money, material: Material, explore: Explore, report: Report };
 export function StatisticsPage() {
   const [params, setParams] = useSearchParams();
   const [target, setTarget] = useState<{ figure?: string; pick?: string; at: number }>({ at: 0 });
-  const tab = params.get('tab') ?? 'overview';
-  const go: Go = (next, figure, pick) => { setTarget({ figure, pick, at: target.at + 1 }); setParams(next === 'overview' ? {} : { tab: next }); window.scrollTo(0, 0); };
+  const tab = params.get('tab') ?? 'visitors';
+  const go: Go = (next, figure, pick) => { setTarget({ figure, pick, at: target.at + 1 }); setParams({ tab: next }); window.scrollTo(0, 0); };
   return (
     <Tabs selectedIndex={Math.max(0, TABS.findIndex(([id]) => id === tab))} onChange={({ selectedIndex }) => go(TABS[selectedIndex][0])}>
       <PageShell title="Statistics" titleAdornment={<Tag size="sm" type="blue">Sample data</Tag>} width="wide" className="st-page" actions={<Controls />}

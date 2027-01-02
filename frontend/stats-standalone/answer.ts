@@ -16,8 +16,8 @@ export function answerOf(view: Question, { now, then, shift, range }: Data) {
   const step = stepOf(range);
   const axis: Point[] = view.over === 'time'
     ? bucketsOf(range, step).map((bucket) => ({ label: bucket.label, title: bucket.title, closed: bucket.closed, events: bucket.events, of: (data, old) => within(data, bucket, old ? shift : 0) }))
-    : view.over === 'weekday' ? [0, 1, 2, 3, 4].map((day) => ({ label: WEEKDAYS[day], title: WEEKDAYS[day], events: [], of: (data) => ({ jobs: data.jobs.filter((job) => weekdayOf(job.day) === day), days: data.days.filter((item) => item.weekday === day) }) }))
-      : view.over === 'hour' ? Array.from({ length: 8 }, (_, index) => index + 12).map((hour) => ({ label: `${hour}:00`, title: `${hour}:00 – ${hour + 1}:00`, events: [], of: (data) => ({ jobs: data.jobs.filter((job) => Math.floor(job.start) === hour), days: [] }) }))
+    : view.over === 'weekday' ? [0, 1, 2, 3, 4, 5, 6].map((day) => ({ label: WEEKDAYS[day], title: WEEKDAYS[day], events: [], of: (data) => ({ jobs: data.jobs.filter((job) => weekdayOf(job.day) === day), days: data.days.filter((item) => item.weekday === day) }) }))
+      : view.over === 'hour' ? Array.from({ length: 13 }, (_, index) => index + 9).map((hour) => ({ label: `${hour}:00`, title: `${hour}:00 – ${hour + 1}:00`, events: [], of: (data) => ({ jobs: data.jobs.filter((job) => Math.floor(job.start) === hour), days: [] }) }))
         : [{ label: 'Total', title: 'Total', events: [], of: (data) => data }];
   // Four parts keep a colour of their own; the rest is one grey "Other". Rates cannot be summed, so there the four largest stay.
   const parts = dim ? split(now, dim, what) : [];

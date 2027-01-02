@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 export type Series = { name: string; values: number[] };
-export const colorOf = (index: number, name: string) => (name === 'Other' || name === 'Andere' ? 'var(--st-other)' : `var(--st-${(index % 4) + 1})`);
+export const colorOf = (index: number, name: string) => (['Other', 'Andere', 'On other days'].includes(name) ? 'var(--st-other)' : `var(--st-${(index % 4) + 1})`);
 
 function useSize() {
   const ref = useRef<HTMLDivElement>(null);
@@ -44,7 +44,7 @@ export function Columns({ label, labels, titles = labels, series, format, lines,
   const bar = Math.min(20, Math.max(3, slot * 0.5));
   const x = (index: number) => plot.left + slot * (index + 0.5);
   const y = (value: number) => plot.bottom - ((value - min) / (max - min || 1)) * (plot.bottom - plot.top);
-  const every = Math.ceil(Math.max(...labels.map((item) => item.length)) * 7 / slot);
+  const every = Math.ceil((Math.max(...labels.map((item) => item.length)) * 7 + 12) / slot);
   const active = hover ?? null;
   const runs: { from: number; to: number; name: string }[] = [];
   closed.forEach((name, index) => { const last = runs[runs.length - 1]; if (!name) return; if (last?.name === name && last.to === index - 1) last.to = index; else runs.push({ from: index, to: index, name }); });
@@ -129,7 +129,7 @@ export function Bars({ rows, onPick, hint, limit = 6 }: { rows: Bar[]; onPick?: 
   );
 }
 
-export type Cell = { key: string; row: number; column: number; value: number; text: string; title: string };
+export type Cell = { /** Underlined, for hours with an open day. */ mark?: boolean;  key: string; row: number; column: number; value: number; text: string; title: string };
 export function Heat({ rows, columns, cells, selected, onSelect, label }: { rows: string[]; columns: string[]; cells: Cell[]; selected?: string; onSelect?: (key: string) => void; label: string }) {
   const top = Math.max(1e-9, ...cells.map((cell) => cell.value));
   return (
@@ -139,7 +139,7 @@ export function Heat({ rows, columns, cells, selected, onSelect, label }: { rows
         const cell = cells.find((item) => item.row === row && item.column === column);
         if (!cell) return <span key={`${row}-${column}`} className="st-heat__none" />;
         const share = cell.value / top;
-        return <button type="button" key={cell.key} aria-label={cell.title} title={cell.title} aria-pressed={selected === cell.key} className={share > 0.8 ? 'is-strong' : ''} style={{ '--share': `${Math.round(8 + share * 92)}%` } as React.CSSProperties} onClick={() => onSelect?.(cell.key)}>{cell.text}</button>;
+        return <button type="button" key={cell.key} aria-label={cell.title} title={cell.title} aria-pressed={selected === cell.key} className={`${share > 0.8 ? 'is-strong' : ''}${cell.mark ? ' is-marked' : ''}`} style={{ '--share': `${Math.round(8 + share * 92)}%` } as React.CSSProperties} onClick={() => onSelect?.(cell.key)}>{cell.text}</button>;
       })])}
     </div>
   );

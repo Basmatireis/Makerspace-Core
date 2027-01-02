@@ -152,7 +152,7 @@ function Shell() {
   );
 }
 
-const TABS = ['overview', 'visits', 'machines', 'money', 'explore', 'report'];
+const TABS = ['visitors', 'machines', 'jobs', 'money', 'material', 'explore', 'report'];
 const start = location.hash.slice(1);
 const router = createMemoryRouter(
   [{ element: <Shell />, children: [{ path: '/entwurf', element: <Concept /> }, { path: '*', element: <StatisticsPage /> }] }],

@@ -7,7 +7,7 @@ export type Filter = Record<string, string[]>;
 export type Compare = 'year' | 'before' | 'none';
 export type Slice = { jobs: Job[]; days: OpenDay[] };
 
-const LAST = addDays(TODAY, -1);
+export const LAST = addDays(TODAY, -1);
 export const PERIODS: { id: string; label: string; range: DateRange }[] = [
   { id: 'semester', label: 'This semester', range: { from: '2026-10-01', to: LAST } },
   { id: 'last-semester', label: 'Summer semester 2026', range: { from: '2026-03-01', to: '2026-09-30' } },
@@ -68,6 +68,8 @@ export const MEASURES: Measure[] = [
   { id: 'left', label: 'Left after material', format: euro, source: 'jobs', good: 1, value: ({ jobs }) => sum(jobs.map((job) => job.charged - job.cost)), hint: 'Charged minus what the material cost, failed jobs included.' },
   { id: 'cost', label: 'Material cost', format: euro, source: 'jobs', good: 0, value: ({ jobs }) => sum(jobs.map((job) => job.cost)), hint: 'Purchase price of the material used.' },
   { id: 'lost', label: 'Material lost', format: euro, source: 'jobs', good: -1, value: ({ jobs }) => sum(jobs.filter((job) => job.outcome !== 'Successful').map((job) => job.cost)), hint: 'Purchase price of the material in failed and cancelled jobs.' },
+  { id: 'length', label: 'Average length', format: hoursText, source: 'jobs', good: 0, rate: true, value: ({ jobs }) => { const done = jobs.filter((job) => job.outcome === 'Successful'); return done.length ? sum(done.map((job) => job.hours)) / done.length : 0; }, hint: 'Of the jobs that succeeded. Failed ones stop early and would make it look shorter.' },
+  { id: 'perhour', label: 'Charged per machine hour', format: euro, source: 'jobs', good: 1, rate: true, value: ({ jobs }) => { const hours = sum(jobs.map((job) => job.hours)); return hours ? sum(jobs.map((job) => job.charged)) / hours : 0; }, hint: 'Everything charged, divided by the time the machines ran.' },
   { id: 'people', label: 'People with a job', format: count, source: 'jobs', good: 1, rate: true, value: ({ jobs }) => new Set(jobs.map((job) => job.person)).size, hint: 'Different customers. Each person counts once in every group.' },
   { id: 'average', label: 'Average price', format: euro, source: 'jobs', good: 0, rate: true, value: ({ jobs }) => { const paid = jobs.filter((job) => job.charged > 0); return paid.length ? sum(paid.map((job) => job.charged)) / paid.length : 0; }, hint: 'Of the jobs that were charged.' },
   { id: 'inside', label: 'People in the lab', format: decimal, source: 'days', good: 0, rate: true, value: ({ days }) => { const all = days.flatMap((day) => day.people); return all.length ? sum(all) / all.length : 0; }, hint: 'Average over the hours the lab was open.' },
@@ -81,7 +83,7 @@ const same = (key: string) => key;
 export const fixedOrder = (key: string) => { const all = [...MACHINES.map((item) => item.id), ...new Set(MACHINES.map((item) => item.process)), ...MATERIALS.map((item) => item.id)]; return all.indexOf(key); };
 const machineName = (id: string) => MACHINES.find((item) => item.id === id)?.name ?? id;
 const materialName = (id: string) => MATERIALS.find((item) => item.id === id)?.name ?? 'Without material';
-const HOURS = Array.from({ length: 9 }, (_, index) => String(index + 12));
+const HOURS = Array.from({ length: 14 }, (_, index) => String(index + 9));
 export const DIMENSIONS: Dimension[] = [
   { id: 'machine', label: 'Machine', source: 'jobs', of: (job) => job.machine, name: machineName, filter: true },
   { id: 'process', label: 'Process', source: 'jobs', of: (job) => job.process, name: same, filter: true },
@@ -215,20 +217,20 @@ export function findings(range: DateRange, filter: Filter, compare: Compare): Fi
     if (recent.length >= 25 && rate > before * 1.7 && rate > 12) {
       const reasons = split({ jobs: recent.filter((job) => job.reason), days: [] }, dimension('reason'), measure('jobs'));
       const total = sum(reasons.map((row) => row.value));
-      list.push({ id: `fail-${machine.id}`, tone: 'bad', weight: rate, text: `${machine.name} fails ${decimal(rate / before)} times as often as usual`, why: `${count(rate)} % of its jobs in the last 60 days, usually ${count(before)} %. ${reasons[0].name}: ${reasons[0].value} of ${total}.`, go: 'machines', figure: 'failure', pick: machine.id });
+      list.push({ id: `fail-${machine.id}`, tone: 'bad', weight: rate, text: `${machine.name} fails ${decimal(rate / before)} times as often as usual`, why: `${count(rate)} % of its jobs in the last 60 days, usually ${count(before)} %. ${reasons[0].name}: ${reasons[0].value} of ${total}.`, go: 'jobs', figure: 'failure', pick: machine.id });
     }
   }
   if (!filter.process?.length && !filter.machine?.length) {
     const cells = occupancy(now.days).filter((cell) => cell.people.length >= 3);
     const fullest = [...cells].sort((a, b) => b.perStaff - a.perStaff)[0];
-    if (fullest) list.push({ id: 'full', tone: 'info', weight: 21, text: `${WEEKDAYS[fullest.weekday]} at ${fullest.hour}:00 is the fullest hour`, why: `${count(fullest.average)} people on average, that is ${count(fullest.perStaff)} for each person on shift.`, go: 'visits', figure: 'shift', pick: `${fullest.weekday}-${fullest.hour}` });
+    if (fullest) list.push({ id: 'full', tone: 'info', weight: 21, text: `${WEEKDAYS[fullest.weekday]} at ${fullest.hour}:00 is the fullest hour`, why: `${count(fullest.average)} people on average, that is ${count(fullest.perStaff)} for each person on shift.`, go: 'visitors', figure: 'shift', pick: `${fullest.weekday}-${fullest.hour}` });
     const printers = printersAtOnce(now); const earlier = then && printersAtOnce(then);
     if (printers.noneFree > 8) list.push({ id: 'printers', tone: 'info', weight: 20, text: `No printer was free ${count(printers.noneFree)} % of the time the lab was open`, why: `That is ${count(printers.hours)} hours.${earlier ? ` ${against[0].toUpperCase()}${against.slice(1)} it was ${count(earlier.noneFree)} %.` : ''}`, go: 'machines', figure: 'free' });
   }
   // What is in stock today says nothing about a period that is over.
   if (current) for (const material of MATERIALS) {
     const { weeks, perWeek } = lasts(material.id);
-    if (weeks < 3 && (!filter.material?.length || filter.material.includes(material.id))) list.push({ id: `stock-${material.id}`, tone: 'bad', weight: 24 - weeks * 3, text: `${material.name} lasts ${weeks < 1.5 ? 'about one more week' : `about ${count(weeks)} more weeks`}`, why: `${count(material.stock)} ${material.unit} in stock, about ${count(perWeek)} ${material.unit} used per open week.`, go: 'money', figure: 'stock', pick: material.id });
+    if (weeks < 3 && (!filter.material?.length || filter.material.includes(material.id))) list.push({ id: `stock-${material.id}`, tone: 'bad', weight: 24 - weeks * 3, text: `${material.name} lasts ${weeks < 1.5 ? 'about one more week' : `about ${count(weeks)} more weeks`}`, why: `${count(material.stock)} ${material.unit} in stock, about ${count(perWeek)} ${material.unit} used per open week.`, go: 'material', figure: 'stock', pick: material.id });
   }
   if (then) {
     for (const machine of MACHINES) {
