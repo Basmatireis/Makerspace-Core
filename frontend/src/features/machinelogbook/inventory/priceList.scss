@@ -1,0 +1,38 @@
+@use '@carbon/styles/scss/breakpoint' as *;
+@use '@carbon/styles/scss/spacing' as *;
+@use '@carbon/styles/scss/theme' as *;
+
+// The window of the price list: choices on the left, the pages as they come out on the right.
+.price-list {
+  .cds--modal-content {
+    margin-block-end: 0;
+  }
+
+  &__body {
+    display: grid;
+    gap: $spacing-06;
+    align-items: start;
+
+    @include breakpoint('lg') {
+      grid-template-columns: 18rem minmax(0, 1fr);
+    }
+  }
+
+  &__help {
+    display: block;
+    color: $text-secondary;
+  }
+
+  &__preview {
+    padding: $spacing-05;
+    background: $layer-accent;
+    min-block-size: 24rem;
+
+    @include breakpoint('lg') {
+      block-size: 64vh;
+      overflow-y: auto;
+      // The pages keep their width when a longer list needs the scrollbar.
+      scrollbar-gutter: stable;
+    }
+  }
+}

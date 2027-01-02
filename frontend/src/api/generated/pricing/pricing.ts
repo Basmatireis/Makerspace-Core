@@ -21,6 +21,7 @@
 import type {
   CreatePricingGroupRequest,
   CreatePricingRuleRequest,
+  GetPriceListPdfParams,
   GetPriceQuoteParams,
   OrderPricingGroupsRequest,
   PriceQuote,
@@ -100,6 +101,39 @@ export const createPricingGroup = async (createPricingGroupRequest: CreatePricin
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(createPricingGroupRequest)
+  }
+);}
+
+
+export const getGetPriceListPdfUrl = (params: GetPriceListPdfParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/price-list.pdf?${stringifiedParams}` : `/api/v1/price-list.pdf`
+}
+
+/**
+ * Requires pricing.read and inventory.read. `notice` is a sheet for the wall with one line per material type, `full`
+ * lists every article with its number. Both are A4 and continue on further pages when they are long. Articles without
+ * a price in the chosen groups are left out. No stock levels, costs or people.
+ * @summary Download the price list as PDF
+ */
+export const getPriceListPdf = async (params: GetPriceListPdfParams, options?: Parameters<typeof apiFetch>[1]): Promise<Blob> => {
+
+  return apiFetch<Blob>(getGetPriceListPdfUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 

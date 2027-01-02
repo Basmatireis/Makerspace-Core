@@ -305,6 +305,9 @@ type Querier interface {
 	// The person's own ended jobs that are priced completely, cost something and are on no order: what they still owe
 	// for jobs. The same conditions as the not_on_order billing state of the work table.
 	ListOwnUnbilledJobs(ctx context.Context, personID *uuid.UUID) ([]ListOwnUnbilledJobsRow, error)
+	// The articles of the price list: active, not deleted, of active types. With the names and sections of the website,
+	// which are the only ones in two languages.
+	ListPriceListArticles(ctx context.Context) ([]ListPriceListArticlesRow, error)
 	// In the order they are checked: the default group last, because it takes everybody else.
 	ListPricingGroups(ctx context.Context) ([]PricingGroup, error)
 	// Rules of articles in the recycle bin are left out.

@@ -7532,6 +7532,84 @@ func (q *Queries) ListOwnUnbilledJobs(ctx context.Context, personID *uuid.UUID) 
 	return items, nil
 }
 
+const listPriceListArticles = `-- name: ListPriceListArticles :many
+SELECT m.id, m.display_id, m.name, m.unit, m.count_label, m.color_name, m.color_hex, m.material_type_id, m.variant_id, m.variant,
+       t.name AS type_name, t.kind AS type_kind, p.name AS section_name, COALESCE(p.slug, '')::text AS section_slug,
+       tn.name AS type_public_name, vn.name AS variant_public_name, cn.name AS color_public_name, w.name AS public_name
+FROM materials m
+JOIN material_types t ON t.id = m.material_type_id
+LEFT JOIN website_material_types wt ON wt.material_type_id = t.id
+LEFT JOIN website_places p ON p.kind = 'material_group' AND p.slug = wt.group_slug
+LEFT JOIN website_material_type_names tn ON tn.material_type_id = t.id
+LEFT JOIN website_material_variant_names vn ON vn.variant_id = m.variant_id
+LEFT JOIN website_color_names cn ON cn.color = lower(btrim(m.color_name))
+LEFT JOIN website_materials w ON w.material_id = m.id
+WHERE m.active AND m.deleted_at IS NULL AND t.active
+ORDER BY p.position NULLS LAST, t.position, lower(t.name), t.id, lower(m.name), m.id
+`
+
+type ListPriceListArticlesRow struct {
+	ID                uuid.UUID
+	DisplayID         string
+	Name              string
+	Unit              string
+	CountLabel        *string
+	ColorName         *string
+	ColorHex          *string
+	MaterialTypeID    uuid.UUID
+	VariantID         *uuid.UUID
+	Variant           *string
+	TypeName          string
+	TypeKind          string
+	SectionName       []byte
+	SectionSlug       string
+	TypePublicName    []byte
+	VariantPublicName []byte
+	ColorPublicName   []byte
+	PublicName        []byte
+}
+
+// The articles of the price list: active, not deleted, of active types. With the names and sections of the website,
+// which are the only ones in two languages.
+func (q *Queries) ListPriceListArticles(ctx context.Context) ([]ListPriceListArticlesRow, error) {
+	rows, err := q.db.Query(ctx, listPriceListArticles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPriceListArticlesRow{}
+	for rows.Next() {
+		var i ListPriceListArticlesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayID,
+			&i.Name,
+			&i.Unit,
+			&i.CountLabel,
+			&i.ColorName,
+			&i.ColorHex,
+			&i.MaterialTypeID,
+			&i.VariantID,
+			&i.Variant,
+			&i.TypeName,
+			&i.TypeKind,
+			&i.SectionName,
+			&i.SectionSlug,
+			&i.TypePublicName,
+			&i.VariantPublicName,
+			&i.ColorPublicName,
+			&i.PublicName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPricingGroups = `-- name: ListPricingGroups :many
 SELECT id, name, description, active, is_default, version, created_at, updated_at, position FROM pricing_groups ORDER BY active DESC, is_default, position, lower(name), id
 `
