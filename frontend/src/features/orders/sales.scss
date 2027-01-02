@@ -1,3 +1,4 @@
+@use '@carbon/styles/scss/colors';
 @use '@carbon/styles/scss/spacing' as *;
 @use '@carbon/styles/scss/type' as *;
 @use '@carbon/styles/scss/theme' as theme;
@@ -15,6 +16,10 @@
 }
 .sales-num--due {
   color: theme.$text-error;
+}
+// Carbon has no green for text: its support colour, darkened or lightened towards the text until it is readable.
+.sales-num--in {
+  color: color-mix(in srgb, #{theme.$support-success} 60%, #{theme.$text-primary});
 }
 .sales-top-gap {
   margin-block-start: $spacing-03;
@@ -230,9 +235,6 @@
   @include type-style('label-01');
   color: theme.$text-secondary;
 }
-.sales-register-panel {
-  container-type: inline-size;
-}
 .sales-register-panel .sales-hero {
   @include type-style('heading-05');
 }
@@ -262,33 +264,35 @@
 .sales-sum--box .cds--tag {
   margin: 0;
 }
-// Count, Withdraw and Deposit share the row equally; in a narrow panel they keep only their icons.
+// Count across the whole row, Withdraw (red, like Out) and Deposit (green, like In) side by side below it.
 .sales-register-actions {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: 1px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $spacing-03;
 }
 .sales-register-actions .cds--btn {
   inline-size: 100%;
   max-inline-size: none;
-  padding-inline-end: $spacing-09;
 }
-@container (max-width: 21rem) {
-  .sales-register-actions .cds--btn {
-    justify-content: center;
-    padding-inline: $spacing-03;
+.sales-register-actions__count {
+  grid-column: 1 / -1;
+}
+@mixin register-action($color, $hover, $active) {
+  background-color: $color;
+  color: theme.$text-on-color;
+  &:hover {
+    background-color: $hover;
+    color: theme.$text-on-color;
   }
-  .sales-register-actions .cds--btn .cds--btn__icon {
-    position: static;
+  &:active {
+    background-color: $active;
   }
-  .sales-register-actions__label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-  }
+}
+.sales-register-actions__out.cds--btn {
+  @include register-action(colors.$red-60, colors.$red-70, colors.$red-80);
+}
+.sales-register-actions__in.cds--btn {
+  @include register-action(colors.$green-60, colors.$green-70, colors.$green-80);
 }
 
 // Pricing -------------------------------------------------------------------------------------------------------------------
@@ -471,6 +475,10 @@
 .cds--data-table tbody tr:has(.sales-row-selected) td {
   background: theme.$layer-selected-01;
   border-block-end-color: theme.$border-subtle-selected-01;
+}
+// Red needs more contrast on the grey of the selected row, as in the other lists.
+.cds--data-table tbody tr:has(.sales-row-selected) .sales-num--due {
+  color: color-mix(in srgb, #{theme.$text-error} 80%, #{theme.$text-primary});
 }
 .sales-panel-empty {
   place-items: center;

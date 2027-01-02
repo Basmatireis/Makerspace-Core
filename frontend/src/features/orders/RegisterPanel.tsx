@@ -1,17 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Button, DefinitionTooltip, IconButton, Tag } from '@carbon/react';
-import {
-  Add,
-  ArrowRight,
-  Checkmark,
-  Close,
-  Edit,
-  Receipt,
-  Subtract,
-  TrashCan,
-  WarningAlt,
-  Wallet,
-} from '@carbon/icons-react';
+import { Add, ArrowRight, Checkmark, Close, Edit, Receipt, Subtract, TrashCan, WarningAlt } from '@carbon/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { deleteWorkingGroupIncome } from '../../api/generated/working-groups/working-groups';
 import { Link } from 'react-router-dom';
@@ -36,7 +25,7 @@ import { formatCents, formatSignedCents, toCents } from './money';
 import { periodName, type Period } from './period';
 import { useFinanceMutation } from './queries';
 
-export type RegisterAction = 'count' | 'withdrawal' | 'deposit' | 'bookahead';
+export type RegisterAction = 'count' | 'withdrawal' | 'deposit';
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
@@ -94,16 +83,14 @@ export function RegisterPanel({
   canCount,
   canMove,
   canBudget = false,
-  onWithdrawAhead,
 }: {
   journal: CashJournal;
   period: Period;
   onAction: (action: RegisterAction) => void;
   canCount: boolean;
   canMove: boolean;
-  /** working_group_finances.manage: the booked-ahead line, the button and the list of bookings. */
+  /** working_group_finances.manage: the bookings ahead from before they were removed. */
   canBudget?: boolean;
-  onWithdrawAhead?: (incomeId: string) => void;
 }) {
   const { register, facts } = journal;
   const last = register.lastCount;
@@ -140,46 +127,42 @@ export function RegisterPanel({
             <dd>{formatCents(line.cents)}</dd>
           </div>
         ))}
-        {canBudget && register.bookedAhead != null && (
-          <div>
-            <dt>
-              <DefinitionTooltip
-                definition="Counted in the working-group budget; the cash is still in the register"
-                align="bottom-left"
-                openOnHover
-              >
-                Booked ahead to the budget
-              </DefinitionTooltip>
-            </dt>
-            <dd>{formatCents(toCents(register.bookedAhead))}</dd>
-          </div>
-        )}
       </dl>
       {(canCount || canMove) && (
         <div className="sales-register-actions">
           {canCount && (
-            <Button kind="primary" size="md" renderIcon={Checkmark} onClick={() => onAction('count')}>
-              <span className="sales-register-actions__label">Count</span>
+            <Button
+              className="sales-register-actions__count"
+              size="md"
+              renderIcon={Checkmark}
+              onClick={() => onAction('count')}
+            >
+              Count
             </Button>
           )}
           {canMove && (
             <>
-              <Button kind="secondary" size="md" renderIcon={Subtract} onClick={() => onAction('withdrawal')}>
-                <span className="sales-register-actions__label">Withdraw</span>
+              <Button
+                className="sales-register-actions__out"
+                size="md"
+                renderIcon={Subtract}
+                onClick={() => onAction('withdrawal')}
+              >
+                Withdraw
               </Button>
-              <Button kind="secondary" size="md" renderIcon={Add} onClick={() => onAction('deposit')}>
-                <span className="sales-register-actions__label">Deposit</span>
+              <Button
+                className="sales-register-actions__in"
+                size="md"
+                renderIcon={Add}
+                onClick={() => onAction('deposit')}
+              >
+                Deposit
               </Button>
             </>
           )}
-          {canBudget && (
-            <Button kind="tertiary" size="md" renderIcon={Wallet} onClick={() => onAction('bookahead')}>
-              <span className="sales-register-actions__label">Book ahead to the budget</span>
-            </Button>
-          )}
         </div>
       )}
-      {canBudget && canMove && onWithdrawAhead && <BookedAheadSection onWithdraw={onWithdrawAhead} />}
+      {canBudget && <BookedAheadSection />}
       <DetailPanelSection
         title="Last count"
         action={last ? <DifferenceTag difference={toCents(last.difference)} /> : undefined}
@@ -210,8 +193,11 @@ export function RegisterPanel({
   );
 }
 
-/** The bookings ahead that are still in the register: withdraw (all or part) or undo. */
-function BookedAheadSection({ onWithdraw }: { onWithdraw: (incomeId: string) => void }) {
+/**
+ * Bookings ahead to the budget can no longer be made. The ones from before still count and hold their cash in the
+ * register, so they can be undone here; without any the section is not shown.
+ */
+function BookedAheadSection() {
   const income = useQuery(budgetIncomeQuery());
   const client = useQueryClient();
   const [undoing, setUndoing] = useState<WorkingGroupIncome | null>(null);
@@ -239,9 +225,6 @@ function BookedAheadSection({ onWithdraw }: { onWithdraw: (incomeId: string) => 
                 {formatCents(toCents(entry.amount))}
               </span>
             </span>
-            <Button kind="ghost" size="sm" aria-label={`Withdraw ${entry.note}`} onClick={() => onWithdraw(entry.id)}>
-              Withdraw
-            </Button>
             <IconButton label={`Undo booking ${entry.note}`} kind="ghost" size="sm" onClick={() => setUndoing(entry)}>
               <TrashCan />
             </IconButton>

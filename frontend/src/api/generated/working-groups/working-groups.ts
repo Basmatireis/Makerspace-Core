@@ -24,7 +24,6 @@ import type {
   CompleteWorkingGroupProjectRequest,
   CreateWorkingGroupBookingRequest,
   CreateWorkingGroupBudgetPeriodRequest,
-  CreateWorkingGroupIncomeRequest,
   CreateWorkingGroupInvoiceFormRequest,
   CreateWorkingGroupNoteRequest,
   CreateWorkingGroupProjectBody,
@@ -80,7 +79,6 @@ import type {
   WorkingGroupFormTemplate,
   WorkingGroupFormTemplateList,
   WorkingGroupGroupBudget,
-  WorkingGroupIncome,
   WorkingGroupIncomeList,
   WorkingGroupList,
   WorkingGroupNote,
@@ -784,30 +782,6 @@ export const listWorkingGroupIncome = async (params?: ListWorkingGroupIncomePara
     method: 'GET'
 
 
-  }
-);}
-
-
-export const getCreateWorkingGroupIncomeUrl = () => {
-
-
-
-
-  return `/api/v1/working-group-income`
-}
-
-/**
- * Requires `working_groups.read` and `working_group_finances.manage`. Books an amount that is still in the cash register into the budget of the current open period. The amount cannot exceed the register's expected amount minus what is already booked ahead (409 `insufficient_cash`); 409 `no_open_budget_period` without an open period.
- * @summary Book cash ahead to the budget
- */
-export const createWorkingGroupIncome = async (createWorkingGroupIncomeRequest: CreateWorkingGroupIncomeRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroupIncome> => {
-
-  return apiFetch<WorkingGroupIncome>(getCreateWorkingGroupIncomeUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(createWorkingGroupIncomeRequest)
   }
 );}
 
