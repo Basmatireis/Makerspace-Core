@@ -202,9 +202,9 @@ func TestPersonStatisticsShowEachPartWithItsPermission(t *testing.T) {
 	}
 
 	for permission, want := range map[authorization.Permission][4]bool{
-		authorization.PeopleReadAll:           {},
+		authorization.PeopleReadSelf:          {},
 		authorization.SupervisorDashboardRead: {true, false, false, false},
-		authorization.EventsReadAssignments:   {false, true, false, false},
+		authorization.EventsReadAssignments:   {}, // needs events.read too
 		authorization.MachineJobsRead:         {false, false, true, false},
 		authorization.OrdersRead:              {false, false, false, true},
 	} {
@@ -220,6 +220,13 @@ func TestPersonStatisticsShowEachPartWithItsPermission(t *testing.T) {
 		if got.Shifts == nil && got.LastStaffedAt != nil && got.LastStaffedAt.After(e.now.AddDate(0, 0, -9)) {
 			t.Fatalf("%s learns the time of a shift it may not see: %v", permission, got.LastStaffedAt)
 		}
+	}
+
+	// Who reads events and sees their helpers sees the shifts.
+	helpers := e.person("helpers", e.role("Helpers", nil,
+		authorization.PeopleReadAll, authorization.EventsRead, authorization.EventsReadAssignments).ID)
+	if got, err := e.dashboard.PersonStatistics(ctx, helpers, alice.PersonID); err != nil || got.Shifts == nil || got.Shifts.Shifts != 1 {
+		t.Fatalf("shifts for who sees the helpers = %+v, %v", got, err)
 	}
 
 	// The figures are those of the person on the page, never the reader's own.

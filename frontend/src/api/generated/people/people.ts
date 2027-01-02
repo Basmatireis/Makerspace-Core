@@ -455,8 +455,8 @@ export const getGetPersonStatisticsUrl = (personId: string,) => {
 /**
  * Requires the applicable `people.read.self` or `people.read.all` permission. The same figures as the statistics
  * on the person's own dashboard. For somebody else, the open days need `supervisor_dashboard.read` and the event
- * shifts `events.read_assignments` or a permission to staff events; `jobs` and `recentJobs` need
- * `machine_jobs.read`, `recentOrders` needs `orders.read`. Parts the caller may not read are omitted.
+ * shifts `events.read` with `events.read_assignments`, or a permission to staff events; `jobs` and `recentJobs` need
+ * `machine_jobs.read`, `recentOrders` and the `orderReference` of a job need `orders.read`. Parts the caller may not read are omitted.
  * @summary Read what one person did so far
  */
 export const getPersonStatistics = async (personId: string, options?: Parameters<typeof apiFetch>[1]): Promise<PersonStatistics> => {

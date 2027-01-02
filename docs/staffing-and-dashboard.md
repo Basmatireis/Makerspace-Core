@@ -109,13 +109,15 @@ Statistics cover all time; time spent in the space cannot be tracked, so there i
 
 People › person › Statistics shows the same tab about somebody else, from `GET /people/{personId}/statistics`. Each part needs the permission that shows it elsewhere; a part the caller may not see is left out, and `lastStaffedAt` counts only the parts shown:
 
-| Section                              | Needs beside `people.read.all`                                         |
-| ------------------------------------ | ---------------------------------------------------------------------- |
-| Membership                           | nothing                                                                |
-| Open days                            | `supervisor_dashboard.read`                                            |
-| Event shifts                         | `events.read_assignments`, `events.staffing.manage` or `events.assign` |
-| Jobs, machine time, material, recent | `machine_jobs.read`                                                    |
-| Recent orders                        | `orders.read`                                                          |
+| Section                              | Needs beside `people.read.all`                                                               |
+| ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Membership                           | nothing                                                                                      |
+| Open days                            | `supervisor_dashboard.read`                                                                  |
+| Event shifts                         | `events.read` with `events.read_assignments`, or `events.staffing.manage` or `events.assign` |
+| Jobs, machine time, material, recent | `machine_jobs.read`                                                                          |
+| Recent orders, order of a job        | `orders.read`                                                                                |
+
+Open days and the date the membership role was assigned are shown for everybody, also for people the Staffing page does not list.
 
 ### Open balance and paying
 

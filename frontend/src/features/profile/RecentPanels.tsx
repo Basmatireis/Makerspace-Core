@@ -24,7 +24,13 @@ export function RecentJobsPanel({ jobs, personId }: { jobs: PersonalRecentJob[];
       kind="on-page"
       className="db-panel"
       action={
-        <Button as={Link} to={machineLogbookPaths.jobs({ customer: personId })} kind="ghost" size="sm" renderIcon={ArrowRight}>
+        <Button
+          as={Link}
+          to={machineLogbookPaths.jobs({ customer: personId })}
+          kind="ghost"
+          size="sm"
+          renderIcon={ArrowRight}
+        >
           All jobs
         </Button>
       }
@@ -113,7 +119,13 @@ export function RecentOrdersPanel({ orders, personId }: { orders: PersonalOrder[
       kind="on-page"
       className="db-panel"
       action={
-        <Button as={Link} to={personId ? `/orders?customer=${personId}` : '/orders'} kind="ghost" size="sm" renderIcon={ArrowRight}>
+        <Button
+          as={Link}
+          to={personId ? `/orders?customer=${personId}` : '/orders'}
+          kind="ghost"
+          size="sm"
+          renderIcon={ArrowRight}
+        >
           All orders
         </Button>
       }

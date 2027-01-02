@@ -361,7 +361,7 @@ func (s *Service) PersonStatistics(
 		}
 		result.OpenDays, result.LastStaffedAt = &days, days.LastStartedAt
 	}
-	if own || events.CanSeeHelperNames(principal) {
+	if own || events.CanReadShiftStatistics(principal) {
 		shifts, err := s.events.ShiftStatisticsOf(ctx, principal, personID, now)
 		if err != nil {
 			return PersonStatistics{}, err

@@ -108,15 +108,20 @@ func (s *Service) OwnShiftStatistics(
 	return s.ShiftStatisticsOf(ctx, principal, principal.PersonID, now)
 }
 
-// ShiftStatisticsOf are the same figures for any person. Those of somebody else need `events.read_assignments` or
-// another permission that shows who is on a shift.
+// CanReadShiftStatistics reports whether the principal may see what somebody else did in event shifts: whoever reads
+// events and sees who fills a place.
+func CanReadShiftStatistics(principal authorization.Principal) bool {
+	return canRead(principal) && canSeeHelperNames(principal)
+}
+
+// ShiftStatisticsOf are the same figures for any person. Those of somebody else need CanReadShiftStatistics.
 func (s *Service) ShiftStatisticsOf(
 	ctx context.Context,
 	principal authorization.Principal,
 	personID uuid.UUID,
 	now time.Time,
 ) (OwnShiftStatistics, error) {
-	if personID != principal.PersonID && !CanSeeHelperNames(principal) {
+	if personID != principal.PersonID && !CanReadShiftStatistics(principal) {
 		return OwnShiftStatistics{}, apperror.PermissionDenied
 	}
 	row, err := eventsdb.New(s.pool).GetOwnShiftStatistics(

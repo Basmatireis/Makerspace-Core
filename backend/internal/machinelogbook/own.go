@@ -168,7 +168,10 @@ func (s *Service) RecentJobsOf(
 		if row.Own {
 			billing := BillingState(row.BillingState)
 			job.Billing = &billing
-			job.OrderReference = row.OrderReference
+			// The order of somebody else is named only with orders.read, as in the job lists.
+			if personID == p.PersonID || p.Has(authorization.OrdersRead) {
+				job.OrderReference = row.OrderReference
+			}
 		}
 		jobs = append(jobs, job)
 	}

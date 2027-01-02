@@ -20,7 +20,7 @@ import (
 
 // Participation is the helper view of an event: the person's own assignments and every shift that is open or
 // closed for signup, with its positions, fill counts and whether the person can join. Names of co-helpers need
-// CanSeeHelperNames; contact details are never part of it.
+// canSeeHelperNames; contact details are never part of it.
 // UpcomingParticipationLimit caps how many upcoming events the cross-event shift list covers.
 const UpcomingParticipationLimit = 50
 
@@ -72,7 +72,7 @@ func (s *Service) Participation(
 		Location:    event.Location,
 		Status:      EventStatus(event.Status),
 		CanSignup:   principal.Has(authorization.EventsSignup),
-		CanSeeNames: CanSeeHelperNames(principal),
+		CanSeeNames: canSeeHelperNames(principal),
 		Sessions:    []Session{},
 		Shifts:      []ParticipationShift{},
 	}
