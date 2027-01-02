@@ -39,6 +39,38 @@ function DaySheet({ day, to }: { day: StaffingDay; to: string | null }) {
   );
 }
 
+/** A sheet for every open day of the person and a dashed one for every missing one. Without a period they are no links. */
+export function DaySheets({
+  days,
+  missing,
+  periodId,
+}: {
+  days: StaffingDay[];
+  missing: number;
+  periodId: string | null;
+}) {
+  const earlier = Math.max(0, days.length - SHEET_LIMIT);
+  return (
+    <>
+      {days.length + missing > 0 && (
+        <ul className="db-days" aria-label="Your open days this semester">
+          {days.slice(earlier).map((day, index) => (
+            <li key={`${day.openDayId}-${index}`}>
+              <DaySheet day={day} to={periodId && `/open-days/${periodId}/days/${day.openDayId}`} />
+            </li>
+          ))}
+          {Array.from({ length: missing }, (_, index) => (
+            <li key={index} className="db-day is-missing" aria-hidden>
+              <Add size={20} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {earlier > 0 && <p className="db-tile__meta">and {plural(earlier, 'earlier one')}</p>}
+    </>
+  );
+}
+
 /** The coloured field at the side of the tile: whether the person is done for the semester or what is missing. */
 function State({ staffing, canFindOpenDays }: { staffing: PersonalDashboardStaffing; canFindOpenDays: boolean }) {
   const { status, semester } = staffing;
@@ -108,7 +140,6 @@ export function SemesterTile({
   const value = trainee ? staffing.staffedAsTrainee : staffing.staffed + staffing.booked;
   const target = trainee ? staffing.traineeThreshold : staffing.minimum;
   const days = trainee ? staffing.days.filter((day) => day.asTrainee) : staffing.days;
-  const earlier = Math.max(0, days.length - SHEET_LIMIT);
   const missing = Math.max(0, target - days.length);
   return (
     <Tile className="db-tile db-semester" data-guide="dashboard-semester">
@@ -118,24 +149,7 @@ export function SemesterTile({
           {target > 0 ? `${value} of ${target}` : value}{' '}
           <span>{trainee ? 'open days as trainee' : 'open days this semester'}</span>
         </p>
-        {days.length + missing > 0 && (
-          <ul className="db-days" aria-label="Your open days this semester">
-            {days.slice(earlier).map((day, index) => (
-              <li key={`${day.openDayId}-${index}`}>
-                <DaySheet
-                  day={day}
-                  to={canFindOpenDays ? `/open-days/${semester.periodId}/days/${day.openDayId}` : null}
-                />
-              </li>
-            ))}
-            {Array.from({ length: missing }, (_, index) => (
-              <li key={index} className="db-day is-missing" aria-hidden>
-                <Add size={20} />
-              </li>
-            ))}
-          </ul>
-        )}
-        {earlier > 0 && <p className="db-tile__meta">and {plural(earlier, 'earlier one')}</p>}
+        <DaySheets days={days} missing={missing} periodId={canFindOpenDays ? semester.periodId : null} />
         {trainee && status !== 'excused' && (
           <p className="db-tile__meta">Your semester minimum: {plural(staffing.minimum, 'open day')}</p>
         )}

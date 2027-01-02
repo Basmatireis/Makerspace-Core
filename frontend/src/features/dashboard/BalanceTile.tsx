@@ -14,10 +14,12 @@ type Props = {
   /** At least one order or job can be selected in the pay dialog. */
   hasPayable: boolean;
   onPay: () => void;
+  /** Says how to pay to somebody who cannot do it here. */
+  hint?: string;
 };
 
 /** What the person owes: unpaid orders and own jobs that are on no order yet. Shown at 0.00 as well. */
-export function BalanceTile({ balance, canPay, canPayJobs, hasPayable, onPay }: Props) {
+export function BalanceTile({ balance, canPay, canPayJobs, hasPayable, onPay, hint }: Props) {
   const orders = balance.unpaidOrders.length;
   const jobs = balance.unbilledJobs.length;
   const jobsBlocked = canPay && jobs > 0 && !canPayJobs;
@@ -55,6 +57,7 @@ export function BalanceTile({ balance, canPay, canPayJobs, hasPayable, onPay }: 
               </div>
             ))}
           </dl>
+          {hint && <p className="db-tile__meta">{hint}</p>}
         </>
       )}
       {jobsBlocked && (

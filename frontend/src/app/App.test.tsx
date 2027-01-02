@@ -103,6 +103,9 @@ describe('protected application routing', () => {
   it('says that somebody without room access can only read and sign up', async () => {
     server.use(
       http.get('*/api/v1/auth/me', () => HttpResponse.json({ ...currentUserFixture(), roomAccessWithdrawn: true })),
+      http.get('*/api/v1/me/dashboard', () =>
+        HttpResponse.json({ person: { firstName: 'Ada', memberSince: '2025-01-01T00:00:00Z' } }),
+      ),
     );
     renderRoute(<App />, '/dashboard');
     expect(await screen.findByText('You have no room access at the moment')).toBeInTheDocument();
