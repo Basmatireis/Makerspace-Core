@@ -733,6 +733,53 @@ func TestOpenDayCalendarContextUsesAustrianProviderAndDoesNotBlockManualScheduli
 	}
 }
 
+func TestBreaksAreDeletedSixMonthsAfterTheyEnd(t *testing.T) {
+	pool := migratedPool(t)
+	ctx := testContext(t)
+	account := seedAccount(t, pool, "open-days-expired-breaks", true)
+	manager := authorization.Principal{AccountID: account.accountID, PersonID: account.personID, Master: true}
+	service, err := opendays.NewService(pool, notifyrules.NewSystemEvents(nil), config.Config{
+		MakerspaceTimeZone: "Europe/Vienna", HolidayCountry: "AT", HolidaySubdivision: "AT-6", HolidayLanguage: "de",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(name string, start, end time.Time) opendays.AcademicBreak {
+		t.Helper()
+		item, err := service.CreateAcademicBreak(ctx, manager, name, start, end, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+	day := func(year int, month time.Month, day int) time.Time {
+		return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	}
+	christmas := create("Christmas break", day(2026, 12, 24), day(2027, 1, 6))
+	semester := create("Semester break", day(2027, 2, 1), day(2027, 2, 28))
+
+	// 21:30 UTC is still 6 July in Vienna, exactly six months after the last day; an hour later it is 7 July.
+	lastDay := time.Date(2027, 7, 6, 21, 30, 0, 0, time.UTC)
+	if deleted, err := service.DeleteExpiredBreaks(ctx, lastDay); err != nil || deleted != 0 {
+		t.Fatalf("deleted = %d, err = %v on the last day, want 0", deleted, err)
+	}
+	if deleted, err := service.DeleteExpiredBreaks(ctx, lastDay.Add(time.Hour)); err != nil || deleted != 1 {
+		t.Fatalf("deleted = %d, err = %v a day later, want 1", deleted, err)
+	}
+	left, err := service.ListAcademicBreaks(ctx, manager)
+	if err != nil || len(left) != 1 || left[0].ID != semester.ID {
+		t.Fatalf("breaks left = %#v, err = %v", left, err)
+	}
+	assertCount(
+		t,
+		pool,
+		`SELECT count(*) FROM audit_events
+		 WHERE action = 'open_day_academic_break.deleted' AND actor_type = 'system' AND resource_id = $1`,
+		1,
+		christmas.ID,
+	)
+}
+
 func dateKeyForTest(value time.Time) string {
 	return value.Format("2006-01-02")
 }

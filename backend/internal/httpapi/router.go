@@ -29,6 +29,7 @@ import (
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/manageddevices"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/notifyrules"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/openapi"
+	"github.com/Basmatireis/Makerspace-Core/backend/internal/opendays"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/apperror"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/config"
 	"github.com/Basmatireis/Makerspace-Core/backend/internal/platform/ratelimit"
@@ -208,6 +209,16 @@ func NewApplicationWithRelay(
 				return scheduler.Summary{}, err
 			}
 			return scheduler.Summary{"sent": sent}, err
+		},
+	})
+	jobs.Add(scheduler.Job{
+		ID: "opendays.expired_breaks", Interval: opendays.BreakCleanupInterval, RunAtStart: true,
+		Run: func(ctx context.Context) (scheduler.Summary, error) {
+			deleted, err := server.opendays.DeleteExpiredBreaks(ctx, time.Now())
+			if deleted == 0 {
+				return scheduler.Summary{}, err
+			}
+			return scheduler.Summary{"deleted": deleted}, err
 		},
 	})
 	jobs.Add(scheduler.Job{
