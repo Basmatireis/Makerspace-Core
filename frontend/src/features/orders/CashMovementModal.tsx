@@ -1,4 +1,3 @@
-import { useEffect } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import {
   InlineNotification,
@@ -25,34 +24,31 @@ import { hasPermission, PermissionId } from '../auth/permissions';
 import { useNotify } from '../machinelogbook/shared/toasts';
 import { budgetPeriodsOptions } from '../workinggroups/financeQueries';
 import { workingGroupKeys } from '../workinggroups/queries';
-import { bookedAheadEntries, budgetIncomeQuery, sumCents } from './budgetIncome';
 import { cashMovementKindLabel, cashMovementReasons } from './labels';
 import { formatCents, fromCents, moneyInputText, parseMoneyInput, toCents } from './money';
 import { useOperationKeys } from './operations';
 import { cashRegisterQuery, useFinanceMutation } from './queries';
 
-type BudgetChoice = 'none' | 'new' | 'ahead';
+type BudgetChoice = 'none' | 'new';
 type Values = {
   amount: string;
   time: string;
   reason: CreateCashMovementRequestReason;
   note: string;
   budget: BudgetChoice;
-  incomeId: string;
 };
 
 const editableReason = (reason: CashJournalEntry['movementReason']): reason is CreateCashMovementRequestReason =>
   !!reason && reason !== 'count_difference';
 
-function initialValues(kind: CreateCashMovementRequestKind, entry?: CashJournalEntry, incomeId?: string): Values {
+function initialValues(kind: CreateCashMovementRequestKind, entry?: CashJournalEntry): Values {
   if (!entry) {
     return {
       amount: '',
       time: instantToZonedDateTimeValue(new Date()),
       reason: kind === 'withdrawal' ? 'bank_deposit' : 'float',
       note: '',
-      budget: incomeId ? 'ahead' : 'none',
-      incomeId: incomeId ?? '',
+      budget: 'none',
     };
   }
   return {
@@ -61,24 +57,21 @@ function initialValues(kind: CreateCashMovementRequestKind, entry?: CashJournalE
     reason: editableReason(entry.movementReason) ? entry.movementReason : 'other',
     note: entry.note,
     budget: 'none',
-    incomeId: '',
   };
 }
 
 /**
  * Money taken out of the register (a withdrawal) or added to it (a deposit, for example a change float). Not tied to an
  * order. With `entry` the dialog edits that withdrawal or deposit (cash_movements.manage). A new withdrawal offers
- * finance managers (working_group_finances.manage) a budget choice; `incomeId` presets it to that booking ahead.
+ * finance managers (working_group_finances.manage) a budget choice.
  */
 export function CashMovementModal({
   kind,
   entry,
-  incomeId,
   onClose,
 }: {
   kind: CreateCashMovementRequestKind;
   entry?: CashJournalEntry;
-  incomeId?: string;
   onClose: () => void;
 }) {
   const notify = useNotify();
@@ -92,24 +85,12 @@ export function CashMovementModal({
   const held = toCents(register.data?.expected) + (editing && kind === 'withdrawal' ? original : 0);
   const budgetChoice =
     kind === 'withdrawal' && !entry && hasPermission(user, PermissionId.working_group_financesmanage);
-  const income = useQuery({ ...budgetIncomeQuery(), enabled: budgetChoice });
   const periods = useQuery({ ...budgetPeriodsOptions, enabled: budgetChoice });
-  const booked = bookedAheadEntries(income.data?.items);
   const periodLabel = periods.data?.items.find((period) => period.current)?.name;
-  const initial = initialValues(kind, entry, incomeId);
+  const initial = initialValues(kind, entry);
   const form = useForm<Values>({ defaultValues: initial });
   const { errors } = form.formState;
   const reason = form.watch('reason');
-  const budget = form.watch('budget');
-  const bookingsLoaded = booked.length > 0;
-  useEffect(() => {
-    // The select can only show the preset once its options exist.
-    if (incomeId && bookingsLoaded) {
-      form.setValue('budget', 'ahead');
-      form.setValue('incomeId', incomeId);
-    }
-  }, [incomeId, bookingsLoaded, form]);
-  const chosenIncome = booked.find((item) => item.id === form.watch('incomeId'));
   const noun = kind === 'withdrawal' ? 'withdrawal' : 'deposit';
   const mutation = useFinanceMutation(
     (values: Values) => {
@@ -131,9 +112,6 @@ export function CashMovementModal({
         note: values.note.trim(),
         occurredAt: zonedDateTimeValueToISO(values.time),
         ...(budgetChoice && values.budget === 'new' ? { budget: { mode: 'new' as const } } : {}),
-        ...(budgetChoice && values.budget === 'ahead'
-          ? { budget: { mode: 'ahead' as const, incomeId: values.incomeId } }
-          : {}),
       };
       return createCashMovement({ ...input, operationKey: key('movement', input) });
     },
@@ -199,13 +177,6 @@ export function CashMovementModal({
               if (cents === null || cents <= 0) return 'Enter an amount greater than zero, e.g. 50';
               if (kind === 'withdrawal' && register.data && cents > held)
                 return `The register should only hold ${formatCents(held)}`;
-              if (
-                budgetChoice &&
-                form.getValues('budget') === 'ahead' &&
-                chosenIncome &&
-                cents > toCents(chosenIncome.amount)
-              )
-                return `The booking is only ${formatCents(toCents(chosenIncome.amount))}`;
               return true;
             },
           })}
@@ -249,37 +220,9 @@ export function CashMovementModal({
                     labelText={periodLabel ? `Into the budget (${periodLabel})` : 'Into the budget'}
                     value="new"
                   />
-                  {booked.length > 0 && (
-                    <RadioButton
-                      id="movement-budget-ahead"
-                      labelText={`Money booked ahead (${formatCents(sumCents(booked))} is in the budget already)`}
-                      value="ahead"
-                    />
-                  )}
                 </RadioButtonGroup>
               )}
             />
-            {budget === 'ahead' && (
-              <Select
-                id="movement-income"
-                labelText="Which booking"
-                helperText="A smaller amount takes only part of it."
-                invalid={!!errors.incomeId}
-                invalidText={errors.incomeId?.message}
-                {...form.register('incomeId', {
-                  validate: (value) => budget !== 'ahead' || !!value || 'Choose a booking',
-                })}
-              >
-                <SelectItem value="" text="Choose a booking" />
-                {booked.map((item) => (
-                  <SelectItem
-                    key={item.id}
-                    value={item.id}
-                    text={`${item.note} · ${formatCents(toCents(item.amount))}`}
-                  />
-                ))}
-              </Select>
-            )}
           </>
         )}
         <TextArea

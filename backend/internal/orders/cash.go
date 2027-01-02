@@ -86,14 +86,6 @@ func (s *Service) CashRegister(ctx context.Context, p authorization.Principal, t
 	if result.LastCount, err = s.latestCashCount(ctx, q, to); err != nil {
 		return result, err
 	}
-	if to == nil && s.budget != nil && p.Has(authorization.WorkingGroupFinancesManage) {
-		ahead, e := s.budget.BookedAhead(ctx, nil)
-		if e != nil {
-			return result, e
-		}
-		text := ahead.StringFixed(2)
-		result.BookedAhead = &text
-	}
 	return result, nil
 }
 
@@ -335,7 +327,7 @@ func (s *Service) CreateCashMovement(
 	auditFields := []string{"kind", "amount", "reason"}
 	if budgetMode != "" {
 		// Same transaction: the withdrawal and its income entry commit together or not at all.
-		if err = s.budget.WithdrawalIncome(ctx, tx, p, row.ID, amount, occurred, budgetMode, input.Budget.IncomeID); err != nil {
+		if err = s.budget.WithdrawalIncome(ctx, tx, p, row.ID, amount, occurred); err != nil {
 			return CashMovement{}, err
 		}
 		auditFields = append(auditFields, "budget")

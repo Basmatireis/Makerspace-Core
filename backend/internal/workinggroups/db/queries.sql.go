@@ -1732,44 +1732,6 @@ func (q *Queries) GetWorkingGroupFormTemplate(ctx context.Context, kind string) 
 	return file_id, err
 }
 
-const getWorkingGroupIncome = `-- name: GetWorkingGroupIncome :one
-SELECT i.id, i.period_id, i.amount::text AS amount, i.occurred_on, i.note, i.location, i.cash_movement_id,
-       btrim(p.first_name || ' ' || p.last_name)::text AS created_by_name, (p.id IS NOT NULL)::boolean AS has_creator, i.created_at
-FROM working_group_income i LEFT JOIN people p ON p.id = i.created_by_person_id
-WHERE i.id = $1
-`
-
-type GetWorkingGroupIncomeRow struct {
-	ID             uuid.UUID
-	PeriodID       uuid.UUID
-	Amount         string
-	OccurredOn     pgtype.Date
-	Note           string
-	Location       string
-	CashMovementID *uuid.UUID
-	CreatedByName  string
-	HasCreator     bool
-	CreatedAt      time.Time
-}
-
-func (q *Queries) GetWorkingGroupIncome(ctx context.Context, id uuid.UUID) (GetWorkingGroupIncomeRow, error) {
-	row := q.db.QueryRow(ctx, getWorkingGroupIncome, id)
-	var i GetWorkingGroupIncomeRow
-	err := row.Scan(
-		&i.ID,
-		&i.PeriodID,
-		&i.Amount,
-		&i.OccurredOn,
-		&i.Note,
-		&i.Location,
-		&i.CashMovementID,
-		&i.CreatedByName,
-		&i.HasCreator,
-		&i.CreatedAt,
-	)
-	return i, err
-}
-
 const getWorkingGroupInvoiceFiles = `-- name: GetWorkingGroupInvoiceFiles :one
 SELECT i.file_id, f.signed_file_id, f.status FROM working_group_form_invoices i JOIN working_group_forms f ON f.id = i.form_id WHERE i.id = $1
 `
@@ -3447,7 +3409,7 @@ func (q *Queries) ListWorkingGroupForms(ctx context.Context, arg ListWorkingGrou
 
 const listWorkingGroupIncome = `-- name: ListWorkingGroupIncome :many
 SELECT i.id, i.period_id, i.amount::text AS amount, i.occurred_on, i.note, i.location, i.cash_movement_id,
-       btrim(p.first_name || ' ' || p.last_name)::text AS created_by_name, (p.id IS NOT NULL)::boolean AS has_creator, i.created_at
+       COALESCE(btrim(p.first_name || ' ' || p.last_name), '')::text AS created_by_name, (p.id IS NOT NULL)::boolean AS has_creator, i.created_at
 FROM working_group_income i LEFT JOIN people p ON p.id = i.created_by_person_id
 WHERE i.period_id = $1
 ORDER BY i.created_at DESC, i.id DESC
@@ -5818,22 +5780,6 @@ func (q *Queries) MarkWorkingGroupPurchasesOrdered(ctx context.Context, arg Mark
 	return result.RowsAffected(), nil
 }
 
-const moveWorkingGroupIncomeToBank = `-- name: MoveWorkingGroupIncomeToBank :exec
-UPDATE working_group_income SET location = 'bank', cash_movement_id = $1::uuid, occurred_on = $2::date
-WHERE id = $3
-`
-
-type MoveWorkingGroupIncomeToBankParams struct {
-	CashMovementID uuid.UUID
-	OccurredOn     pgtype.Date
-	ID             uuid.UUID
-}
-
-func (q *Queries) MoveWorkingGroupIncomeToBank(ctx context.Context, arg MoveWorkingGroupIncomeToBankParams) error {
-	_, err := q.db.Exec(ctx, moveWorkingGroupIncomeToBank, arg.CashMovementID, arg.OccurredOn, arg.ID)
-	return err
-}
-
 const moveWorkingGroupTicketsToColumn = `-- name: MoveWorkingGroupTicketsToColumn :exec
 UPDATE working_group_tickets SET column_id = $1, version = version + 1, updated_at = now()
 WHERE group_id = $2 AND column_id = $3
@@ -6055,20 +6001,6 @@ type RedactWorkingGroupPurchaseParams struct {
 
 func (q *Queries) RedactWorkingGroupPurchase(ctx context.Context, arg RedactWorkingGroupPurchaseParams) error {
 	_, err := q.db.Exec(ctx, redactWorkingGroupPurchase, arg.RedactText, arg.RedactFiles, arg.ID)
-	return err
-}
-
-const reduceWorkingGroupIncome = `-- name: ReduceWorkingGroupIncome :exec
-UPDATE working_group_income SET amount = $1::text::numeric WHERE id = $2
-`
-
-type ReduceWorkingGroupIncomeParams struct {
-	Amount string
-	ID     uuid.UUID
-}
-
-func (q *Queries) ReduceWorkingGroupIncome(ctx context.Context, arg ReduceWorkingGroupIncomeParams) error {
-	_, err := q.db.Exec(ctx, reduceWorkingGroupIncome, arg.Amount, arg.ID)
 	return err
 }
 

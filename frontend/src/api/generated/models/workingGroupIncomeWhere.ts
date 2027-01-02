@@ -20,7 +20,7 @@
  */
 
 /**
- * `cash`: booked ahead, still in the register. `bank`: withdrawn.
+ * `cash`: booked ahead before that was removed, still in the register. `bank`: withdrawn.
  */
 export type WorkingGroupIncomeWhere = typeof WorkingGroupIncomeWhere[keyof typeof WorkingGroupIncomeWhere];
 
