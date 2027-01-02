@@ -15,6 +15,8 @@ import {
 import { renderRoute } from '../../test/render';
 import { server } from '../../test/server';
 
+const rowPersonId = '0192f6f8-743e-7c77-a349-cd07c3e8a9ff';
+
 function peoplePage(items: ReturnType<typeof personFixture>[]) {
   return { items, page: 1, pageSize: 25, total: items.length };
 }
@@ -67,18 +69,6 @@ describe('People page', () => {
           ]),
         ),
       ),
-      http.get(`*/api/v1/people/${otherPersonId}/makerspace-status`, () =>
-        HttpResponse.json({
-          laborordnungStatus: {
-            mode: 'warning',
-            state: 'current',
-            actionRequired: false,
-            currentVersion: null,
-            latestConfirmedVersion: null,
-            requestId: null,
-          },
-        }),
-      ),
     );
 
     renderRoute(<App />, '/people');
@@ -88,24 +78,23 @@ describe('People page', () => {
     const addPersonButton = screen.getByRole('button', { name: 'Add person' });
     expect(addPersonButton).toBeInTheDocument();
     expect(screen.getByLabelText('People table toolbar')).toContainElement(addPersonButton);
-    const statusHeader = screen.getByRole('columnheader', { name: /Status/ });
-    const rolesHeader = screen.getByRole('columnheader', { name: /Roles/ });
-    const labRulesHeader = screen.getByRole('columnheader', { name: /Lab Rules/ });
-    expect(statusHeader).toHaveClass('people-table__status-column');
-    expect(rolesHeader).toBeInTheDocument();
-    expect(labRulesHeader).toBeInTheDocument();
-    expect(rolesHeader.compareDocumentPosition(labRulesHeader)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-    expect(labRulesHeader.compareDocumentPosition(statusHeader)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Profile',
+      expect.stringMatching(/Name$/),
+      expect.stringMatching(/Contact$/),
+      expect.stringMatching(/Roles$/),
+    ]);
     expect(screen.queryByRole('columnheader', { name: /Matriculation number/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Supervisor' })).not.toBeInTheDocument();
     expect(screen.queryByText('M-0042')).not.toBeInTheDocument();
     const personRow = screen.getByRole('row', { name: /Grace Hopper/ });
-    expect(within(personRow).getByText('Active').closest('td')).toHaveClass('people-table__status-column');
+    // The account status is the second line under the name, as plain text.
+    const status = within(personRow).getByText('Active');
+    expect(status.closest('td')).toHaveClass('list-name');
+    expect(status.closest('.cds--tag')).toBeNull();
     const supervisorRoleTag = screen.getByText('Workshop supervisors').closest('.cds--tag');
     expect(supervisorRoleTag).toHaveClass('cds--tag--blue');
     expect(supervisorRoleTag).toHaveAttribute('aria-label', 'Workshop supervisors, supervisor role');
-    expect((await screen.findByText('Current')).closest('.cds--tag')).toHaveClass('cds--tag--green');
-    expect(screen.getAllByRole('columnheader').at(-1)).toHaveTextContent('Status');
     const filtersButton = screen.getByRole('button', { name: 'Filters' });
     expect(filtersButton).toHaveAttribute('aria-expanded', 'false');
     await user.click(filtersButton);
@@ -126,6 +115,54 @@ describe('People page', () => {
       'src',
       `/api/v1/people/${otherPersonId}/profile-image`,
     );
+  });
+
+  it('shows the phone number before the e-mail address', async () => {
+    server.use(
+      http.get('*/api/v1/auth/me', () => HttpResponse.json(currentUserFixture([PermissionId.peoplereadall]))),
+      http.get('*/api/v1/people', () =>
+        HttpResponse.json(
+          peoplePage([
+            personFixture({ id: otherPersonId, firstName: 'Ada', phone: '+43 660 1', email: 'ada@example.test' }),
+            personFixture({ id: rowPersonId, firstName: 'Zoe', phone: null, email: 'zoe@example.test' }),
+          ]),
+        ),
+      ),
+    );
+
+    renderRoute(<App />, '/people');
+
+    const both = within(await screen.findByRole('row', { name: /Ada/ }));
+    expect(both.getByText('+43 660 1').nextElementSibling).toHaveTextContent('ada@example.test');
+    const onlyEmail = within(screen.getByRole('row', { name: /Zoe/ })).getByText('zoe@example.test');
+    expect(onlyEmail.parentElement?.children).toHaveLength(1);
+    expect(onlyEmail.tagName).toBe('SPAN');
+  });
+
+  it('opens a person from anywhere in the row, except from its checkbox', async () => {
+    server.use(
+      http.get('*/api/v1/auth/me', () =>
+        HttpResponse.json(
+          currentUserFixture([PermissionId.peoplereadall, PermissionId.accountsread, PermissionId.accountscreate]),
+        ),
+      ),
+      http.get('*/api/v1/people', () =>
+        HttpResponse.json(peoplePage([personFixture({ account: null, email: 'grace@example.test' })])),
+      ),
+    );
+    const user = userEvent.setup();
+
+    const { router } = renderRoute(<App />, '/people');
+
+    await screen.findByText('Grace Hopper');
+    const checkbox = screen.getByRole('checkbox', { name: /select row/i });
+    await user.click(checkbox);
+    expect(checkbox).toBeChecked();
+    await user.click(checkbox.closest('td')!);
+    expect(router.state.location.pathname).toBe('/people');
+
+    await user.click(screen.getByText('grace@example.test'));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/people/${otherPersonId}`));
   });
 
   it('passes selected role, Lab Rules, and status filters to the people API', async () => {
@@ -198,7 +235,7 @@ describe('People page', () => {
     const user = userEvent.setup();
 
     expect(await screen.findByText('Zoe Zuse')).toBeInTheDocument();
-    // Lab Rules sorting needs its permission, so the default name order applies.
+    // Lab Rules is no column of the list, so an old link with that order shows the default one.
     expect(requests.at(-1)).toEqual({ sort: 'name', order: 'asc', page: '2' });
     const names = () =>
       screen

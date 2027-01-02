@@ -1,10 +1,5 @@
 import { LIST_PAGE_SIZES } from '../../../app/components/listPageSizes';
-import type {
-  LaborordnungStatus,
-  PeopleAccountStatusFilter,
-  PeopleLaborordnungStatusFilter,
-  Person,
-} from '../../../api/generated/models';
+import type { PeopleAccountStatusFilter, PeopleLaborordnungStatusFilter, Person } from '../../../api/generated/models';
 import type { DeletionFailure } from '../deletionErrors';
 
 export const PAGE_SIZES = LIST_PAGE_SIZES;
@@ -38,11 +33,6 @@ export type BatchResult = {
 
 export const fullName = (person: Person) => `${person.firstName} ${person.lastName}`.trim();
 
-export type LabRulesStatusPresentation = {
-  label: string;
-  type: 'gray' | 'green' | 'warm-gray';
-};
-
 export function positiveInteger(value: string | null, fallback: number): number {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
@@ -50,21 +40,6 @@ export function positiveInteger(value: string | null, fallback: number): number 
 
 export function peopleWithAccounts(people: Person[]): Person[] {
   return people.filter((person) => person.account && typeof person.account === 'object');
-}
-
-export function formatLabRulesStatus(status?: LaborordnungStatus): LabRulesStatusPresentation {
-  if (!status) return { label: 'Unavailable', type: 'gray' };
-  if (status.state === 'current') return { label: 'Current', type: 'green' };
-  if (status.state === 'outdated') {
-    return {
-      label: 'Acknowledgement outdated',
-      type: status.actionRequired ? 'warm-gray' : 'gray',
-    };
-  }
-  if (status.state === 'no_published_version') {
-    return { label: 'No published version', type: 'gray' };
-  }
-  return { label: 'Not required', type: 'gray' };
 }
 
 export const peopleEligibleForDeletion = (members: Person[], canDeleteAccounts: boolean) =>

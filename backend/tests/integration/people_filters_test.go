@@ -212,7 +212,7 @@ func TestPeopleListSortsWholeResultBeforePaging(t *testing.T) {
 	service := people.NewService(pool, nil)
 	// The tail of a UUIDv7 is random; its head is a timestamp shared by IDs made in the same millisecond.
 	token := ids.New().String()[24:]
-	// Name order is Adams < Baker < Clark; contact, role and Lab Rules orders differ from it.
+	// Name order is Adams < Baker < Clark; contact (phone before e-mail), role and Lab Rules orders differ from it.
 	adams, baker, clark := ids.New(), ids.New(), ids.New()
 	for _, person := range []struct {
 		id           uuid.UUID
@@ -221,8 +221,8 @@ func TestPeopleListSortsWholeResultBeforePaging(t *testing.T) {
 		emailMissing bool
 	}{
 		{id: adams, last: "Adams", email: "c-" + token + "@example.test"},
-		{id: baker, last: "Baker", email: "a-" + token + "@example.test"},
-		{id: clark, last: "Clark", phone: "+43 " + token, emailMissing: true},
+		{id: baker, last: "Baker", email: "d-" + token + "@example.test", phone: "+43 1 " + token},
+		{id: clark, last: "Clark", phone: "+43 2 " + token, emailMissing: true},
 	} {
 		var email any = person.email
 		if person.emailMissing {
@@ -282,8 +282,8 @@ func TestPeopleListSortsWholeResultBeforePaging(t *testing.T) {
 	}{
 		{"", false, []uuid.UUID{adams, baker, clark}},
 		{"name", true, []uuid.UUID{clark, baker, adams}},
-		{"contact", false, []uuid.UUID{clark, baker, adams}},
-		{"contact", true, []uuid.UUID{adams, baker, clark}},
+		{"contact", false, []uuid.UUID{baker, clark, adams}},
+		{"contact", true, []uuid.UUID{adams, clark, baker}},
 		{"roles", false, []uuid.UUID{baker, clark, adams}},
 		{"roles", true, []uuid.UUID{adams, clark, baker}},
 		{"labRules", false, []uuid.UUID{adams, baker, clark}},
