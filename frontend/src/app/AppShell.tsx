@@ -14,6 +14,7 @@ import {
 import { Help } from '@carbon/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { RoomAccessNotice } from './RoomAccessNotice';
 import { authQueryKey, useCurrentUser } from '../features/auth/auth';
 import { DemoBanner } from '../features/demo/DemoBanner';
 import { PushDeviceSync } from '../features/push/PushDeviceSync';
@@ -224,16 +225,8 @@ export function AppShell() {
           >
             <DemoBanner />
             <NotificationAlertHost />
-            {currentUser.roomAccessWithdrawn && (
-              <InlineNotification
-                className="app-notice"
-                kind="info"
-                lowContrast
-                hideCloseButton
-                title="You have no room access at the moment"
-                subtitle="Until it is recorded again you can read in the app and sign up for open days and events, but not change anything else."
-              />
-            )}
+            {/* The dashboard says it itself, to the team in large. */}
+            {currentUser.roomAccessWithdrawn && location.pathname !== '/dashboard' && <RoomAccessNotice />}
             {currentUser.authentication.mfaRequired &&
               currentUser.authentication.mfaEnrolled &&
               currentUser.authentication.assurance !== 'strong_mfa' && (

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Suspense, lazy, useState } from 'react';
 import { PageShell } from '../../app/PageShell';
+import { RoomAccessNotice } from '../../app/RoomAccessNotice';
 import { LoadingSkeleton } from '../../app/LoadingSkeleton';
 import { ErrorState } from '../../app/PageState';
 import { useNow } from '../../app/useNow';
@@ -13,11 +14,12 @@ import { NextOpenDayTile, UpcomingOpenDaysList } from './GuestOpenDays';
 import { LabRulesNotice, LabRulesTile } from './LabRules';
 import PinboardSkeleton from '../workinggroups/PinboardSkeleton';
 import { NextUpTile } from './NextUpTile';
+import { NoAccessTile } from './NoAccessTile';
 import { SemesterTile } from './SemesterTile';
 import { PayDialog } from './PayDialog';
 import { jobItems, orderItems } from './balance';
 import { pickGreeting, replayRandom, upcomingOpenDays } from './format';
-import { ownLabRulesOptions, personalDashboardOptions, publicOpenDaysOptions } from './queries';
+import { ownLabRulesOptions, ownRoomAccessOptions, personalDashboardOptions, publicOpenDaysOptions } from './queries';
 import './dashboard.scss';
 import './panel.scss';
 
@@ -30,7 +32,8 @@ const EVENT_OFFER_DAYS = 14;
 
 /**
  * The landing page: the pinboard, beside it what is next, the semester and the open balance. People without a staffing level see their lab
- * rules status and the next open days in place of Next up. Statistics are in the own profile.
+ * rules status and the next open days in place of Next up. Statistics are in the own profile. Somebody of the team who is
+ * recorded as having no room access sees only that, how to get it back, and the open balance.
  */
 export function DashboardPage() {
   const currentUser = useCurrentUser();
@@ -45,10 +48,13 @@ export function DashboardPage() {
   const staffed = dashboard.data?.staffing !== undefined;
   const publicDays = useQuery({ ...publicOpenDaysOptions, enabled: dashboard.isSuccess && !staffed });
 
-  if (dashboard.isPending || dashboard.isError) {
+  const withoutAccess = staffed && currentUser.roomAccessWithdrawn === true;
+  const roomAccess = useQuery({ ...ownRoomAccessOptions(currentUser.person.id), enabled: withoutAccess });
+
+  if (dashboard.isPending || dashboard.isError || (withoutAccess && roomAccess.isPending)) {
     return (
       <PageShell title="Dashboard" width="wide">
-        {dashboard.isPending ? (
+        {!dashboard.isError ? (
           <LoadingSkeleton kind="dashboard" label="Loading your dashboard" />
         ) : (
           <ErrorState
@@ -93,20 +99,36 @@ export function DashboardPage() {
       canPayJobs={canPayJobs}
       hasPayable={payItems.length > 0}
       onPay={() => setPaying(payItems.map((item) => item.id))}
+      hint={withoutAccess ? 'You can pay on any open day, a supervisor takes the payment.' : undefined}
     />
   );
 
+  const title = pickGreeting({
+    now,
+    firstName: data.person.firstName,
+    funGreetings,
+    funGreetingShare,
+    random: replayRandom(rolls),
+  });
+
+  if (data.staffing && withoutAccess) {
+    return (
+      <PageShell title={title} width="wide">
+        <div className="db-no-access">
+          <NoAccessTile
+            staffing={data.staffing}
+            access={roomAccess.data?.staffing?.roomAccess}
+            canFindOpenDays={canFindOpenDays}
+          />
+          {balanceTile}
+        </div>
+      </PageShell>
+    );
+  }
+
   return (
-    <PageShell
-      title={pickGreeting({
-        now,
-        firstName: data.person.firstName,
-        funGreetings,
-        funGreetingShare,
-        random: replayRandom(rolls),
-      })}
-      width="wide"
-    >
+    <PageShell title={title} width="wide">
+      {currentUser.roomAccessWithdrawn && <RoomAccessNotice />}
       {data.staffing && labRulesStatus && (
         <div className="db-notices">
           <LabRulesNotice status={labRulesStatus} />
