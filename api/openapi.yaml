@@ -51,6 +51,7 @@ tags:
   - name: Printer Connectors
   - name: Print Artifacts
   - name: Machine Logbook
+  - name: Statistics
   - name: Branding
   - name: Announcements
     description: Announcements on the website, the screens, the entrance tablets and in the app (docs/announcements.md).
@@ -6635,6 +6636,110 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
         "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /statistics/activity:
+    get:
+      tags: [Statistics]
+      operationId: getStatisticsActivity
+      summary: What happened in the makerspace, as rows without names
+      description: >-
+        Requires `statistics.read`. Every figure of the Statistics page is calculated from these rows, so that periods, filters
+        and comparisons need no further request. Nobody is named: `customer` numbers the customers of this answer only, in
+        another answer the same person has another number. Days and times are in the makerspace's time zone. Visits need
+        `attendance.statistics.read` and are null without it; internal events need `events.read`; what a working group bought
+        is named only with `working_group_finances.manage`.
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}, description: First day.}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}, description: "Last day, included. At most ten years after from."}
+      responses:
+        "200": {description: The activity., content: {application/json: {schema: {$ref: "#/components/schemas/StatisticsActivity"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /statistics/trainings:
+    get:
+      tags: [Statistics]
+      operationId: getStatisticsTrainings
+      summary: How many trained people used the machines of their training
+      description: Requires `statistics.read`. Only counts; a person used a machine with a job as its customer or operator.
+      security: [{sessionCookie: []}]
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}, description: First day.}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}, description: "Last day, included. At most ten years after from."}
+      responses:
+        "200": {description: The trainings., content: {application/json: {schema: {$ref: "#/components/schemas/StatisticsTrainingList"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /statistics/report-templates:
+    get:
+      tags: [Statistics]
+      operationId: listStatisticsReportTemplates
+      summary: List the saved report templates
+      description: Requires `statistics.read`.
+      security: [{sessionCookie: []}]
+      responses:
+        "200": {description: The templates by name., content: {application/json: {schema: {$ref: "#/components/schemas/StatisticsReportTemplateList"}}}}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    post:
+      tags: [Statistics]
+      operationId: createStatisticsReportTemplate
+      summary: Save a report as a new template
+      description: Requires `statistics.reports.manage`. Everybody who reads the statistics can use it. At most 100 templates (409 `template_limit`).
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/StatisticsReportTemplateInput"}}}}
+      responses:
+        "201": {description: The new template., content: {application/json: {schema: {$ref: "#/components/schemas/StatisticsReportTemplate"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+
+  /statistics/report-templates/{templateId}:
+    parameters:
+      - {name: templateId, in: path, required: true, schema: {$ref: "#/components/schemas/UUIDv7"}}
+    put:
+      tags: [Statistics]
+      operationId: updateStatisticsReportTemplate
+      summary: Change a report template
+      description: Requires `statistics.reports.manage`. A stale `expectedVersion` answers 409 `stale_write`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: "#/components/schemas/UpdateStatisticsReportTemplateRequest"}}}}
+      responses:
+        "200": {description: The changed template., content: {application/json: {schema: {$ref: "#/components/schemas/StatisticsReportTemplate"}}}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/UnprocessableEntity"}
+        "500": {$ref: "#/components/responses/InternalServerError"}
+    delete:
+      tags: [Statistics]
+      operationId: deleteStatisticsReportTemplate
+      summary: Delete a report template
+      description: Requires `statistics.reports.manage`.
+      security: [{sessionCookie: [], csrfHeader: []}]
+      parameters:
+        - {name: expectedVersion, in: query, required: true, schema: {type: integer, format: int64, minimum: 1}}
+      responses:
+        "204": {description: The template is gone.}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /website/connection:
@@ -14590,6 +14695,9 @@ paths:
         - {name: source, in: query, style: form, explode: true, schema: {type: array, maxItems: 2, items: {$ref: "#/components/schemas/WorkItemSource"}}}
         - {name: materialId, in: query, style: form, explode: true, schema: {type: array, maxItems: 100, items: {$ref: "#/components/schemas/UUIDv7"}}}
         - {name: billing, in: query, style: form, explode: true, description: "Matches jobs only; prints have no billing state.", schema: {type: array, maxItems: 5, items: {$ref: "#/components/schemas/JobBillingState"}}}
+        - {name: materialTypeId, in: query, style: form, explode: true, description: "Matches items that used an article of one of these material types.", schema: {type: array, maxItems: 100, items: {$ref: "#/components/schemas/UUIDv7"}}}
+        - {name: pricingGroup, in: query, style: form, explode: true, description: "Matches jobs only, by the name of the price group their price was calculated with.", schema: {type: array, maxItems: 50, items: {type: string, minLength: 1, maxLength: 200}}}
+        - {name: unpaid, in: query, description: "Only jobs that cost something and are not paid: on no order, or on an order with an open amount.", schema: {type: boolean}}
         - {name: attention, in: query, description: "Only items that need attention (at least one attention flag).", schema: {type: boolean}}
         - {name: customerId, in: query, description: Person or Organization identifier., schema: {$ref: "#/components/schemas/UUIDv7"}}
         - {name: operatorPersonId, in: query, schema: {$ref: "#/components/schemas/UUIDv7"}}
@@ -14619,23 +14727,6 @@ paths:
         "200": {description: Machine activity., content: {application/json: {schema: {$ref: "#/components/schemas/MachineActivityList"}}}}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "403": {$ref: "#/components/responses/Forbidden"}
-        "500": {$ref: "#/components/responses/InternalServerError"}
-
-  /machine-logbook/statistics:
-    get:
-      tags: [Machine Logbook]
-      operationId: getMachineLogbookStatistics
-      summary: Get date-filtered operational statistics
-      security: [{sessionCookie: []}]
-      parameters:
-        - {name: from, in: query, required: true, schema: {type: string, format: date}}
-        - {name: to, in: query, required: true, schema: {type: string, format: date}}
-      responses:
-        "200": {description: Machine-logbook statistics., content: {application/json: {schema: {$ref: "#/components/schemas/MachineLogbookStatistics"}}}}
-        "400": {$ref: "#/components/responses/BadRequest"}
-        "401": {$ref: "#/components/responses/Unauthorized"}
-        "403": {$ref: "#/components/responses/Forbidden"}
-        "422": {$ref: "#/components/responses/UnprocessableEntity"}
         "500": {$ref: "#/components/responses/InternalServerError"}
 
   /orders:
@@ -18232,6 +18323,7 @@ components:
         - pricing.read
         - pricing.manage
         - statistics.read
+        - statistics.reports.manage
         - signage.read
         - signage.manage
         - signage.content.manage
@@ -29431,149 +29523,235 @@ components:
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/MachineActivity"}}
 
-    StatisticTotals:
+    StatisticsOutcome:
+      type: string
+      enum: [successful, partial_failure, failed, cancelled, unknown]
+      description: unknown covers what still runs and what has no outcome.
+    StatisticsActivity:
       type: object
       additionalProperties: false
-      required: [jobs, runtimeHours, charges, materialCost, failureRate, notBilled, discounts, utilization, openDayUtilization]
+      required: [firstDay, machines, materialTypes, articles, jobs, runs, openDays, sales, purchases, outages, breaks, events]
       properties:
-        jobs: {type: integer, format: int64, minimum: 0, description: Confirmed jobs starting in the period.}
-        notBilled: {allOf: [{$ref: "#/components/schemas/Money"}], description: "Effective price of the period's ended jobs that no order item refers to."}
-        discounts: {allOf: [{$ref: "#/components/schemas/Money"}], description: "How much price adjustments lowered the calculated price of the period's jobs."}
-        utilization: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: "Time runs occupied the machines that are not retired, as a percentage of the period's hours times their number."}
-        openDayUtilization: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: "The same for the hours of scheduled open days; 0 without open days."}
-        runtimeHours: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: Job runtime; a running job counts until now.}
-        charges: {allOf: [{$ref: "#/components/schemas/Money"}], description: Sum of effective job prices.}
-        materialCost: {allOf: [{$ref: "#/components/schemas/Money"}], description: "Inventory value consumed by jobs and manual consumption, net of job corrections."}
-        failureRate: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: Failed and partially failed jobs as a percentage of jobs with a recorded outcome.}
-
-    StatisticMonth:
+        firstDay: {type: string, format: date, description: "The first day a machine ran or the lab was open; today without any."}
+        machines: {type: array, items: {$ref: "#/components/schemas/StatisticsMachine"}}
+        materialTypes: {type: array, items: {$ref: "#/components/schemas/StatisticsMaterialType"}}
+        articles: {type: array, items: {$ref: "#/components/schemas/StatisticsArticle"}}
+        jobs: {type: array, items: {$ref: "#/components/schemas/StatisticsJob"}}
+        runs: {type: array, items: {$ref: "#/components/schemas/StatisticsRun"}}
+        openDays: {type: array, items: {$ref: "#/components/schemas/StatisticsOpenDay"}}
+        sales: {type: array, items: {$ref: "#/components/schemas/StatisticsSale"}}
+        purchases: {type: array, items: {$ref: "#/components/schemas/StatisticsPurchase"}}
+        outages: {type: array, items: {$ref: "#/components/schemas/StatisticsOutage"}}
+        breaks: {type: array, items: {$ref: "#/components/schemas/StatisticsBreak"}}
+        events: {type: array, items: {$ref: "#/components/schemas/StatisticsEvent"}}
+    StatisticsMachine:
       type: object
       additionalProperties: false
-      required: [month, charges, materialCost, losses]
+      required: [id, name, processId, processName, printer, retired, since]
       properties:
-        month: {type: string, pattern: "^[0-9]{4}-[0-9]{2}$"}
-        charges: {$ref: "#/components/schemas/Money"}
-        materialCost: {$ref: "#/components/schemas/Money"}
-        losses: {allOf: [{$ref: "#/components/schemas/Money"}], description: Inventory value lost through disposal and negative stock corrections.}
-
-    StatisticRuntimePoint:
-      type: object
-      additionalProperties: false
-      required: [bucketStart, machineId, hours]
-      properties:
-        bucketStart: {type: string, format: date, description: Monday of the ISO week or first day of the month.}
-        machineId: {$ref: "#/components/schemas/UUIDv7"}
-        hours: {$ref: "#/components/schemas/Decimal"}
-
-    StatisticMachine:
-      type: object
-      additionalProperties: false
-      required: [machineId, name, processName, jobs, runtimeHours, failureRate, charges, runtimeShare, utilization, openDayUtilization]
-      properties:
-        machineId: {$ref: "#/components/schemas/UUIDv7"}
+        id: {$ref: "#/components/schemas/UUIDv7"}
         name: {type: string}
+        processId: {$ref: "#/components/schemas/UUIDv7"}
         processName: {type: string}
-        jobs: {type: integer, format: int64, minimum: 0}
-        runtimeHours: {$ref: "#/components/schemas/Decimal"}
-        failureRate: {$ref: "#/components/schemas/Decimal"}
-        charges: {$ref: "#/components/schemas/Money"}
-        runtimeShare: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: Percentage of all machines' runtime in the period.}
-        utilization: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: "Time runs occupied the machine as a percentage of the period's hours (24 h a day)."}
-        openDayUtilization: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: "Time runs occupied the machine during scheduled open days as a percentage of the open-day hours; 0 without open days."}
-
-    StatisticWeekdayHour:
+        printer: {type: boolean, description: A 3D printer.}
+        retired: {type: boolean}
+        since: {type: string, format: date, description: "The day it was bought or, without one, entered."}
+    StatisticsMaterialType:
       type: object
       additionalProperties: false
-      required: [weekday, hour, runs, minutes]
+      description: A category of the inventory. All amounts of its articles are in its unit.
+      required: [id, name, unit]
       properties:
-        weekday: {type: integer, minimum: 0, maximum: 6, description: "Monday is 0, in the makerspace's time zone."}
-        hour: {type: integer, minimum: 0, maximum: 23}
-        runs: {type: integer, format: int64, minimum: 0, description: Runs that were running during this hour of the week.}
-        minutes: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: Machine minutes of runs during this hour of the week.}
-
-    StatisticOutcomeCount:
-      type: object
-      additionalProperties: false
-      required: [outcome, jobs]
-      properties:
-        outcome: {type: string, enum: [successful, partial_failure, failed, cancelled, unknown]}
-        jobs: {type: integer, format: int64, minimum: 0}
-
-    StatisticWeek:
-      type: object
-      additionalProperties: false
-      required: [weekStart, jobs]
-      properties:
-        weekStart: {type: string, format: date, description: Monday of the ISO week (UTC).}
-        jobs: {type: integer, format: int64, minimum: 0}
-
-    StatisticMaterialMonth:
-      type: object
-      additionalProperties: false
-      required: [month, materialTypeId, materialTypeName, unit, quantity, cost]
-      properties:
-        month: {type: string, pattern: "^[0-9]{4}-[0-9]{2}$"}
-        materialTypeId: {$ref: "#/components/schemas/UUIDv7"}
-        materialTypeName: {type: string}
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
         unit: {$ref: "#/components/schemas/MaterialUnit"}
-        quantity: {allOf: [{$ref: "#/components/schemas/Decimal"}], description: "Consumed by jobs and manual consumption, net of job corrections."}
-        cost: {allOf: [{$ref: "#/components/schemas/Money"}], description: Inventory value of that consumption.}
-
-    StatisticPricingGroup:
+    StatisticsArticle:
       type: object
       additionalProperties: false
-      required: [pricingGroupName, jobs, charges, discounts]
+      required: [id, typeId, variant, name, stock, minimum, usedPerWeek, unitCost, active]
       properties:
-        pricingGroupName: {type: string, description: "Name in the job's active pricing snapshot; \"Unpriced\" without one."}
-        jobs: {type: integer, format: int64, minimum: 0}
-        charges: {$ref: "#/components/schemas/Money"}
-        discounts: {$ref: "#/components/schemas/Money"}
-
-    StatisticPricingGroupMonth:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        typeId: {$ref: "#/components/schemas/UUIDv7"}
+        variant: {type: string, nullable: true}
+        name: {type: string}
+        stock: {type: number, format: double, description: "In stock now."}
+        minimum: {type: number, format: double, nullable: true, description: The low-stock limit.}
+        usedPerWeek: {type: number, format: double, description: "Used and sold per open week, over the last eight weeks with an open day or, without open days, the last eight weeks."}
+        unitCost: {type: number, format: double, description: "Price of one unit at the last purchase, else the average cost, in EUR."}
+        active: {type: boolean}
+    StatisticsUse:
       type: object
       additionalProperties: false
-      required: [month, pricingGroupName, charges]
+      description: Makerspace material of one job.
+      required: [articleId, quantity, cost, lost, lostCost, charge]
       properties:
-        month: {type: string, pattern: "^[0-9]{4}-[0-9]{2}$"}
-        pricingGroupName: {type: string}
-        charges: {$ref: "#/components/schemas/Money"}
-
-    StatisticPoint:
+        articleId: {$ref: "#/components/schemas/UUIDv7"}
+        quantity: {type: number, format: double}
+        cost: {type: number, format: double, description: "What it cost the makerspace, in EUR."}
+        lost: {type: number, format: double, description: "Part of the quantity in failed and cancelled runs."}
+        lostCost: {type: number, format: double}
+        charge: {type: number, format: double, description: "What the job's prices make of it before changes of the price, in EUR."}
+    StatisticsJob:
       type: object
       additionalProperties: false
-      required: [key, label, value]
+      required: [reference, day, start, hours, machineId, outcome, pricingGroup, customer, listPrice, charged, billing, materials]
       properties:
-        key: {type: string}
-        label: {type: string}
-        value: {$ref: "#/components/schemas/Decimal"}
-
-    MachineLogbookStatistics:
+        reference: {type: string}
+        day: {type: string, format: date}
+        start: {type: number, format: double, description: "Hour of the day, 14.5 is half past two."}
+        hours: {type: number, format: double, description: "Running time of all runs."}
+        machineId: {$ref: "#/components/schemas/UUIDv7"}
+        outcome: {$ref: "#/components/schemas/StatisticsOutcome"}
+        pricingGroup: {type: string, nullable: true}
+        customer: {type: integer, nullable: true, description: "A number that stands for one customer in this answer."}
+        listPrice: {type: number, format: double}
+        charged: {type: number, format: double, description: "The price after all changes, of the job and of its order."}
+        billing: {type: string, enum: [nothing_due, unordered, awaiting_payment, settled]}
+        materials: {type: array, items: {$ref: "#/components/schemas/StatisticsUse"}}
+    StatisticsRun:
       type: object
       additionalProperties: false
-      required: [materialUsageByType, machineRuntimeHours, machineJobCounts, acquisitionCost, customerCharges, adjustmentLoss, machineFailureRates, totals, previousTotals, months, runtimeGranularity, runtime, materialCostByType, machines, usageByWeekdayHour, jobsByOutcome, jobsByWeek, materialByMonth, materialLossByType, materialChargesByType, pricingGroups, pricingGroupMonths]
+      description: A machine that ran. Replaced runs are left out.
+      required: [job, machineId, day, start, hours, outcome]
       properties:
-        totals: {$ref: "#/components/schemas/StatisticTotals"}
-        previousTotals: {allOf: [{$ref: "#/components/schemas/StatisticTotals"}], description: Totals of the period of equal length that ends the day before from.}
-        months: {type: array, items: {$ref: "#/components/schemas/StatisticMonth"}}
-        runtimeGranularity: {type: string, enum: [week, month], description: "week for periods up to 92 days, otherwise month."}
-        runtime: {type: array, items: {$ref: "#/components/schemas/StatisticRuntimePoint"}}
-        materialCostByType: {type: array, items: {$ref: "#/components/schemas/StatisticPoint"}, description: EUR per material type.}
-        machines: {type: array, items: {$ref: "#/components/schemas/StatisticMachine"}}
-        usageByWeekdayHour: {type: array, items: {$ref: "#/components/schemas/StatisticWeekdayHour"}, description: "When the machines run, in the makerspace's time zone; only cells with a run. Runs of jobs and unassigned recorded runs within the period, replaced runs left out; a running run counts until now."}
-        jobsByOutcome: {type: array, items: {$ref: "#/components/schemas/StatisticOutcomeCount"}, description: "Jobs starting in the period by outcome; unknown covers running jobs and jobs without an outcome. Outcomes without jobs are left out."}
-        jobsByWeek: {type: array, items: {$ref: "#/components/schemas/StatisticWeek"}, description: Jobs starting in the period per ISO week; weeks without jobs are listed with 0.}
-        materialByMonth: {type: array, items: {$ref: "#/components/schemas/StatisticMaterialMonth"}, description: Consumption and its inventory value per month (UTC) and material type.}
-        materialLossByType: {type: array, items: {$ref: "#/components/schemas/StatisticPoint"}, description: "EUR per material type lost on failed or cancelled runs plus disposals and negative stock corrections other than job corrections."}
-        materialChargesByType: {type: array, items: {$ref: "#/components/schemas/StatisticPoint"}, description: "EUR charged for makerspace material per material type at the rates of the jobs' active pricing snapshots, before price adjustments."}
-        pricingGroups: {type: array, items: {$ref: "#/components/schemas/StatisticPricingGroup"}, description: Jobs starting in the period by the pricing group of their active pricing snapshot.}
-        pricingGroupMonths: {type: array, items: {$ref: "#/components/schemas/StatisticPricingGroupMonth"}, description: Charges per month (UTC) and pricing group.}
-        materialUsageByType: {type: array, items: {$ref: "#/components/schemas/StatisticPoint"}}
-        machineRuntimeHours: {type: array, items: {$ref: "#/components/schemas/StatisticPoint"}}
-        machineJobCounts: {type: array, items: {$ref: "#/components/schemas/StatisticPoint"}}
-        acquisitionCost: {type: array, items: {$ref: "#/components/schemas/StatisticPoint"}}
-        customerCharges: {type: array, items: {$ref: "#/components/schemas/StatisticPoint"}}
-        adjustmentLoss: {type: array, items: {$ref: "#/components/schemas/StatisticPoint"}}
-        machineFailureRates: {type: array, items: {$ref: "#/components/schemas/StatisticPoint"}}
+        job: {type: integer, nullable: true, description: "Position in jobs; null for a recorded run without a job."}
+        machineId: {$ref: "#/components/schemas/UUIDv7"}
+        day: {type: string, format: date}
+        start: {type: number, format: double, description: "Hour of the day."}
+        hours: {type: number, format: double, description: "Until now while it runs."}
+        outcome: {$ref: "#/components/schemas/StatisticsOutcome"}
+    StatisticsOpenDay:
+      type: object
+      additionalProperties: false
+      required: [day, from, to, staff, visits, people]
+      properties:
+        day: {type: string, format: date}
+        from: {type: number, format: double, description: "Hour of the day."}
+        to: {type: number, format: double, description: "Hour of the day; 24 and more after midnight."}
+        staff: {type: number, format: double, description: "People on shift at once, on average."}
+        visits: {type: integer, nullable: true}
+        people: {type: array, nullable: true, items: {type: number, format: double}, description: "People in the lab in each hour from the first, on average; null for days from before they were counted."}
+    StatisticsSale:
+      type: object
+      additionalProperties: false
+      description: "An item of a finalized order that is no job. Items without an article were entered by hand."
+      required: [day, articleId, quantity, charged, cost]
+      properties:
+        day: {type: string, format: date}
+        articleId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        quantity: {type: number, format: double}
+        charged: {type: number, format: double}
+        cost: {type: number, format: double}
+    StatisticsPurchase:
+      type: object
+      additionalProperties: false
+      required: [day, kind, articleId, what, from, amount]
+      properties:
+        day: {type: string, format: date}
+        kind: {type: string, enum: [inventory, working_group_purchase]}
+        articleId: {allOf: [{$ref: "#/components/schemas/UUIDv7"}], nullable: true}
+        what: {type: string, nullable: true}
+        from: {type: string, nullable: true, description: The supplier or the working group; null for purchases paid from the shared budget.}
+        amount: {type: number, format: double}
+    StatisticsOutage:
+      type: object
+      additionalProperties: false
+      required: [machineId, from, to, maintenance, note]
+      properties:
+        machineId: {$ref: "#/components/schemas/UUIDv7"}
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        maintenance: {type: boolean, description: "Planned work on it; otherwise it was out of order."}
+        note: {type: string, nullable: true}
+    StatisticsBreak:
+      type: object
+      additionalProperties: false
+      required: [from, to, name]
+      properties:
+        from: {type: string, format: date}
+        to: {type: string, format: date}
+        name: {type: string}
+    StatisticsEvent:
+      type: object
+      additionalProperties: false
+      required: [day, name]
+      properties:
+        day: {type: string, format: date}
+        name: {type: string}
+    StatisticsTrainingList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/StatisticsTraining"}}
+    StatisticsTraining:
+      type: object
+      additionalProperties: false
+      required: [id, name, trained, added, used, recent]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        trained: {type: integer, description: People who have it on the last day.}
+        added: {type: integer, description: People who got it in the period.}
+        used: {type: integer, description: Of the trained people those with a job in the period on a machine it is for.}
+        recent: {type: integer, description: Of those the ones with a job in the last four weeks of the period.}
+    StatisticsReportBlock:
+      type: object
+      additionalProperties: false
+      required: [id, type, width, text, cover, measures, picture, asTable, limit, compare, size]
+      properties:
+        id: {type: string, minLength: 1, maxLength: 40}
+        type: {type: string, enum: [title, heading, text, summary, figures, chart, divider, break]}
+        width: {type: string, enum: [full, half, third]}
+        text: {type: string, maxLength: 5000}
+        cover: {type: boolean}
+        measures: {type: array, maxItems: 30, items: {type: string, minLength: 1, maxLength: 40}}
+        picture: {type: string, maxLength: 60}
+        asTable: {type: boolean}
+        limit: {type: integer, minimum: 1, maximum: 50}
+        compare: {type: boolean}
+        size: {type: string, enum: [short, normal, tall, page]}
+    StatisticsReportDocument:
+      type: object
+      additionalProperties: false
+      required: [format, lang, dark, footer, blocks]
+      properties:
+        format: {type: string, enum: [a4, a4l, a3, slide, square, story]}
+        lang: {type: string, enum: [de, en]}
+        dark: {type: boolean}
+        footer: {type: boolean}
+        blocks: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/StatisticsReportBlock"}}
+    StatisticsReportTemplateInput:
+      type: object
+      additionalProperties: false
+      required: [name, document]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80}
+        document: {$ref: "#/components/schemas/StatisticsReportDocument"}
+    UpdateStatisticsReportTemplateRequest:
+      type: object
+      additionalProperties: false
+      required: [name, document, expectedVersion]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80}
+        document: {$ref: "#/components/schemas/StatisticsReportDocument"}
+        expectedVersion: {$ref: "#/components/schemas/Version"}
+    StatisticsReportTemplate:
+      type: object
+      additionalProperties: false
+      required: [id, name, document, version, updatedAt]
+      properties:
+        id: {$ref: "#/components/schemas/UUIDv7"}
+        name: {type: string}
+        document: {$ref: "#/components/schemas/StatisticsReportDocument"}
+        version: {$ref: "#/components/schemas/Version"}
+        updatedAt: {type: string, format: date-time}
+    StatisticsReportTemplateList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/StatisticsReportTemplate"}}
 
     OrderCustomer:
       type: "object"

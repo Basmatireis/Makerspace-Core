@@ -31,8 +31,7 @@ for (const width of widths) {
       await page.goto(path);
       await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible();
       await page.waitForLoadState('networkidle');
-      if (label === 'statistics')
-        await expect(page.locator('.stats-card__chart svg.layout-svg-wrapper').first()).toBeVisible();
+      if (label === 'statistics') await expect(page.locator('.st-board')).toBeVisible();
       await expectNoHorizontalScroll(page);
       await expectNoAccessibilityViolations(page);
       await page.screenshot({ path: testInfo.outputPath(`${label}-${width}.png`), fullPage: true });

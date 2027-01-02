@@ -1,3 +1,4 @@
+import { statisticsIds } from '../src/test/statisticsActivity';
 import type { Locator, Page } from '@playwright/test';
 import { expect, expectNoAccessibilityViolations, expectNoHorizontalScroll, test } from './machines-jobs-test';
 import { customer, ids, operator } from './machines-jobs-api';
@@ -287,72 +288,51 @@ test.describe('inventory', () => {
 });
 
 test.describe('statistics', () => {
-  test('keeps the machine selection in the URL and requests an exclusive end when the period changes', async ({
-    page,
-    world,
-  }) => {
-    await page.goto(`/statistics?period=custom&from=2026-01-01&to=2026-01-31`);
-    await expect(page.getByLabel('Key figures')).toBeVisible();
-    expect(world.statisticsRequests[0].get('from')).toBe('2026-01-01');
-    expect(world.statisticsRequests[0].get('to')).toBe('2026-02-01');
+  const october = 'from=2026-10-01&to=2026-10-31';
 
-    await page.getByRole('combobox', { name: 'Period' }).click();
-    await page.getByRole('option', { name: 'Last 30 days' }).click();
-    await expect(page).toHaveURL(/period=30d/);
-    await expect.poll(() => world.statisticsRequests.length).toBeGreaterThan(1);
-    const [from, to] = [world.statisticsRequests.at(-1)!.get('from')!, world.statisticsRequests.at(-1)!.get('to')!];
-    // 30 days including today, so the exclusive end is the day after today.
-    expect((Date.parse(to) - Date.parse(from)) / 86_400_000).toBe(30);
-    expect(Date.parse(to)).toBeGreaterThan(Date.now() - 86_400_000);
+  test('keeps period and filters in the address and leads to the jobs behind a figure', async ({ page, world }) => {
+    await page.goto(`/statistics?tab=jobs&${october}&machine=${statisticsIds.printer}`);
+    await expect(page.locator('.st-board')).toBeVisible();
+    // Loaded together with the same weeks a year earlier.
+    expect(world.statisticsRequests[0].get('to')).toBe('2026-10-31');
+    expect(world.statisticsRequests[0].get('from')! < '2025-10-31').toBe(true);
 
-    // The four busiest machines are compared by default; a different choice lives in the URL and survives a reload.
-    await page.getByRole('tab', { name: 'Machines' }).click();
-    await expect(page).toHaveURL(/tab=machines/);
-    const picker = page.getByRole('combobox', { name: /Machines/ });
-    await expect(picker).toContainText('4 selected');
-    await picker.click();
-    await page.getByRole('option', { name: 'CNC mill' }).click();
-    await expect(page).toHaveURL(new RegExp('machines='));
-    await page.keyboard.press('Escape');
-    const machines = new URL(page.url()).searchParams.get('machines')!.split(',');
-    expect(machines).toHaveLength(3);
-    expect(machines).not.toContain(ids.mill);
-    await page.reload();
-    await expect(page.getByRole('combobox', { name: /Machines/ })).toContainText('3 selected');
-    expect(new URL(page.url()).searchParams.get('machines')!.split(',')).toEqual(machines);
-    expect(new URL(page.url()).searchParams.get('period')).toBe('30d');
+    await page.getByRole('tab', { name: 'Money' }).click();
+    await expect(page).toHaveURL(new RegExp(`tab=money.*`));
+    await expect(page).toHaveURL(new RegExp(`machine=${statisticsIds.printer}`));
+    await page.getByRole('tab', { name: 'Jobs', exact: true }).click();
+    await page
+      .getByRole('link', { name: /Show .*job/i })
+      .first()
+      .click();
+    await expect(page).toHaveURL(/\/workshop\/jobs\?.*from=2026-10-01.*to=2026-10-31/);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/statistics\\?.*machine=${statisticsIds.printer}`));
   });
 
   for (const width of [375, 1440])
     test(`every statistics tab passes axe and fits ${width}px`, async ({ page }) => {
       test.setTimeout(90_000);
       await page.setViewportSize({ width, height: 900 });
-      for (const tab of ['Overview', 'Machines', 'Materials', 'Money', 'Explore']) {
-        await page.goto(`/statistics?tab=${tab.toLowerCase()}`);
+      for (const tab of ['Visitors', 'Machines', 'Jobs', 'Money', 'Material', 'Report']) {
+        await page.goto(`/statistics?tab=${tab.toLowerCase()}&${october}`);
         await expect(page.getByRole('tab', { name: tab, selected: true })).toBeVisible();
-        await expect(page.locator('.stats-card__chart svg.layout-svg-wrapper').first()).toBeVisible();
+        await expect(page.locator(tab === 'Report' ? '.rp' : '.st-board')).toBeVisible();
         await expectNoHorizontalScroll(page);
         await expectNoAccessibilityViolations(page);
       }
     });
 
-  test('chooses a custom period in a dialog and shows a chart as a table', async ({ page, world }) => {
-    await page.goto('/statistics?tab=money');
-    await expect(page.getByLabel('Money figures')).toBeVisible();
-    await page.getByRole('combobox', { name: 'Period' }).click();
-    await page.getByRole('option', { name: 'Custom range…' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Custom period' });
-    await dialog.getByLabel('From').fill('01.01.2026');
-    await dialog.getByLabel('To').fill('31.01.2026');
-    await dialog.getByLabel('To').press('Tab');
-    await dialog.getByRole('button', { name: 'Apply' }).click();
-    await expect(page).toHaveURL(/period=custom.*from=2026-01-01.*to=2026-01-31/);
-    await expect.poll(() => world.statisticsRequests.at(-1)?.get('to')).toBe('2026-02-01');
-    await expect(page.getByRole('combobox', { name: 'Period' })).toContainText('Custom · 01.01.2026 – 31.01.2026');
-
-    await page.getByLabel('Show Share of charges by pricing group as table').click();
-    const table = page.getByRole('table', { name: 'Share of charges by pricing group' });
-    await expect(table.getByRole('row', { name: /Members €900.00/ })).toBeVisible();
-    await expectNoAccessibilityViolations(page);
+  test('downloads a chart as a picture and its numbers, and the report as a PDF', async ({ page }) => {
+    await page.goto(`/statistics?tab=money&${october}`);
+    const saved = async (click: () => Promise<void>) => {
+      const [download] = await Promise.all([page.waitForEvent('download'), click()]);
+      return download.suggestedFilename();
+    };
+    expect(await saved(() => page.getByRole('button', { name: 'Download as PNG' }).first().click())).toMatch(/\.png$/);
+    expect(await saved(() => page.getByRole('button', { name: /CSV/ }).first().click())).toMatch(/\.csv$/);
+    await page.goto(`/statistics?tab=report&${october}`);
+    await page.getByRole('button', { name: 'Download', exact: true }).click();
+    expect(await saved(() => page.getByRole('menuitem', { name: 'PDF' }).click())).toMatch(/2026-10-31\.pdf$/);
   });
 });

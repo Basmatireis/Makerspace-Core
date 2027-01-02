@@ -117,15 +117,12 @@ const targets: Target[] = [
   {
     name: 'Statistics',
     path: '/statistics?tab=machines',
-    ready: (page) => page.getByRole('table', { name: 'Machines' }),
+    ready: (page) => page.getByRole('button', { name: /^Running time/ }),
   },
 ];
 
 async function settle(page: Page) {
   await page.waitForLoadState('networkidle');
-  // Carbon Charts load lazily behind the statistics boundary.
-  if (page.url().includes('/statistics'))
-    await expect(page.locator('.stats-card__chart svg.layout-svg-wrapper').first()).toBeVisible();
 }
 
 test.describe('every page passes axe and fits a 375px phone', () => {

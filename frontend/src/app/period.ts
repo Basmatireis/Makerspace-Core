@@ -87,6 +87,13 @@ function semesterStart(day: string): string {
   return month >= 3 ? `${year}-03-01` : `${year - 1}-10-01`;
 }
 
+/** First and last day of the semester `offset` semesters away from the one `day` is in. */
+export function semesterRange(day: string, offset: number): { from: string; to: string } {
+  let from = semesterStart(day);
+  for (let step = 0; step > offset; step -= 1) from = semesterStart(addCalendarDays(from, -1));
+  return { from, to: addCalendarDays(monthStart(from, from.slice(5, 7) === '10' ? 5 : 7), -1) };
+}
+
 /** First and last day of a preset that is not finished by `today`. */
 function presetDays(preset: PeriodPreset, today: string): [string, string] | null {
   const until = (next: string) => addCalendarDays(next, -1);

@@ -205,6 +205,33 @@ describe('Jobs page', () => {
     expect(requests.at(-1)?.searchParams.get('direction')).toBe('asc');
   });
 
+  it('takes several values per filter from a link of the statistics', async () => {
+    const other = '0192f6f8-743e-7c77-a349-cd07c3e8b099';
+    let params = new URLSearchParams();
+    server.use(
+      as(PermissionId.machine_jobsread, PermissionId.ordersread),
+      noUnassignedRuns,
+      http.get('*/api/v1/machine-logbook/work-items', ({ request }) => {
+        const asked = new URL(request.url).searchParams;
+        // The strip of unassigned runs asks the same operation.
+        if (!asked.getAll('status').includes('unassigned')) params = asked;
+        return HttpResponse.json({ items: [jobItem], page: 1, pageSize: 20, total: 1 });
+      }),
+    );
+    renderRoute(
+      <App />,
+      `/workshop/jobs?outcome=failed,partial_failure&machine=${machineId},${other}&article=${materialId}&group=External%252C%20other,Members&unpaid=yes`,
+    );
+    await screen.findByRole('table', { name: 'Jobs' }, { timeout: 5000 });
+    expect(params.getAll('status')).toEqual(['partial_failure', 'failed']);
+    expect(params.getAll('machineId')).toEqual([machineId, other]);
+    expect(params.getAll('materialId')).toEqual([materialId]);
+    expect(params.getAll('pricingGroup')).toEqual(['External, other', 'Members']);
+    expect(params.get('unpaid')).toBe('true');
+    expect(screen.getByRole('combobox', { name: 'Machine' })).toHaveValue('2 selected');
+    expect(screen.getByRole('combobox', { name: 'Payment' })).toHaveValue('Not paid');
+  });
+
   it('shows the empty state and offers New job only with machine_jobs.create', async () => {
     server.use(
       as(PermissionId.machine_jobsread, PermissionId.machine_jobscreate),

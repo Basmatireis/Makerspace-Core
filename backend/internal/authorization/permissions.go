@@ -133,6 +133,7 @@ const (
 	PricingRead                        Permission = Permission(openapi.PricingRead)
 	PricingManage                      Permission = Permission(openapi.PricingManage)
 	StatisticsRead                     Permission = Permission(openapi.StatisticsRead)
+	StatisticsReportsManage            Permission = Permission(openapi.StatisticsReportsManage)
 	SignageRead                        Permission = Permission(openapi.SignageRead)
 	SignageManage                      Permission = Permission(openapi.SignageManage)
 	SignageContentManage               Permission = Permission(openapi.SignageContentManage)
@@ -207,6 +208,7 @@ var registry = []Permission{
 	InventoryDelete, InventoryLedgerDelete, FilamentSpoolsManage, PrinterSlotsAssign,
 	PrinterConnectorsRead, PrinterConnectorsManage, PrinterConnectorsCredentialsManage, PrintArtifactsRead,
 	OrganizationsRead, OrganizationsManage, PricingRead, PricingManage, StatisticsRead,
+	StatisticsReportsManage,
 	SignageRead, SignageManage, SignageContentManage, SignagePublish, SignageOverride,
 	WebsiteRead, WebsiteManage, WebsitePublish, WebsiteConnectionManage,
 	ConfigurationExport, ConfigurationImport, NotificationsSend, NotificationRulesRead, NotificationRulesManage,
@@ -341,7 +343,8 @@ var descriptions = map[Permission]string{ //nolint:gosec // human-readable permi
 	OrganizationsManage:                "Create and update organizations.",
 	PricingRead:                        "Read pricing groups, rules, and billing-party defaults.",
 	PricingManage:                      "Create and update pricing groups, rules, and billing-party defaults.",
-	StatisticsRead:                     "Read machine-logbook operational and financial statistics.",
+	StatisticsRead:                     "Read the statistics of visits, machines, jobs, money, and material, and build reports from them.",
+	StatisticsReportsManage:            "Save, change, and delete report templates of the statistics.",
 	SignageRead:                        "Read digital signage displays, health, content, media, rules, and announcements.",
 	SignageManage:                      "Pair, rename, revoke, and delete signage displays; edit their rules, default scenes, and settings.",
 	SignageContentManage:               "Create, edit, and delete signage scenes, media assets, and announcement templates.",

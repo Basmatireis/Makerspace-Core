@@ -114,6 +114,7 @@ const catalog: Catalog = {
     ['printer_connectors.read', 'View printer connectors'],
     ['print_artifacts.read', 'View print previews and files'],
     ['statistics.read', 'View statistics'],
+    ['statistics.reports.manage', 'Save report templates of the statistics'],
     ['machine_jobs.create', 'Create jobs'],
     ['machine_jobs.edit', 'Edit jobs and billing'],
     ['machine_jobs.override_price', 'Change prices of jobs and orders'],

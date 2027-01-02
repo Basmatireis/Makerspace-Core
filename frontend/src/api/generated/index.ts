@@ -47,6 +47,7 @@ export * from './scim/scim';
 export * from './scim-administration/scim-administration';
 export * from './signage/signage';
 export * from './signage-player/signage-player';
+export * from './statistics/statistics';
 export * from './supervisors/supervisors';
 export * from './surveys/surveys';
 export * from './trainings/trainings';

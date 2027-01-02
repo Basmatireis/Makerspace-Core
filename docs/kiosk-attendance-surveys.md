@@ -12,7 +12,7 @@ Completing visitor enrollment on the kiosk counts as arriving, in the enrollment
 
 A visit keeps its person only while the person is in the lab: the open visit is what presence, check-out and the Lab Rules admission need. Every check-out (tapping a name at the kiosk, by a supervisor) does this in its one transaction, after it raised the `check_out` notification trigger and created the post-visit survey invitation or the tablet's offer:
 
-1. the visit is rolled into `attendance_daily_statistics` (UTC days): visitor count and unique visitor on the check-in day, seconds per day it spans, completed count and duration on the check-out day;
+1. the visit is rolled into `attendance_daily_statistics` (UTC days): visitor count and unique visitor on the check-in day, seconds per day it spans, completed count and duration on the check-out day, and the seconds it spans in each hour are added to `attendance_hourly_statistics` (one sum per hour for all visitors together, since migration 00209; earlier visits have no hours);
 2. `people.last_visit_on` is set to the UTC date of the check-in (only the date of the last completed visit is kept per person, no history);
 3. the files the person uploaded at the kiosk during the visit are deleted with their `files` rows, and their stored blobs are queued in `file_blob_deletions` for the maintenance loop (so a storage failure never holds up a check-out); the visit's upload links go with it;
 4. the visit row is deleted.

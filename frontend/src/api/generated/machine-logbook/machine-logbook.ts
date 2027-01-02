@@ -19,11 +19,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
-  GetMachineLogbookStatisticsParams,
   ListMachineLogbookWorkItemsParams,
   MachineActivityList,
   MachineLogbookOverview,
-  MachineLogbookStatistics,
   WorkItemPage
 } from '../models';
 
@@ -56,7 +54,7 @@ export const getListMachineLogbookWorkItemsUrl = (params?: ListMachineLogbookWor
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
-    const explodeParameters = ["status","machineId","source","materialId","billing"];
+    const explodeParameters = ["status","machineId","source","materialId","billing","materialTypeId","pricingGroup"];
 
     if (Array.isArray(value) && explodeParameters.includes(key)) {
       value.forEach((v) => {
@@ -106,36 +104,6 @@ export const getListMachineActivityUrl = () => {
 export const listMachineActivity = async ( options?: Parameters<typeof apiFetch>[1]): Promise<MachineActivityList> => {
 
   return apiFetch<MachineActivityList>(getListMachineActivityUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-export const getGetMachineLogbookStatisticsUrl = (params: GetMachineLogbookStatisticsParams,) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0 ? `/api/v1/machine-logbook/statistics?${stringifiedParams}` : `/api/v1/machine-logbook/statistics`
-}
-
-/**
- * @summary Get date-filtered operational statistics
- */
-export const getMachineLogbookStatistics = async (params: GetMachineLogbookStatisticsParams, options?: Parameters<typeof apiFetch>[1]): Promise<MachineLogbookStatistics> => {
-
-  return apiFetch<MachineLogbookStatistics>(getGetMachineLogbookStatisticsUrl(params),
   {
     ...options,
     method: 'GET'

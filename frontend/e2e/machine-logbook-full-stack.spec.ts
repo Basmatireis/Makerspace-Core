@@ -245,15 +245,14 @@ test('persists the manual-run, cancel and price-adjustment workflow through the 
   );
   expect(recorded.items).toEqual([]);
 
-  // Statistics take a half-open range, so the end is the day after today.
   const from = startsAt.slice(0, 10);
   const to = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const statistics = await parse<{ totals: { jobs: number }; machines: { machineId: string; jobs: number }[] }>(
-    await get(`/machine-logbook/statistics?from=${from}&to=${to}`),
+  const activity = await parse<{ jobs: { machineId: string }[]; machines: { id: string }[] }>(
+    await get(`/statistics/activity?from=${from}&to=${to}`),
     'read statistics',
   );
-  expect(statistics.totals.jobs).toBeGreaterThanOrEqual(2);
-  expect(statistics.machines.find((row) => row.machineId === machine.id)?.jobs).toBe(2);
+  expect(activity.machines.map((row) => row.id)).toContain(machine.id);
+  expect(activity.jobs.filter((row) => row.machineId === machine.id)).toHaveLength(2);
 
   await page.goto(`/workshop/jobs/${finished.id}`);
   await expect(page.getByRole('heading', { name: 'E2E gearbox housing', level: 1 })).toBeVisible();
