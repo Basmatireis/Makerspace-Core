@@ -1191,6 +1191,10 @@ test('renders the responsive person detail hierarchy and functional tabs', async
 
   await page.getByRole('tab', { name: 'Overview' }).focus();
   await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Statistics' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('12 hours staffed')).toBeVisible();
+  await expectNoSeriousAccessibilityViolations(page);
+  await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('tab', { name: 'Account & roles' })).toHaveAttribute('aria-selected', 'true');
   await expect(page).toHaveURL(new RegExp(`/people/${person.id}\\?tab=account$`));
   await expect(page.getByRole('heading', { name: 'Lab Rules confirmations' })).toBeVisible();
