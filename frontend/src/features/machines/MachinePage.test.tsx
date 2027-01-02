@@ -131,6 +131,24 @@ describe('The settings of a machine', () => {
     );
   });
 
+  it('sends the icon only when it was chosen', async () => {
+    auth.permissions = manager;
+    serveWorld();
+    let body: unknown;
+    server.use(
+      http.patch(`*/api/v1/machines/${mill.id}`, async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ ...mill, icon: 'saw' });
+      }),
+    );
+    const user = userEvent.setup();
+    open(mill.id, 'settings');
+    await user.click(await screen.findByRole('button', { name: 'Change icon' }, { timeout: 5000 }));
+    await user.click(screen.getByRole('radio', { name: 'Saw' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(body).toMatchObject({ name: 'CNC mill', icon: 'saw' }));
+  });
+
   it('deletes a machine that was never used, with its version', async () => {
     auth.permissions = manager;
     serveWorld();

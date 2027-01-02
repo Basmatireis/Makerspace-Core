@@ -3,7 +3,7 @@ import { Button, Select, SelectItem, TextInput, Toggle } from '@carbon/react';
 import { TrashCan } from '@carbon/icons-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
-import type { Machine, PrinterProfile, UpdateMachineRequest } from '../../api/generated/models';
+import type { ItemIcon, Machine, PrinterProfile, UpdateMachineRequest } from '../../api/generated/models';
 import { setMachineWorkingGroup, updateMachine } from '../../api/generated/machines/machines';
 import { updatePrinterConnectorAssignment } from '../../api/generated/printer-connectors/printer-connectors';
 import { configurePrinterProfile } from '../../api/generated/printing/printing';
@@ -23,7 +23,8 @@ import { useCan } from '../machinelogbook/shared/useCan';
 import { MachineOnWebsite } from '../website/MachineOnWebsite';
 import { workingGroupsOptions } from '../workinggroups/queries';
 import { plural } from '../workinggroups/taskModel';
-import { machineErrorText, type MachineItem } from './machineModel';
+import { IconField } from './IconField';
+import { artOf, machineErrorText, type MachineItem } from './machineModel';
 import { useDetection, useMachineMutation, useMachineRights } from './queries';
 
 /** The body of an update that leaves everything as it is; an omitted field would be cleared. */
@@ -48,6 +49,7 @@ interface MachineValues {
   inventoryNumber: string;
   boughtOn: string;
   warrantyUntil: string;
+  icon: ItemIcon | null;
 }
 const valuesOf = (machine: Machine): MachineValues => ({
   name: machine.name,
@@ -57,6 +59,7 @@ const valuesOf = (machine: Machine): MachineValues => ({
   inventoryNumber: machine.inventoryNumber ?? '',
   boughtOn: machine.boughtOn?.slice(0, 10) ?? '',
   warrantyUntil: machine.warrantyUntil?.slice(0, 10) ?? '',
+  icon: machine.icon ?? null,
 });
 
 /** What the machine is and who looks after it. Save and Discard appear with the first change. */
@@ -65,7 +68,7 @@ function MachineCard({ machine }: { machine: Machine }) {
   const { manageMachines, readGroups } = useMachineRights();
   const processes = useQuery(processesQuery());
   const groups = useQuery({ ...workingGroupsOptions, enabled: readGroups });
-  const { control, register, handleSubmit, reset, formState } = useForm<MachineValues>({
+  const { control, register, handleSubmit, reset, formState, watch } = useForm<MachineValues>({
     defaultValues: valuesOf(machine),
     // The machine is read again now and then; what is being typed stays.
     values: valuesOf(machine),
@@ -83,6 +86,7 @@ function MachineCard({ machine }: { machine: Machine }) {
         inventoryNumber: values.inventoryNumber.trim() || null,
         boughtOn: values.boughtOn || null,
         warrantyUntil: values.warrantyUntil || null,
+        ...(details.icon && { icon: values.icon }),
       });
     }
     if (group) await setMachineWorkingGroup(machine.id, { groupId: values.groupId || null });
@@ -161,6 +165,25 @@ function MachineCard({ machine }: { machine: Machine }) {
           {date('boughtOn', 'Bought')}
           {date('warrantyUntil', 'Warranty until')}
         </div>
+        {manageMachines && (
+          <div className="mc-gap">
+            <Controller
+              control={control}
+              name="icon"
+              render={({ field }) => (
+                <IconField
+                  first="machine"
+                  value={field.value}
+                  suggested={artOf(
+                    watch('name'),
+                    known.find((process) => process.id === watch('processId')),
+                  )}
+                  onChange={field.onChange}
+                />
+              )}
+            />
+          </div>
+        )}
         {save.isError && (
           <p className="mc-error" role="alert">
             {machineErrorText(save.error)}

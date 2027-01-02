@@ -604,7 +604,7 @@ func (q *Queries) GetConnectorArtifactUploadTarget(ctx context.Context, arg GetC
 }
 
 const getMachineForArtifactJob = `-- name: GetMachineForArtifactJob :one
-SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, m.serial_number, m.inventory_number, m.bought_on, m.warranty_until, p.machine_id AS profile_machine_id, p.enabled AS profile_enabled
+SELECT m.id, m.process_id, m.name, m.status, m.external_identifier, m.automatic_collection_enabled, m.last_ingested_at, m.version, m.created_at, m.updated_at, m.condition, m.condition_note, m.condition_until, m.condition_changed_at, m.condition_changed_by, m.serial_number, m.inventory_number, m.bought_on, m.warranty_until, m.icon, p.machine_id AS profile_machine_id, p.enabled AS profile_enabled
 FROM machines m JOIN printer_profiles p ON p.machine_id = m.id
 WHERE m.id = $1 FOR UPDATE OF m, p
 `
@@ -629,6 +629,7 @@ type GetMachineForArtifactJobRow struct {
 	InventoryNumber            *string
 	BoughtOn                   pgtype.Date
 	WarrantyUntil              pgtype.Date
+	Icon                       *string
 	ProfileMachineID           uuid.UUID
 	ProfileEnabled             bool
 }
@@ -656,6 +657,7 @@ func (q *Queries) GetMachineForArtifactJob(ctx context.Context, id uuid.UUID) (G
 		&i.InventoryNumber,
 		&i.BoughtOn,
 		&i.WarrantyUntil,
+		&i.Icon,
 		&i.ProfileMachineID,
 		&i.ProfileEnabled,
 	)

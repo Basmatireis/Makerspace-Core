@@ -408,21 +408,73 @@ func (s *Service) AddPlace(
 	ctx context.Context,
 	p authorization.Principal,
 	groupID uuid.UUID,
-	name string,
+	input PlaceInput,
 	requestID *uuid.UUID,
 ) (Group, error) {
 	return s.mutate(ctx, p, groupID, true, func(q *workinggroupsdb.Queries, tx pgx.Tx) error {
-		clean, err := validateName(name)
+		clean, err := validateName(input.Name)
 		if err != nil {
 			return err
 		}
 		if err := q.AddWorkingGroupPlace(ctx, workinggroupsdb.AddWorkingGroupPlaceParams{
-			ID: ids.New(), GroupID: groupID, Name: clean,
+			ID: ids.New(), GroupID: groupID, Name: clean, Icon: input.Icon,
 		}); err != nil {
 			return uniqueConflict(err, "working_group_place_exists", "The group already has a place with this name")
 		}
 		return writeAudit(ctx, tx, p, "working_group_place.added", groupID, requestID, []string{"places"})
 	})
+}
+
+// UpdatePlace changes name, icon and group of a place; only working_groups.manage may. Status and history move to the new
+// group, tickets stay with the group they were written to. The result is the group that looks after the place now.
+func (s *Service) UpdatePlace(
+	ctx context.Context,
+	p authorization.Principal,
+	groupID, placeID, newGroupID uuid.UUID,
+	input PlaceInput,
+	requestID *uuid.UUID,
+) (result Group, err error) {
+	if err := requireRead(p); err != nil {
+		return Group{}, err
+	}
+	if !p.Has(authorization.WorkingGroupsManage) {
+		return Group{}, apperror.PermissionDenied
+	}
+	name, err := validateName(input.Name)
+	if err != nil {
+		return Group{}, err
+	}
+	groups := uniqueIDs([]uuid.UUID{groupID, newGroupID})
+	err = database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		q := workinggroupsdb.New(tx)
+		if err := lockGroups(ctx, q, groups); err != nil {
+			return err
+		}
+		changed, err := q.UpdateWorkingGroupPlace(ctx, workinggroupsdb.UpdateWorkingGroupPlaceParams{
+			NewGroupID: newGroupID, Name: name, Icon: input.Icon, ID: placeID, GroupID: groupID,
+		})
+		if err != nil {
+			return uniqueConflict(err, "working_group_place_exists", "The group already has a place with this name")
+		}
+		if changed == 0 {
+			return apperror.NotFound
+		}
+		if newGroupID != groupID {
+			if err := q.MovePlaceStatusHistory(ctx, workinggroupsdb.MovePlaceStatusHistoryParams{
+				GroupID: &newGroupID, PlaceID: &placeID,
+			}); err != nil {
+				return err
+			}
+		}
+		for _, id := range groups {
+			if err := writeAudit(ctx, tx, p, "working_group_place.changed", id, requestID, []string{"places"}); err != nil {
+				return err
+			}
+		}
+		result, err = loadGroup(ctx, tx, p, newGroupID)
+		return err
+	})
+	return result, err
 }
 
 // RemovePlace removes a place of the group. Only working_groups.manage may.
@@ -661,7 +713,7 @@ func loadGroup(ctx context.Context, db workinggroupsdb.DBTX, p authorization.Pri
 	}
 	for _, place := range places {
 		group.Places = append(group.Places, Place{
-			ID: place.ID, Name: place.Name,
+			ID: place.ID, Name: place.Name, Icon: place.Icon,
 			ItemState: itemState(place.Status, place.StatusNote, place.StatusUntil, place.StatusChangedAt, place.ChangedByPersonID, place.ChangedByDisplayName),
 		})
 	}

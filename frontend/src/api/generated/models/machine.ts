@@ -19,6 +19,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Decimal } from './decimal';
+import type { ItemIcon } from './itemIcon';
 import type { MachineAttention } from './machineAttention';
 import type { MachineCondition } from './machineCondition';
 import type { MachineStatus } from './machineStatus';
@@ -30,6 +31,7 @@ import type { Version } from './version';
 export interface Machine {
   id: UUIDv7;
   name: string;
+  icon?: ItemIcon;
   process: Process;
   status: MachineStatus;
   condition: MachineCondition;

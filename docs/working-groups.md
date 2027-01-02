@@ -11,15 +11,15 @@ A working group is a team of members that looks after machines and places of the
 
 ## Who may do what
 
-| Operation                                            | `working_groups.read` only | Lead of the group | `working_groups.manage` |
-| ---------------------------------------------------- | -------------------------- | ----------------- | ----------------------- |
-| See groups, leads, member names, machines and places | yes                        | yes               | yes                     |
-| See the chat link                                    | only as a member           | yes (is a member) | yes                     |
-| Edit description and chat link                       | no                         | own group         | any group               |
-| Add and remove members                               | no                         | own group         | any group               |
-| Choose the group of a machine, add and remove places | no                         | no                | yes                     |
-| Create, rename and delete a group, choose the lead   | no                         | no                | yes                     |
-| Everything the lead of a group may do (see below)    | no                         | own group         | every group             |
+| Operation                                                    | `working_groups.read` only | Lead of the group | `working_groups.manage` |
+| ------------------------------------------------------------ | -------------------------- | ----------------- | ----------------------- |
+| See groups, leads, member names, machines and places         | yes                        | yes               | yes                     |
+| See the chat link                                            | only as a member           | yes (is a member) | yes                     |
+| Edit description and chat link                               | no                         | own group         | any group               |
+| Add and remove members                                       | no                         | own group         | any group               |
+| Choose the group of a machine, add, change and remove places | no                         | no                | yes                     |
+| Create, rename and delete a group, choose the lead           | no                         | no                | yes                     |
+| Everything the lead of a group may do (see below)            | no                         | own group         | every group             |
 
 Being the lead is data scope, not a permission: it only counts for people who also hold `working_groups.read`. The system grants `working_groups.read` to every role except master and the Visitor membership role (migration 00148); `working_groups.manage` is granted to no role, the master role holds every registered permission. Every operation answers 403 without `working_groups.read`, and an unknown group answers 404.
 
@@ -32,6 +32,8 @@ Being the lead is data scope, not a permission: it only counts for people who al
 - The lead cannot be removed as a member (409 `working_group_lead_required`); choose another lead first. The previous lead stays a normal member.
 - Adding a person who is already a member answers 409 `working_group_member_exists`.
 - `PUT /machines/{machineId}/working-group` (`machines.manage` or `working_groups.manage`) says which group looks after a machine; `null` means nobody. Open tickets written while nobody looked after the machine go to its new group, and a maintenance plan loses an assignee who is not a member of it.
+- `PUT /working-groups/{groupId}/places/{placeId}` changes name, icon and group of a place. Its status and history move along; tickets stay with the group they were written to.
+- Machines and places have an optional `icon` (`ItemIcon` in the contract). Without one the app picks the drawing by the name (`artOf` and `placeArtOf` in `frontend/src/features/machines/machineModel.ts`).
 - Group names and place names (per group) are unique ignoring case (409 `working_group_exists`, `working_group_place_exists`).
 - Name, description and chat link are changed with optimistic locking (`expectedVersion`; a stale write answers 409 `stale_write`).
 - Deleting a group removes its memberships, machine assignments and places.

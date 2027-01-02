@@ -165,11 +165,31 @@ func (s *Server) AddWorkingGroupPlace(
 	if r.Body == nil {
 		return nil, invalidRequest("request body is required")
 	}
-	group, err := s.workingGroups.AddPlace(ctx, p, r.GroupId, r.Body.Name, requestIDPointer(ctx))
+	input := workinggroups.PlaceInput{Name: r.Body.Name, Icon: (*string)(r.Body.Icon)}
+	group, err := s.workingGroups.AddPlace(ctx, p, r.GroupId, input, requestIDPointer(ctx))
 	if err != nil {
 		return nil, err
 	}
 	return openapi.AddWorkingGroupPlace200JSONResponse(workingGroupDTO(group)), nil
+}
+
+func (s *Server) UpdateWorkingGroupPlace(
+	ctx context.Context,
+	r openapi.UpdateWorkingGroupPlaceRequestObject,
+) (openapi.UpdateWorkingGroupPlaceResponseObject, error) {
+	p, err := requirePrincipal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if r.Body == nil {
+		return nil, invalidRequest("request body is required")
+	}
+	input := workinggroups.PlaceInput{Name: r.Body.Name, Icon: (*string)(r.Body.Icon)}
+	group, err := s.workingGroups.UpdatePlace(ctx, p, r.GroupId, r.PlaceId, r.Body.GroupId, input, requestIDPointer(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return openapi.UpdateWorkingGroupPlace200JSONResponse(workingGroupDTO(group)), nil
 }
 
 func (s *Server) RemoveWorkingGroupPlace(
@@ -273,7 +293,7 @@ func workingGroupDTO(item workinggroups.Group) openapi.WorkingGroup {
 	for _, place := range item.Places {
 		state := workingGroupStateDTO(place.ItemState)
 		result.Places = append(result.Places, openapi.WorkingGroupPlace{
-			Id: place.ID, Name: place.Name, Status: &state.status, Note: state.note, Until: state.until,
+			Id: place.ID, Name: place.Name, Icon: (*openapi.ItemIcon)(place.Icon), Status: &state.status, Note: state.note, Until: state.until,
 			ChangedAt: state.changedAt, ChangedBy: state.changedBy,
 		})
 	}

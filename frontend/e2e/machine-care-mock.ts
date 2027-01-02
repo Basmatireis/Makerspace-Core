@@ -236,6 +236,9 @@ export function careMock(
   if (path === '/api/v1/working-group-todos' && get) return { body: { items: [] } };
   if (path === '/api/v1/working-group-notes' && get) return { body: { items: [] } };
   if (state.group && path === `/api/v1/working-groups/${state.group.id}` && get) return { body: state.group };
+  if (state.group && /^\/api\/v1\/working-groups\/[^/]+\/places\/[^/]+$/.test(path) && method === 'PUT') {
+    return { body: state.group };
+  }
   if (/^\/api\/v1\/working-groups\/[^/]+\/activity$/.test(path) && get) return { body: { items: [] } };
   return undefined;
 }

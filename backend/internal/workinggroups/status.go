@@ -297,7 +297,7 @@ func (s *Service) ListStatus(ctx context.Context, p authorization.Principal) ([]
 	items := make([]StatusItem, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, StatusItem{
-			Kind: row.Kind, ID: row.ItemID, Name: row.ItemName, GroupID: row.GroupID, GroupName: row.GroupName,
+			Kind: row.Kind, ID: row.ItemID, Name: row.ItemName, Icon: row.ItemIcon, GroupID: row.GroupID, GroupName: row.GroupName,
 			CanChange: canChangeItem(p, row.Kind, row.GroupID, row.CallerIsMember),
 			State: ItemState{
 				Usage: Usage(row.Status), Note: row.StatusNote, Until: dateValue(row.StatusUntil),
