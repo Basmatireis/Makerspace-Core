@@ -327,6 +327,75 @@ describe('personal dashboard', () => {
     await waitFor(() => expect(left).toBe(openDayId));
   });
 
+  it('shows an event the person attends before a later open day and cancels the registration', async () => {
+    const user = userEvent.setup();
+    let cancelled: string | undefined;
+    const eventId = requirementId;
+    serve(
+      dashboard({
+        staffing: staffing(),
+        comingUp: [
+          {
+            kind: 'event_registration',
+            id: shiftId,
+            title: 'Monthly meeting',
+            eventTitle: 'Monthly meeting',
+            startsAt: inHours(30),
+            endsAt: inHours(32),
+            eventId,
+            canCancel: true,
+          },
+          {
+            kind: 'open_day',
+            id: otherOpenDayId,
+            openDayId,
+            timeslotId,
+            title: 'Autumn',
+            startsAt: inHours(50),
+            endsAt: inHours(54),
+          },
+          {
+            kind: 'event_registration',
+            id: periodId,
+            title: 'Workshop – Basics',
+            eventTitle: 'Workshop',
+            registrationName: 'Basics',
+            startsAt: inHours(60),
+            endsAt: inHours(62),
+            eventId,
+            canCancel: false,
+          },
+        ],
+      }),
+      [...supervisorPermissions, PermissionId.eventsread, PermissionId.eventssignup],
+    );
+    server.use(
+      http.get('*/api/v1/event-participation', () => HttpResponse.json({ items: [] })),
+      http.post('*/api/v1/events/:eventId/attendees/:id/cancel', ({ params }) => {
+        cancelled = `${String(params.eventId)}/${String(params.id)}`;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+
+    renderRoute(<App />, '/dashboard');
+
+    const nextUp = await waitFor(() => {
+      const tile = document.querySelector<HTMLElement>('[data-guide="dashboard-next-up"]');
+      expect(tile).not.toBeNull();
+      return tile!;
+    });
+    const links = within(nextUp).getAllByRole('link');
+    expect(links[0]).toHaveTextContent('Monthly meeting');
+    expect(links[0]).toHaveAttribute('href', `/events/${eventId}`);
+    expect(within(nextUp).getByText('Basics')).toBeInTheDocument();
+    expect(within(nextUp).queryByRole('button', { name: /Workshop/ })).not.toBeInTheDocument();
+    await user.click(within(nextUp).getByRole('button', { name: /^Cancel registration for Monthly meeting / }));
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel your registration?' });
+    expect(cancelled).toBeUndefined();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel registration' }));
+    await waitFor(() => expect(cancelled).toBe(`${eventId}/${shiftId}`));
+  });
+
   it('names the others on an event shift and lets the person leave it with its version', async () => {
     const user = userEvent.setup();
     let left: { path: string; body: unknown } | undefined;

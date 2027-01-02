@@ -84,9 +84,9 @@ export default function CalendarSubscriptionDialog({ onClose }: { onClose: () =>
       <ModalBody>
         <Stack gap={5}>
           <p>
-            Subscribe to your open days and event shifts in your calendar app (Apple Calendar, Google Calendar,
-            Outlook). The link contains only your own commitments, no other person&apos;s name. Anyone who has the link
-            can read them, so keep it private.
+            Subscribe to your open days, event shifts and the events you attend in your calendar app (Apple Calendar,
+            Google Calendar, Outlook). The link contains only your own commitments, no other person&apos;s name. Anyone
+            who has the link can read them, so keep it private.
           </p>
           {status.isPending && <InlineLoading description="Loading…" />}
           {status.isError && (
