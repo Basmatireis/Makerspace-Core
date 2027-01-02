@@ -35,7 +35,7 @@ func newPinFixture(t *testing.T, tag string) pinboardFixture {
 		t.Fatal(err)
 	}
 	f.otherGroup = other
-	group, err := f.service.AddPlace(ctx, f.manager, f.group.ID, "Back room", nil)
+	group, err := f.service.AddPlace(ctx, f.manager, f.group.ID, workinggroups.PlaceInput{Name: "Back room"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -534,7 +534,7 @@ func TestWorkingGroupNoteDeletionAndStatusStayInsideTheGroup(t *testing.T) {
 	// group's machine or place, and this group's people not the other group's machine.
 	otherMachine := insertWorkingGroupMachine(t, f.pool, "Saw wgp-cross")
 	setGroupMachines(t, f.service, f.manager, other, otherMachine)
-	withPlace, err := f.service.AddPlace(ctx, f.manager, other, "Wood shop", nil)
+	withPlace, err := f.service.AddPlace(ctx, f.manager, other, workinggroups.PlaceInput{Name: "Wood shop"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

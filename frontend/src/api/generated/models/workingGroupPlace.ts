@@ -18,6 +18,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { ItemIcon } from './itemIcon';
 import type { UUIDv7 } from './uUIDv7';
 import type { WorkingGroupPerson } from './workingGroupPerson';
 import type { WorkingGroupStatus } from './workingGroupStatus';
@@ -25,6 +26,7 @@ import type { WorkingGroupStatus } from './workingGroupStatus';
 export interface WorkingGroupPlace {
   id: UUIDv7;
   name: string;
+  icon?: ItemIcon;
   status?: WorkingGroupStatus;
   /**
      * Why the status is not ok. Absent for ok.

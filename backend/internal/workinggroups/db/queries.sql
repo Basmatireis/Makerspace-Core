@@ -75,7 +75,7 @@ WHERE wm.group_id = sqlc.arg(group_id)
 ORDER BY lower(mc.name), mc.id;
 
 -- name: ListWorkingGroupPlaces :many
-SELECT pl.id, pl.name, pl.status, pl.status_note, pl.status_until, pl.status_changed_at,
+SELECT pl.id, pl.name, pl.icon, pl.status, pl.status_note, pl.status_until, pl.status_changed_at,
        pl.status_changed_by AS changed_by_person_id,
        COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text AS changed_by_display_name
 FROM working_group_places pl
@@ -134,7 +134,17 @@ SELECT EXISTS (
 );
 
 -- name: AddWorkingGroupPlace :exec
-INSERT INTO working_group_places (id, group_id, name) VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.arg(name));
+INSERT INTO working_group_places (id, group_id, name, icon)
+VALUES (sqlc.arg(id), sqlc.arg(group_id), sqlc.arg(name), sqlc.narg(icon));
+
+-- name: UpdateWorkingGroupPlace :execrows
+UPDATE working_group_places
+SET group_id = sqlc.arg(new_group_id), name = sqlc.arg(name), icon = sqlc.narg(icon)
+WHERE id = sqlc.arg(id) AND group_id = sqlc.arg(group_id);
+
+-- name: MovePlaceStatusHistory :exec
+-- The history goes with the place, or deleting its former group would delete it.
+UPDATE working_group_status_changes SET group_id = sqlc.arg(group_id) WHERE place_id = sqlc.arg(place_id);
 
 -- name: DeleteWorkingGroupPlace :execrows
 DELETE FROM working_group_places WHERE id = sqlc.arg(id) AND group_id = sqlc.arg(group_id);
@@ -487,7 +497,7 @@ VALUES (sqlc.arg(id), sqlc.narg(group_id), sqlc.narg(machine_id), sqlc.narg(plac
 -- name: ListWorkingGroupItemStatuses :many
 -- Every machine that is not retired, with or without a working group, and every place. caller_is_member says whether
 -- the caller is a member of the item's group.
-SELECT 'machine'::text AS kind, mc.id AS item_id, mc.name AS item_name, g.id AS group_id,
+SELECT 'machine'::text AS kind, mc.id AS item_id, mc.name AS item_name, mc.icon AS item_icon, g.id AS group_id,
        COALESCE(g.name, '')::text AS group_name,
        mc.condition AS status, mc.condition_note AS status_note, mc.condition_until AS status_until,
        mc.condition_changed_at AS status_changed_at, mc.condition_changed_by AS changed_by_person_id,
@@ -499,7 +509,7 @@ LEFT JOIN working_groups g ON g.id = wm.group_id
 LEFT JOIN people cp ON cp.id = mc.condition_changed_by
 WHERE mc.status <> 'retired'
 UNION ALL
-SELECT 'place'::text, pl.id, pl.name, g.id, g.name,
+SELECT 'place'::text, pl.id, pl.name, pl.icon, g.id, g.name,
        pl.status, pl.status_note, pl.status_until, pl.status_changed_at,
        pl.status_changed_by,
        COALESCE(btrim(cp.first_name || ' ' || cp.last_name), '')::text,

@@ -192,6 +192,7 @@ func (s *Server) UpdateMachine(
 			InventoryNumber: machineChange(r.Body.InventoryNumber, func(v string) string { return v }),
 			BoughtOn:        machineChange(r.Body.BoughtOn, func(v openapi_types.Date) time.Time { return v.Time }),
 			WarrantyUntil:   machineChange(r.Body.WarrantyUntil, func(v openapi_types.Date) time.Time { return v.Time }),
+			Icon:            machineChange(r.Body.Icon, func(v openapi.ItemIcon) string { return string(v) }),
 		},
 		requestIDPointer(ctx),
 	)

@@ -328,6 +328,7 @@ func machineFromGet(row machinelogbookdb.GetMachineRow) Machine {
 		InventoryNumber:            row.InventoryNumber,
 		BoughtOn:                   spoolDate(row.BoughtOn),
 		WarrantyUntil:              spoolDate(row.WarrantyUntil),
+		Icon:                       row.Icon,
 		CreatedAt:                  row.CreatedAt,
 		UpdatedAt:                  row.UpdatedAt,
 	}
@@ -554,6 +555,8 @@ type Change[T any] struct {
 type MachineDetails struct {
 	SerialNumber, InventoryNumber Change[string]
 	BoughtOn, WarrantyUntil       Change[time.Time]
+	// Icon is the drawing in lists, one of ItemIcon (api/openapi.yaml).
+	Icon Change[string]
 }
 
 const maxMachineNumberRunes = 100
@@ -587,6 +590,10 @@ func (d MachineDetails) apply(row *machinelogbookdb.Machine, fields *[]string) e
 			*day.target = pgtype.Date{Time: *day.change.Value, Valid: true}
 		}
 		*fields = append(*fields, day.field)
+	}
+	if d.Icon.Set {
+		row.Icon = d.Icon.Value
+		*fields = append(*fields, "icon")
 	}
 	return nil
 }
@@ -652,6 +659,7 @@ func (s *Service) UpdateMachineTx(
 			InventoryNumber:            current.InventoryNumber,
 			BoughtOn:                   current.BoughtOn,
 			WarrantyUntil:              current.WarrantyUntil,
+			Icon:                       current.Icon,
 			ID:                         id,
 			ExpectedVersion:            expected,
 		},

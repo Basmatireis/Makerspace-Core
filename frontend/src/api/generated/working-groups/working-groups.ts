@@ -59,6 +59,7 @@ import type {
   UUIDv7,
   UpdateWorkingGroupBudgetPeriodRequest,
   UpdateWorkingGroupFormRequest,
+  UpdateWorkingGroupPlaceRequest,
   UpdateWorkingGroupProjectBody,
   UpdateWorkingGroupPurchaseRequest,
   UpdateWorkingGroupRequest,
@@ -381,6 +382,33 @@ export const addWorkingGroupPlace = async (groupId: string,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(workingGroupPlaceInput)
+  }
+);}
+
+
+export const getUpdateWorkingGroupPlaceUrl = (groupId: string,
+    placeId: UUIDv7,) => {
+
+
+
+
+  return `/api/v1/working-groups/${groupId}/places/${placeId}`
+}
+
+/**
+ * Requires `working_groups.manage`. Replaces name, icon and the group that looks after the place; without `icon` the app picks one by the name. Its status and history move along; tickets stay with the group they were written to. Answers with the group that looks after the place now. 404 when the place does not belong to the group in the path or either group does not exist, 409 `working_group_place_exists` when the group has a place of this name.
+ * @summary Change a place
+ */
+export const updateWorkingGroupPlace = async (groupId: string,
+    placeId: UUIDv7,
+    updateWorkingGroupPlaceRequest: UpdateWorkingGroupPlaceRequest, options?: Parameters<typeof apiFetch>[1]): Promise<WorkingGroup> => {
+
+  return apiFetch<WorkingGroup>(getUpdateWorkingGroupPlaceUrl(groupId,placeId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(updateWorkingGroupPlaceRequest)
   }
 );}
 
