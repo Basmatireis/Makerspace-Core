@@ -116,7 +116,6 @@ type Querier interface {
 	GetWorkingGroupFormInvoice(ctx context.Context, arg GetWorkingGroupFormInvoiceParams) (GetWorkingGroupFormInvoiceRow, error)
 	GetWorkingGroupFormScope(ctx context.Context, id uuid.UUID) (GetWorkingGroupFormScopeRow, error)
 	GetWorkingGroupFormTemplate(ctx context.Context, kind string) (uuid.UUID, error)
-	GetWorkingGroupIncome(ctx context.Context, id uuid.UUID) (GetWorkingGroupIncomeRow, error)
 	// The files of an invoice and of its form, to delete them.
 	GetWorkingGroupInvoiceFiles(ctx context.Context, invoiceID uuid.UUID) (GetWorkingGroupInvoiceFilesRow, error)
 	GetWorkingGroupMember(ctx context.Context, arg GetWorkingGroupMemberParams) (GetWorkingGroupMemberRow, error)
@@ -256,7 +255,6 @@ type Querier interface {
 	MarkWorkingGroupLead(ctx context.Context, arg MarkWorkingGroupLeadParams) error
 	MarkWorkingGroupPurchaseOrderArrived(ctx context.Context, id uuid.UUID) error
 	MarkWorkingGroupPurchasesOrdered(ctx context.Context, arg MarkWorkingGroupPurchasesOrderedParams) (int64, error)
-	MoveWorkingGroupIncomeToBank(ctx context.Context, arg MoveWorkingGroupIncomeToBankParams) error
 	MoveWorkingGroupTicketsToColumn(ctx context.Context, arg MoveWorkingGroupTicketsToColumnParams) error
 	MoveWorkingGroupTodosToColumn(ctx context.Context, arg MoveWorkingGroupTodosToColumnParams) error
 	// The request or advance of a project that is on its way.
@@ -274,7 +272,6 @@ type Querier interface {
 	// What a closed form says about an invoice goes with the texts of its purchase.
 	RedactWorkingGroupInvoiceText(ctx context.Context, invoiceID uuid.UUID) error
 	RedactWorkingGroupPurchase(ctx context.Context, arg RedactWorkingGroupPurchaseParams) error
-	ReduceWorkingGroupIncome(ctx context.Context, arg ReduceWorkingGroupIncomeParams) error
 	RefundWorkingGroupPurchase(ctx context.Context, id uuid.UUID) error
 	ReleaseWorkingGroupBudgetFromEvents(ctx context.Context, targetGroup uuid.UUID) error
 	// Before a group goes: projects of others that it pays for fall back to the shared part.

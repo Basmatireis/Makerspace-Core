@@ -16,26 +16,11 @@ import (
 )
 
 const (
-	MaxIncomeNoteRunes = 160
-
 	incomeCash = "cash"
 	incomeBank = "bank"
 
 	withdrawalNote = "Withdrawal from the cash register"
 )
-
-// CashRegister is the part of the cash register income needs: what it should hold now. The implementation takes the
-// register's lock for the transaction, so every income check sees a stable register. It is declared here so this
-// package does not depend on the orders.
-type CashRegister interface {
-	ExpectedCash(ctx context.Context, tx pgx.Tx) (decimal.Decimal, error)
-}
-
-// WithCashRegister lets finance managers book cash ahead to the budget. Without it booking ahead is refused.
-func (s *Service) WithCashRegister(register CashRegister) *Service {
-	s.register = register
-	return s
-}
 
 // Income is money from the cash register that counts in the budget of a period.
 type Income struct {
@@ -48,12 +33,6 @@ type Income struct {
 	CashMovementID *uuid.UUID
 	CreatedByName  *string
 	CreatedAt      time.Time
-}
-
-// IncomeInput books cash ahead.
-type IncomeInput struct {
-	Amount string
-	Note   string
 }
 
 func noOpenPeriodError() error {
@@ -74,14 +53,6 @@ func incomeFrom(row workinggroupsdb.ListWorkingGroupIncomeRow) Income {
 		out.CreatedByName = &name
 	}
 	return out
-}
-
-func (s *Service) loadIncome(ctx context.Context, q *workinggroupsdb.Queries, id uuid.UUID) (Income, error) {
-	row, err := q.GetWorkingGroupIncome(ctx, id)
-	if err != nil {
-		return Income{}, noRows(err)
-	}
-	return incomeFrom(workinggroupsdb.ListWorkingGroupIncomeRow(row)), nil
 }
 
 func (s *Service) currentOpenPeriod(ctx context.Context, q *workinggroupsdb.Queries) (uuid.UUID, error) {
@@ -131,69 +102,6 @@ func (s *Service) ListIncome(ctx context.Context, p authorization.Principal, per
 	return items, nil
 }
 
-// BookAhead books an amount that is still in the cash register into the budget of the current open period. It cannot
-// exceed what the register should hold minus what is booked ahead already.
-func (s *Service) BookAhead(
-	ctx context.Context,
-	p authorization.Principal,
-	input IncomeInput,
-	requestID *uuid.UUID,
-) (result Income, err error) {
-	if err := requireRead(p); err != nil {
-		return Income{}, err
-	}
-	if err := requireFinance(p); err != nil {
-		return Income{}, err
-	}
-	amount, err := parseMoney(input.Amount, "amount")
-	if err != nil {
-		return Income{}, err
-	}
-	if !amount.IsPositive() {
-		return Income{}, apperror.InvalidField("amount")
-	}
-	note, err := validateText(input.Note, "note", MaxIncomeNoteRunes, true)
-	if err != nil {
-		return Income{}, err
-	}
-	if s.register == nil {
-		return Income{}, apperror.Invalid("The cash register is not available")
-	}
-	err = database.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		q := workinggroupsdb.New(tx)
-		// The register lock comes first, like in a withdrawal, so both see the same booked-ahead amount.
-		expected, err := s.register.ExpectedCash(ctx, tx)
-		if err != nil {
-			return err
-		}
-		periodID, err := s.currentOpenPeriod(ctx, q)
-		if err != nil {
-			return err
-		}
-		ahead, err := q.WorkingGroupBookedAheadTotal(ctx)
-		if err != nil {
-			return err
-		}
-		if amount.GreaterThan(expected.Sub(dbMoney(ahead))) {
-			return apperror.Conflicting("insufficient_cash", "The register does not hold that much cash that is not booked yet")
-		}
-		id := ids.New()
-		if err := q.InsertWorkingGroupIncome(ctx, workinggroupsdb.InsertWorkingGroupIncomeParams{
-			ID: id, PeriodID: periodID, Amount: moneyText(amount), OccurredOn: dateParam(ptr(s.today())), Note: note, Location: incomeCash,
-			CreatedByPersonID: actorRef(p),
-		}); err != nil {
-			return err
-		}
-		if err := writeTaskAudit(ctx, tx, p, "working_group_income.booked_ahead", "working_group_income", id, requestID,
-			[]string{"periodId", "amount", "note", "where"}); err != nil {
-			return err
-		}
-		result, err = s.loadIncome(ctx, q, id)
-		return err
-	})
-	return result, err
-}
-
 func actorRef(p authorization.Principal) *uuid.UUID {
 	if p.PersonID == uuid.Nil {
 		return nil
@@ -202,7 +110,8 @@ func actorRef(p authorization.Principal) *uuid.UUID {
 	return &id
 }
 
-// DeleteIncome undoes a booking ahead. Money that was withdrawn is final.
+// DeleteIncome undoes a booking ahead. New ones can no longer be made; the ones from before count until they are undone.
+// Money that was withdrawn is final.
 func (s *Service) DeleteIncome(ctx context.Context, p authorization.Principal, id uuid.UUID, requestID *uuid.UUID) error {
 	if err := requireRead(p); err != nil {
 		return err
@@ -250,9 +159,8 @@ func (s *Service) BookedAhead(ctx context.Context, tx pgx.Tx) (decimal.Decimal, 
 	return dbMoney(total), nil
 }
 
-// WithdrawalIncome books what a withdrawal means for the budget, inside the withdrawal's transaction. mode "new" makes
-// the withdrawn money income of the current period; "ahead" takes the booking ahead incomeID, wholly or in part (a
-// larger withdrawal is refused). The caller (the orders) holds the register lock already.
+// WithdrawalIncome makes the withdrawn money income of the current period, inside the withdrawal's transaction. The
+// caller (the orders) holds the register lock already.
 func (s *Service) WithdrawalIncome(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -260,77 +168,25 @@ func (s *Service) WithdrawalIncome(
 	movementID uuid.UUID,
 	amount decimal.Decimal,
 	occurredAt time.Time,
-	mode string,
-	incomeID *uuid.UUID,
 ) error {
 	if err := requireFinance(p); err != nil {
 		return err
 	}
 	q := workinggroupsdb.New(tx)
 	when := day(occurredAt.In(s.location))
-	switch mode {
-	case "new":
-		periodID, err := s.currentOpenPeriod(ctx, q)
-		if err != nil {
-			return err
-		}
-		id := ids.New()
-		if err := q.InsertWorkingGroupIncome(ctx, workinggroupsdb.InsertWorkingGroupIncomeParams{
-			ID: id, PeriodID: periodID, Amount: moneyText(amount), OccurredOn: dateParam(&when), Note: withdrawalNote,
-			Location: incomeBank, CashMovementID: &movementID, CreatedByPersonID: actorRef(p),
-		}); err != nil {
-			return err
-		}
-		return writeTaskAudit(ctx, tx, p, "working_group_income.created", "working_group_income", id, nil,
-			[]string{"periodId", "amount", "where", "cashMovementId"})
-	case "ahead":
-		if incomeID == nil {
-			return apperror.InvalidField("budget.incomeId")
-		}
-		row, err := q.LockWorkingGroupIncome(ctx, *incomeID)
-		if err != nil {
-			return noRows(err)
-		}
-		if row.Location != incomeCash {
-			return incomeWithdrawnError()
-		}
-		period, err := q.ShareLockWorkingGroupBudgetPeriod(ctx, row.PeriodID)
-		if err != nil {
-			return noRows(err)
-		}
-		if period.ClosedAt.Valid {
-			return periodClosedError()
-		}
-		booked := dbMoney(row.Amount)
-		if amount.GreaterThan(booked) {
-			return apperror.Invalid("The withdrawal is larger than the money booked ahead")
-		}
-		if amount.Equal(booked) {
-			if err := q.MoveWorkingGroupIncomeToBank(ctx, workinggroupsdb.MoveWorkingGroupIncomeToBankParams{
-				ID: row.ID, CashMovementID: movementID, OccurredOn: dateParam(&when),
-			}); err != nil {
-				return err
-			}
-			return writeTaskAudit(ctx, tx, p, "working_group_income.withdrawn", "working_group_income", row.ID, nil,
-				[]string{"where", "cashMovementId", "occurredOn"})
-		}
-		if err := q.ReduceWorkingGroupIncome(ctx, workinggroupsdb.ReduceWorkingGroupIncomeParams{
-			ID: row.ID, Amount: moneyText(booked.Sub(amount)),
-		}); err != nil {
-			return err
-		}
-		// The withdrawn part is a new bank entry dated at the withdrawal; the rest keeps its date, note and creator.
-		id := ids.New()
-		if err := q.InsertWorkingGroupIncome(ctx, workinggroupsdb.InsertWorkingGroupIncomeParams{
-			ID: id, PeriodID: row.PeriodID, Amount: moneyText(amount), OccurredOn: dateParam(&when), Note: row.Note,
-			Location: incomeBank, CashMovementID: &movementID, CreatedByPersonID: actorRef(p),
-		}); err != nil {
-			return err
-		}
-		return writeTaskAudit(ctx, tx, p, "working_group_income.split", "working_group_income", row.ID, nil,
-			[]string{"amount", "splitInto", "cashMovementId"})
+	periodID, err := s.currentOpenPeriod(ctx, q)
+	if err != nil {
+		return err
 	}
-	return apperror.InvalidField("budget.mode")
+	id := ids.New()
+	if err := q.InsertWorkingGroupIncome(ctx, workinggroupsdb.InsertWorkingGroupIncomeParams{
+		ID: id, PeriodID: periodID, Amount: moneyText(amount), OccurredOn: dateParam(&when), Note: withdrawalNote,
+		Location: incomeBank, CashMovementID: &movementID, CreatedByPersonID: actorRef(p),
+	}); err != nil {
+		return err
+	}
+	return writeTaskAudit(ctx, tx, p, "working_group_income.created", "working_group_income", id, nil,
+		[]string{"periodId", "amount", "where", "cashMovementId"})
 }
 
 // LinkedMovements returns those of the cash movements that income points at.

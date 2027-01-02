@@ -19,14 +19,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CashMovementBudgetMode } from './cashMovementBudgetMode';
-import type { UUIDv7 } from './uUIDv7';
 
 /**
  * What a withdrawal means for the working-group budget. Needs `working_group_finances.manage` unless `mode` is `none`.
  */
 export interface CashMovementBudget {
-  /** `none`: not for the budget. `new`: the withdrawn money becomes income of the current period. `ahead`: the withdrawal takes (part of) the booking ahead `incomeId` (422 when larger than that booking). */
+  /** `none`: not for the budget. `new`: the withdrawn money becomes income of the current period. */
   mode: CashMovementBudgetMode;
-  /** Required for `ahead`. */
-  incomeId?: UUIDv7;
 }

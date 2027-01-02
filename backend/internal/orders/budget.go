@@ -12,19 +12,18 @@ import (
 	"github.com/shopspring/decimal"
 )
 
-// BudgetIncome is the part of the working-group budget this package uses: cash that is booked ahead or withdrawn
-// into the budget of a period. The implementation lives in the working groups and runs inside the caller's
+// BudgetIncome is the part of the working-group budget this package uses: cash that is withdrawn into the
+// budget of a period, and what was booked ahead while that was possible. The implementation lives in the working groups and runs inside the caller's
 // transaction, so a withdrawal and its income entry commit together. It is declared here so this package does not
 // depend on the working groups.
 type BudgetIncome interface {
 	// BookedAhead is the cash in the register that is booked ahead to the budget.
 	// A nil tx reads the committed state.
 	BookedAhead(ctx context.Context, tx pgx.Tx) (decimal.Decimal, error)
-	// WithdrawalIncome books what a withdrawal means for the budget. mode is "new" or "ahead"; incomeId names the
-	// booking ahead for "ahead". The caller must hold the finance permission.
+	// WithdrawalIncome counts a withdrawal in the budget. The caller must hold the finance permission.
 	WithdrawalIncome(
 		ctx context.Context, tx pgx.Tx, p authorization.Principal,
-		movementID uuid.UUID, amount decimal.Decimal, occurredAt time.Time, mode string, incomeID *uuid.UUID,
+		movementID uuid.UUID, amount decimal.Decimal, occurredAt time.Time,
 	) error
 	// LinkedMovements returns those of the movements that are linked to income.
 	LinkedMovements(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) (map[uuid.UUID]bool, error)
@@ -38,14 +37,12 @@ func (s *Service) WithBudget(budget BudgetIncome) *Service {
 
 // CashMovementBudget is what a withdrawal means for the working-group budget.
 type CashMovementBudget struct {
-	Mode     string     `json:"mode"`
-	IncomeID *uuid.UUID `json:"incomeId,omitempty"`
+	Mode string `json:"mode"`
 }
 
 const (
-	budgetNone  = "none"
-	budgetNew   = "new"
-	budgetAhead = "ahead"
+	budgetNone = "none"
+	budgetNew  = "new"
 )
 
 func movementInBudgetError() error {
@@ -60,7 +57,7 @@ func (s *Service) checkBudgetChoice(p authorization.Principal, input CashMovemen
 	if input.Budget == nil || input.Budget.Mode == "" || input.Budget.Mode == budgetNone {
 		return "", nil
 	}
-	if input.Budget.Mode != budgetNew && input.Budget.Mode != budgetAhead {
+	if input.Budget.Mode != budgetNew {
 		return "", apperror.Invalid("Unsupported budget choice")
 	}
 	if input.Kind != CashWithdrawal {
@@ -71,12 +68,6 @@ func (s *Service) checkBudgetChoice(p authorization.Principal, input CashMovemen
 	}
 	if s.budget == nil {
 		return "", apperror.Invalid("The budget is not available")
-	}
-	if input.Budget.Mode == budgetAhead && input.Budget.IncomeID == nil {
-		return "", apperror.Invalid("Say which booking the withdrawal takes")
-	}
-	if input.Budget.Mode == budgetNew && input.Budget.IncomeID != nil {
-		return "", apperror.Invalid("incomeId is only for money booked ahead")
 	}
 	return input.Budget.Mode, nil
 }
@@ -107,20 +98,6 @@ func (s *Service) markIntoBudget(ctx context.Context, p authorization.Principal,
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	return s.budget.LinkedMovements(ctx, tx, ids)
-}
-
-// ExpectedCash is what the register should hold now. It takes the register lock for the transaction, so a booking
-// ahead is checked against a stable register.
-func (s *Service) ExpectedCash(ctx context.Context, tx pgx.Tx) (decimal.Decimal, error) {
-	q := db.New(tx)
-	if err := q.LockCashRegister(ctx); err != nil {
-		return decimal.Zero, err
-	}
-	figures, err := cashFiguresUntil(ctx, q, nil)
-	if err != nil {
-		return decimal.Zero, err
-	}
-	return figures.expected(), nil
 }
 
 func insufficientCashError() error {

@@ -164,7 +164,9 @@ export function BudgetPage() {
               count={formatCents(incomeTotal)}
               rows={[
                 ['Deposited', formatCents(toCents(period.incomeDeposited))],
-                ['Booked ahead', formatCents(toCents(period.incomeBookedAhead))],
+                ...(toCents(period.incomeBookedAhead) > 0
+                  ? [['Booked ahead', formatCents(toCents(period.incomeBookedAhead))] as [string, string]]
+                  : []),
                 ...(canRegister
                   ? [['Register now', formatCents(toCents(register.data?.expected))] as [string, string]]
                   : []),
